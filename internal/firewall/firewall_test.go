@@ -91,9 +91,12 @@ func TestAllowForReal(t *testing.T) {
 	x := target
 	x.Port = 25599
 	x.Java = filepath.Join(t.TempDir(), "java.exe")
+	if err := os.WriteFile(x.Java, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if runtime.GOOS == "windows" {
 		// El aviso de Windows bloquea asi un programa al pulsar "Cancelar".
-		run(t, powershell("New-NetFirewallRule -DisplayName prueba -Direction Inbound -Action Block -Protocol TCP -Program "+psQuote(x.Java)+" | Out-Null"))
+		run(t, powershell("New-NetFirewallRule -DisplayName prueba -Direction Inbound -Action Block -Protocol TCP -Program "+psQuote(longPath(x.Java))+" | Out-Null"))
 		if r := Check(x); r.State != Blocked {
 			t.Fatalf("con el bloqueo: %+v", r)
 		}
@@ -118,5 +121,19 @@ func run(t *testing.T, argv []string) {
 	t.Helper()
 	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// En GitHub, la carpeta temporal de Windows usa un nombre corto (RUNNER~1).
+func TestLongPath(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "java.exe")
+	os.WriteFile(p, nil, 0o755)
+	got := longPath(p)
+	t.Log(p, "->", got)
+	if _, err := os.Stat(got); err != nil || runtime.GOOS == "windows" && strings.Contains(got, "~") {
+		t.Errorf("%s: %v", got, err)
+	}
+	if longPath("/no/existe") != "/no/existe" {
+		t.Error("debe devolver la misma ruta")
 	}
 }

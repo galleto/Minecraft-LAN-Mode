@@ -3,6 +3,7 @@ package firewall
 import (
 	"encoding/base64"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode/utf16"
 )
@@ -11,6 +12,15 @@ import (
 // idioma de Windows.
 
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// longPath cambia rutas cortas, como C:\Users\RUNNER~1, por las completas: el firewall
+// de Windows rechaza las cortas. Si no se puede, devuelve la misma.
+func longPath(p string) string {
+	if full, err := filepath.EvalSymlinks(p); err == nil {
+		return full
+	}
+	return p
+}
 
 func encodePS(script string) string {
 	var b []byte
@@ -56,7 +66,7 @@ foreach ($r in $fw.Rules) {
   if (-not $r.RemoteAddresses -or $r.RemoteAddresses -eq '*' -or $r.RemoteAddresses -match 'LocalSubnet') { $allow = $true }
 }
 if ($allow -or $free) { 'open' } else { 'missing' }
-`, psQuote(t.Java), t.Port)
+`, psQuote(longPath(t.Java)), t.Port)
 }
 
 // allowScript necesita permiso de administrador. Quita los bloqueos que deja Windows
@@ -68,7 +78,7 @@ Get-NetFirewallApplicationFilter -Program $java -ErrorAction SilentlyContinue | 
   Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule
 Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue
 New-NetFirewallRule -Name $name -DisplayName "Minecraft LAN Mode (puerto $port)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -RemoteAddress LocalSubnet -Program $java -Profile Any | Out-Null
-`, psQuote(t.Java), t.Port)
+`, psQuote(longPath(t.Java)), t.Port)
 }
 
 // elevateScript abre el aviso de Windows que pide permiso y espera el resultado.
@@ -82,5 +92,5 @@ exit $p.ExitCode
 }
 
 func powershell(script string) []string {
-	return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script)}
+	return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-OutputFormat", "Text", "-EncodedCommand", encodePS("$ProgressPreference = 'SilentlyContinue'\n" + script)}
 }
