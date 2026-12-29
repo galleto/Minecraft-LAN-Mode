@@ -17,6 +17,8 @@ import (
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
 
+var localAddresses = lan.Addresses // las capturas del README enseñan otra
+
 // serverPage es todo lo de un servidor: cabecera con el boton grande y pestañas.
 type serverPage struct {
 	u    *ui
@@ -326,7 +328,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		t.root.Refresh()
 	}
 
-	ips := lan.Addresses()
+	ips := localAddresses()
 	online := v.State == core.Running
 	title, addr, others := "Tus amigos entrarán con", "Sin red", ""
 	if online {

@@ -1,5 +1,6 @@
 # Compila y prueba la app en cada sistema. No publica nada: los programas quedan
-# para descargar en la página de cada ejecución, en "Artifacts".
+# para descargar en la página de cada ejecución, en "Artifacts". publicar.yml lo usa
+# para las Releases.
 name: Compilar
 
 on:
@@ -7,6 +8,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Versión que mostrará la app, como v1.0.0
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -35,11 +42,15 @@ jobs:
         shell: bash
     env:
       CGO_ENABLED: "1"
+      VERSION: ${{ inputs.version || 'desarrollo' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+
+      - name: Opciones de compilación
+        run: echo "LD=-s -w -X github.com/galleto/Minecraft-LAN-Mode/internal/version.Version=$VERSION" >> "$GITHUB_ENV"
 
       - name: Librerías gráficas
         if: runner.os == 'Linux'
@@ -53,35 +64,53 @@ jobs:
       - name: Compilar para Windows
         if: runner.os == 'Windows'
         run: |
+          n=${VERSION#v}; n=${n%%-*}; [ "$n" = desarrollo ] && n=0.0.0
+          (cd cmd/lanmode && CGO_ENABLED=0 go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest none \
+            --icon recursos/icono.png --product-name "Minecraft LAN Mode" --file-description "Minecraft LAN Mode" \
+            --copyright "Galleto, licencia MIT" --file-version "$n" --product-version "$n")
           mkdir salida
-          go build -trimpath -ldflags "-s -w -H=windowsgui" -o "salida/Minecraft LAN Mode.exe" ./cmd/lanmode
-          cp LICENSE salida/
+          exe=salida/Minecraft-LAN-Mode-Windows.exe
+          go build -trimpath -ldflags "$LD -H=windowsgui" -o "$exe" ./cmd/lanmode
+          # Las DLL del compilador no existen en el equipo de un amigo.
+          objdump -p "$exe" | grep 'DLL Name' > dll.txt
+          cat dll.txt
+          if grep -iE 'libgcc|libwinpthread|libstdc' dll.txt; then exit 1; fi
+          "$exe" -version
 
       - name: Compilar para Linux
         if: runner.os == 'Linux'
         run: |
           d=Minecraft-LAN-Mode
           mkdir "$d" salida
-          go build -trimpath -ldflags "-s -w" -o "$d/lanmode" ./cmd/lanmode
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$d/lanmode-cli" ./cmd/lanmode-cli
+          go build -trimpath -ldflags "$LD" -o "$d/lanmode" ./cmd/lanmode
+          CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "$d/lanmode-cli" ./cmd/lanmode-cli
           cp start.sh LICENSE "$d/"
           chmod +x "$d/start.sh"
-          tar -czf salida/Minecraft-LAN-Mode-linux.tar.gz "$d" # conserva el permiso de ejecucion
+          "$d/lanmode" -version && "$d/lanmode-cli" -version
+          tar -czf salida/Minecraft-LAN-Mode-Linux.tar.gz "$d" # conserva el permiso de ejecucion
+          bash .github/licencias.sh > salida/LICENCIAS-DE-TERCEROS.txt
 
       - name: Compilar para macOS (Apple Silicon e Intel)
         if: runner.os == 'macOS'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0" # sin esto solo abriria en el macOS del runner
         run: |
           d=Minecraft-LAN-Mode
           mkdir "$d" salida
           for arch in arm64 amd64; do
-            GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "lanmode-$arch" ./cmd/lanmode
-            GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "lanmode-cli-$arch" ./cmd/lanmode-cli
+            GOARCH=$arch go build -trimpath -ldflags "$LD" -o "lanmode-$arch" ./cmd/lanmode
+            GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "lanmode-cli-$arch" ./cmd/lanmode-cli
           done
-          lipo -create -output "$d/lanmode" lanmode-arm64 lanmode-amd64
-          lipo -create -output "$d/lanmode-cli" lanmode-cli-arm64 lanmode-cli-amd64
+          for x in lanmode lanmode-cli; do
+            lipo -create -output "$d/$x" "$x-arm64" "$x-amd64"
+            codesign --force --sign - "$d/$x" # firma local: Apple Silicon la exige, pero no quita el aviso
+            codesign --verify "$d/$x"
+            otool -l "$d/$x" | grep -E 'minos|version 1[0-9]\.' | sort -u
+            "$d/$x" -version
+          done
           cp start.command LICENSE "$d/"
           chmod +x "$d/start.command"
-          tar -czf salida/Minecraft-LAN-Mode-macos.tar.gz "$d"
+          tar -czf salida/Minecraft-LAN-Mode-macOS.tar.gz "$d"
 
       - uses: actions/upload-artifact@v7
         with:

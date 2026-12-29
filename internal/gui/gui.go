@@ -18,6 +18,7 @@ import (
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
 )
 
 const (
@@ -137,7 +138,7 @@ func (u *ui) build() {
 	icon.ScaleMode = canvas.ImageScalePixels
 	icon.SetMinSize(fyne.NewSize(40, 40))
 	brand := container.NewBorder(nil, nil, icon, nil,
-		pad(vbox(0, newLine(appTitle, 15, colText, true), newLine("by Galleto", 12, colDim, false)), 1, 8))
+		pad(vbox(0, newLine(appTitle, 15, colText, true), newLine("by Galleto  ·  "+version.Version, 12, colDim, false)), 1, 8))
 
 	plus := newLine("Nuevo servidor", 14, colGreen, true)
 	u.newRow = newPress(pad(container.NewBorder(nil, nil, container.NewCenter(widget.NewIcon(theme.NewColoredResource(theme.ContentAddIcon(), theme.ColorNamePrimary))), nil, pad(plus, 0, 8)), 12, 12), u.openCreate)

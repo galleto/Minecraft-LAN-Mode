@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
 )
 
 // UserAgent identifica la app; PaperMC exige uno propio con forma de contacto.
-const UserAgent = "Minecraft-LAN-Mode (https://github.com/galleto/Minecraft-LAN-Mode)"
+var UserAgent = "Minecraft-LAN-Mode/" + version.Version + " (https://github.com/galleto/Minecraft-LAN-Mode)"
 
 var client = &http.Client{Transport: &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,

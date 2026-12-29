@@ -1,0 +1,40 @@
+# Al subir un tag como v1.0.0, compila, prueba y publica esa versión en Releases.
+# Con un sufijo, como v1.1.0-beta1, sale marcada como versión de prueba.
+name: Publicar
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    uses: ./.github/workflows/compilar.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  publicar:
+    name: Publicar la Release
+    needs: compilar # si algo falla en cualquier sistema, no se publica nada
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: archivos
+          merge-multiple: true
+      - name: Crear la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd archivos
+          ls -l Minecraft-LAN-Mode-Windows.exe Minecraft-LAN-Mode-Linux.tar.gz Minecraft-LAN-Mode-macOS.tar.gz LICENCIAS-DE-TERCEROS.txt
+          sha256sum Minecraft-LAN-Mode-* > SHA256SUMS.txt
+          opciones=(--verify-tag --title "Minecraft LAN Mode $TAG" --notes-file ../.github/notas-release.md)
+          case "$TAG" in *-*) opciones+=(--prerelease) ;; esac
+          gh release create "$TAG" "${opciones[@]}" Minecraft-LAN-Mode-* SHA256SUMS.txt LICENCIAS-DE-TERCEROS.txt

@@ -13,6 +13,7 @@ import (
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
 )
 
 func shot(t *testing.T, u *ui, name string) {
@@ -112,4 +113,60 @@ func TestShots(t *testing.T) {
 	if err := a.Shutdown(40 * time.Second); err != nil {
 		t.Error(err)
 	}
+}
+
+// TestIcon escribe el icono que lleva el .exe de Windows, para que sea el mismo que
+// dibuja la app: LANMODE_ICON=ruta/icono.png
+func TestIcon(t *testing.T) {
+	path := os.Getenv("LANMODE_ICON")
+	if path == "" {
+		t.Skip("solo a mano")
+	}
+	if err := os.WriteFile(path, appIcon.Content(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestReadmeShots hace las capturas del README con un servidor de verdad:
+//
+//	LANMODE_README=docs/capturas LANMODE_DATA=/tmp/datos go test ./internal/gui -run Readme
+func TestReadmeShots(t *testing.T) {
+	dir := os.Getenv("LANMODE_README")
+	if dir == "" {
+		t.Skip("solo a mano")
+	}
+	t.Setenv("LANMODE_SHOTS", dir)
+	version.Version = "v1.0.0"
+	localAddresses = func() []string { return []string{"192.168.1.20"} }
+	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newUI(test.NewTempApp(t), a, testVersions, func(fn func()) { fn() })
+	u.win.Resize(fyne.NewSize(1080, 740))
+	s := a.Servers()[0]
+	p := u.pages[s]
+	u.openCreate()
+	u.create.eula = true
+	u.create.build()
+	shot(t, u, "crear")
+	u.open(s)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Shutdown(40 * time.Second)
+	for i := 0; i < 120 && len(s.Snapshot().Players) < 2; i++ {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if _, err := s.Backup(); err != nil {
+		t.Error(err)
+	}
+	u.refresh()
+	p.panel.showWall(firewall.Report{State: firewall.Open})
+	p.open(0)
+	shot(t, u, "panel")
+	p.open(1)
+	shot(t, u, "consola")
+	p.open(4)
+	shot(t, u, "copias")
 }

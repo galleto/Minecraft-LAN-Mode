@@ -9,6 +9,7 @@ import (
 	"github.com/galleto/Minecraft-LAN-Mode/internal/cli"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/gui"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
 )
 
 func main() {
@@ -20,7 +21,12 @@ func main() {
 	text := flag.Bool("cli", false, "usar la terminal en vez de la ventana")
 	ascii := flag.Bool("ascii", false, "terminal sin iconos ni acentos")
 	noColor := flag.Bool("no-color", false, "terminal sin colores")
+	show := flag.Bool("version", false, "mostrar la versión")
 	flag.Parse()
+	if *show {
+		fmt.Println("Minecraft LAN Mode", version.Version)
+		return
+	}
 
 	if *text {
 		err = cli.Main(*dir, cli.Options{ASCII: *ascii, NoColor: *noColor})
