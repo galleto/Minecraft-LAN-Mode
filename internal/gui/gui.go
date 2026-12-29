@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"net/url"
 	"strings"
 	"time"
 
@@ -134,27 +135,41 @@ func (u *ui) watch() {
 
 func (u *ui) build() {
 	u.side = vbox(4)
-	icon := canvas.NewImageFromImage(drawIcon())
-	icon.ScaleMode = canvas.ImageScalePixels
-	icon.SetMinSize(fyne.NewSize(40, 40))
-	brand := container.NewBorder(nil, nil, icon, nil,
-		pad(vbox(0, newLine(appTitle, 15, colText, true), newLine("by Galleto  ·  "+version.Version, 12, colDim, false)), 1, 8))
+	brand := container.NewBorder(nil, nil, logo(52), nil,
+		pad(centerV(vbox(-1, newLine("Minecraft LAN Mode", 15, colCream, true), newLine(version.Author(), 12, colCreamD, false))), 0, 9))
 
 	plus := newLine("Nuevo servidor", 14, colGreen, true)
 	u.newRow = newPress(pad(container.NewBorder(nil, nil, container.NewCenter(widget.NewIcon(theme.NewColoredResource(theme.ContentAddIcon(), theme.ColorNamePrimary))), nil, pad(plus, 0, 8)), 12, 12), u.openCreate)
 	u.newRow.stroke = colLine
 	u.newRow.radius = 10
+	u.newRow.hover = colRaised
+
+	links := hbox(4)
+	for _, l := range version.Links {
+		to, err := url.Parse(l.URL)
+		if err != nil {
+			continue
+		}
+		p := newPress(pad(tag(l.Name, 12, colCreamD, true), 5, 10), func() {
+			if err := u.fy.OpenURL(to); err != nil {
+				u.fail(err)
+			}
+		})
+		p.hover = colRaised
+		links.Add(p)
+	}
+	foot := vbox(8, u.newRow, container.NewCenter(links))
 
 	side := container.NewStack(canvas.NewRectangle(colSide),
-		pad(container.NewBorder(pad(brand, 4, 4), u.newRow, nil, nil, pad(container.NewVScroll(u.side), 14, 0)), 14, 12))
+		pad(container.NewBorder(pad(brand, 4, 4), foot, nil, nil, pad(container.NewVScroll(u.side), 14, 0)), 14, 12))
 	u.body = container.NewStack()
 	u.toastBox = container.NewStack()
-	u.layers = container.NewStack(u.body, container.NewBorder(nil, pad(u.toastBox, 16, 24), nil, nil))
+	u.layers = container.NewStack(canvas.NewRectangle(colBack), u.body, container.NewBorder(nil, pad(u.toastBox, 16, 24), nil, nil))
 	u.win.SetContent(container.New(onResize{func(fyne.Size) {
 		for _, m := range u.modals {
 			m.center()
 		}
-	}}, container.NewBorder(nil, nil, fixedWidth(250, side), nil, u.layers)))
+	}}, container.New(sidebar{262}, side, u.layers)))
 }
 
 type sideRow struct {
@@ -165,11 +180,12 @@ type sideRow struct {
 }
 
 func (u *ui) newSideRow(s *core.Server) *sideRow {
-	r := &sideRow{srv: s, name: newLine("", 14, colText, true), sub: newLine("", 12, colDim, false)}
+	r := &sideRow{srv: s, name: newLine("", 14, colCream, true), sub: newLine("", 12, colCreamD, false)}
 	d, holder := dot(colDim)
 	r.dot = d
 	r.row = newPress(pad(container.NewBorder(nil, nil, holder, nil, pad(vbox(1, r.name, r.sub), 0, 10)), 9, 12), func() { u.open(s) })
 	r.row.radius = 10
+	r.row.hover = alpha(colCard, 150)
 	return r
 }
 
@@ -196,15 +212,15 @@ func (u *ui) refresh() {
 			r.dot.FillColor = c
 			r.dot.Refresh()
 		}
-		r.name.set(v.Name, colText)
+		r.name.set(v.Name, colCream)
 		sub := v.State.String() + " · " + v.Version
 		if v.State == core.Running && len(v.Players) > 0 {
 			sub = fmt.Sprintf("%s · %d jugando", v.State, len(v.Players))
 		}
-		r.sub.set(sub, colDim)
+		r.sub.set(sub, colCreamD)
 		fill := color.Color(color.Transparent)
 		if r.srv == u.selected {
-			fill = colRaised
+			fill = colCard
 		}
 		if r.row.fill != fill {
 			r.row.fill = fill
@@ -256,7 +272,7 @@ func (u *ui) openCreate() {
 }
 
 func (u *ui) show(o fyne.CanvasObject) {
-	u.newRow.fill = color.Transparent
+	u.newRow.fill = colCard
 	if u.selected == nil {
 		u.newRow.fill = colRaised
 	}
@@ -447,4 +463,19 @@ func (u *ui) shutdown() {
 		}
 		fyne.Do(func() { u.win.Close() })
 	})
+}
+
+// sidebar pone la barra a la izquierda y el resto al lado, sin hueco entre ellos.
+type sidebar struct{ width float32 }
+
+func (l sidebar) MinSize(o []fyne.CanvasObject) fyne.Size {
+	m := o[1].MinSize()
+	return fyne.NewSize(l.width+m.Width, max(m.Height, o[0].MinSize().Height))
+}
+
+func (l sidebar) Layout(o []fyne.CanvasObject, s fyne.Size) {
+	o[0].Move(fyne.Position{})
+	o[0].Resize(fyne.NewSize(l.width, s.Height))
+	o[1].Move(fyne.NewPos(l.width, 0))
+	o[1].Resize(fyne.NewSize(s.Width-l.width, s.Height))
 }

@@ -69,7 +69,7 @@ func newServerPage(u *ui, s *core.Server) *serverPage {
 		bar.Add(b)
 	}
 	p.content = container.NewStack()
-	p.root = pad(container.NewBorder(vbox(12, header, bar), nil, nil, nil, pad(p.content, 12, 0)), 20, 24)
+	p.root = pad(container.NewBorder(vbox(12, header, container.NewHBox(container.NewStack(box(colCard, 12), pad(bar, 4, 4)))), nil, nil, nil, pad(p.content, 12, 0)), 20, 24)
 	p.open(0)
 	return p
 }

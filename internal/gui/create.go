@@ -138,7 +138,7 @@ func (c *createPage) build() {
 	}
 	basic = append(basic, f.nonPremium())
 
-	page := vbox(12, pad(vbox(2, newLine(title, 27, colText, true), newLine(sub, 14, colDim, false)), 4, 2),
+	page := vbox(12, pad(vbox(2, newLine(title, 27, colCream, true), newLine(sub, 14, colCreamD, false)), 4, 2),
 		pad(container.New(columns{12}, fresh, bring), 1, 1))
 	if c.world != nil {
 		v := show(c.world.Version)

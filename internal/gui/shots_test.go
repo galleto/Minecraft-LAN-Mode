@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -8,6 +10,8 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
@@ -142,8 +146,17 @@ func TestReadmeShots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := newUI(test.NewTempApp(t), a, testVersions, func(fn func()) { fn() })
+	fy := test.NewTempApp(t)
+	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
 	u.win.Resize(fyne.NewSize(1080, 740))
+	cover := &ui{win: fy.NewWindow("")}
+	cover.win.SetPadded(false)
+	cover.win.SetContent(banner())
+	cover.win.Resize(fyne.NewSize(1280, 400))
+	shot(t, cover, "portada")
+	cover.win.Resize(fyne.NewSize(1280, 640)) // vista previa al compartir el enlace
+	shot(t, cover, "social")
+
 	s := a.Servers()[0]
 	p := u.pages[s]
 	u.openCreate()
@@ -169,4 +182,55 @@ func TestReadmeShots(t *testing.T) {
 	shot(t, u, "consola")
 	p.open(4)
 	shot(t, u, "copias")
+}
+
+// banner es la portada del README.
+func banner() fyne.CanvasObject {
+	title := vbox(0, tag("Minecraft LAN Mode", 68, colCream, true),
+		tag("Tu servidor en casa, en pocos clics", 28, colCreamD, false))
+	return container.NewStack(planks(rgb(0x5A4127)), container.NewCenter(hbox(40,
+		container.NewCenter(logo(224)), container.NewCenter(title))))
+}
+
+// drawPlanks dibuja tablones de madera, en pixeles.
+func drawPlanks(w, h int, tone color.NRGBA) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	black, white := rgb(0), rgb(0xFFE2B0)
+	for y := range h {
+		plank := y / 10
+		for x := range w {
+			joint := (x + plank*23) % 46
+			c := mix(tone, black, .10*noise(uint32(plank), (x+plank*23)/46, 3))
+			// La veta son rayas largas: el ruido cambia poco a lo ancho.
+			if n := noise(11, x/7+plank*5, y); n > .74 {
+				c = mix(c, black, .12)
+			} else if n < .16 {
+				c = mix(c, white, .06)
+			}
+			switch {
+			case y%10 == 9 || joint == 0:
+				c = mix(tone, black, .42)
+			case y%10 == 0:
+				c = mix(c, white, .08)
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	return img
+}
+
+// planks es un fondo de tablones que se redibuja al cambiar de tamaño.
+func planks(tone color.NRGBA) fyne.CanvasObject {
+	const cell = 4
+	img := &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
+	cols, rows := 0, 0
+	return container.New(onResize{func(s fyne.Size) {
+		w, h := int(s.Width/cell+.99), int(s.Height/cell+.99)
+		if w <= 0 || h <= 0 || w == cols && h == rows {
+			return
+		}
+		cols, rows = w, h
+		img.Image = drawPlanks(w, h, tone)
+		img.Refresh()
+	}}, img)
 }

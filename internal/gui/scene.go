@@ -1,11 +1,9 @@
 package gui
 
 import (
-	"bytes"
 	"hash/fnv"
 	"image"
 	"image/color"
-	"image/png"
 	"math"
 
 	"fyne.io/fyne/v2"
@@ -187,51 +185,3 @@ func drawScene(w, h int, seed uint32, m mood) *image.NRGBA {
 	}
 	return img
 }
-
-// drawIcon es el icono de la app: un bloque de tierra con hierba y señal de red.
-func drawIcon() *image.NRGBA {
-	const n = 16
-	p := palettes[day]
-	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for y := range n {
-		for x := range n {
-			if (x == 0 || x == n-1) && (y == 0 || y == n-1) {
-				continue
-			}
-			c, r := p.dirt, noise(7, x, y)
-			switch {
-			case y < 4 || y == 4 && r > .4 || y == 5 && r > .8:
-				if c = p.grass; r > .55 {
-					c = p.grassD
-				}
-			case r > .65:
-				c = p.dirtD
-			}
-			img.SetNRGBA(x, y, c)
-		}
-	}
-	for y, row := range []string{"..######..", ".#......#.", "#..####..#", "..#....#..", "....##....", "....##...."} {
-		for x, r := range row {
-			if r == '#' {
-				img.SetNRGBA(x+3, y+7, rgb(0xFFFFFF))
-			}
-		}
-	}
-	return img
-}
-
-var appIcon = func() fyne.Resource {
-	const k = 16
-	src := drawIcon()
-	big := image.NewNRGBA(image.Rect(0, 0, 16*k, 16*k))
-	for y := range 16 * k {
-		for x := range 16 * k {
-			big.SetNRGBA(x, y, src.NRGBAAt(x/k, y/k))
-		}
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, big); err != nil {
-		panic(err)
-	}
-	return fyne.NewStaticResource("icono.png", b.Bytes())
-}()

@@ -3,6 +3,7 @@
 package gui
 
 import (
+	_ "embed"
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -18,8 +19,11 @@ func rgb(hex uint32) color.NRGBA {
 func alpha(c color.NRGBA, a uint8) color.NRGBA { c.A = a; return c }
 
 var (
-	colSide   = rgb(0x121612)
+	colField  = rgb(0x121612) // campos de texto
+	colSide   = rgb(0x121612) // barra lateral
 	colBack   = rgb(0x191E19)
+	colCream  = rgb(0xFFF3DD) // titulos sobre el fondo
+	colCreamD = rgb(0xDCC7A4)
 	colCard   = rgb(0x222822)
 	colRaised = rgb(0x2D352D)
 	colHover  = rgb(0x384238)
@@ -37,12 +41,23 @@ var (
 	colSky    = rgb(0x86C3EC)
 )
 
+// Nunito, con licencia libre SIL OFL (fuentes/OFL.txt).
+var (
+	//go:embed fuentes/Nunito-Regular.ttf
+	regularTTF []byte
+	//go:embed fuentes/Nunito-Bold.ttf
+	boldTTF []byte
+
+	regularFont = fyne.NewStaticResource("Nunito-Regular.ttf", regularTTF)
+	boldFont    = fyne.NewStaticResource("Nunito-Bold.ttf", boldTTF)
+)
+
 type lanTheme struct{}
 
 func (lanTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
 	switch n {
 	case theme.ColorNameBackground:
-		return colBack
+		return colSide
 	case theme.ColorNameForeground:
 		return colText
 	case theme.ColorNamePrimary, theme.ColorNameSuccess:
@@ -60,11 +75,11 @@ func (lanTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
 	case theme.ColorNameFocus, theme.ColorNameSelection:
 		return alpha(colGreen, 70)
 	case theme.ColorNameDisabled, theme.ColorNamePlaceHolder:
-		return rgb(0x7F8B7C)
+		return rgb(0x97A393)
 	case theme.ColorNameDisabledButton:
 		return colCard
 	case theme.ColorNameInputBackground:
-		return colSide
+		return colField
 	case theme.ColorNameInputBorder, theme.ColorNameSeparator:
 		return colLine
 	case theme.ColorNameMenuBackground, theme.ColorNameOverlayBackground:
@@ -81,15 +96,24 @@ func (lanTheme) Color(n fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
 	return theme.DefaultTheme().Color(n, theme.VariantDark)
 }
 
-func (lanTheme) Font(s fyne.TextStyle) fyne.Resource     { return theme.DefaultTheme().Font(s) }
+func (lanTheme) Font(s fyne.TextStyle) fyne.Resource {
+	switch {
+	case s.Monospace || s.Symbol || s.Italic:
+		return theme.DefaultTheme().Font(s)
+	case s.Bold:
+		return boldFont
+	}
+	return regularFont
+}
+
 func (lanTheme) Icon(n fyne.ThemeIconName) fyne.Resource { return theme.DefaultTheme().Icon(n) }
 
 func (lanTheme) Size(n fyne.ThemeSizeName) float32 {
 	switch n {
 	case theme.SizeNameText:
-		return 14
+		return 15
 	case theme.SizeNameCaptionText:
-		return 12
+		return 13
 	case theme.SizeNameInputRadius, theme.SizeNameSelectionRadius, theme.SizeNameButtonRadius:
 		return 8
 	case theme.SizeNameDialogRadius, theme.SizeNamePopupRadius, theme.SizeNameMenuRadius:

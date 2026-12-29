@@ -9,5 +9,7 @@ done | sort -u | while IFS='|' read -r modulo version carpeta; do
   printf '\n\n======== %s %s ========\n\n' "$modulo" "$version"
   find "$carpeta" -maxdepth 1 -type f \( -iname 'licen[sc]e*' -o -iname 'copying*' -o -iname 'notice*' \) | sort | while read -r f; do cat "$f"; echo; done
 done
+printf '\n\n======== Fuente Nunito ========\n\n'
+cat internal/gui/fuentes/OFL.txt
 printf '\n\n======== Go ========\n\n'
 cat "$(go env GOROOT)/LICENSE" 2>/dev/null || echo "https://go.dev/LICENSE"

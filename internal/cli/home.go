@@ -47,7 +47,7 @@ func (s *home) update(msg tea.Msg) tea.Cmd {
 
 func (s *home) view(w, h int) string {
 	s.menu.set(s.rows())
-	head := s.u.th.Bold.Render("L A N   M O D E") + s.u.th.Dim.Render("   by Galleto  ·  "+version.Version) + "\n\n"
+	head := s.u.th.Bold.Render("L A N   M O D E") + s.u.th.Dim.Render("   "+version.Author()) + "\n\n"
 	if len(s.u.app.Servers()) == 0 {
 		head += wrap("Todavía no hay ningún servidor. Pulsa Enter para crear el primero.", w) + "\n\n"
 	}

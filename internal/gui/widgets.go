@@ -22,7 +22,7 @@ type line struct {
 
 func newLine(s string, size float32, c color.Color, bold bool) *line {
 	l := &line{full: s, text: canvas.NewText(s, c)}
-	l.text.TextSize = size
+	l.text.TextSize = size + 1 // Nunito es pequeña para su tamaño
 	l.text.TextStyle.Bold = bold
 	l.ExtendBaseWidget(l)
 	return l
@@ -358,7 +358,7 @@ func newSegments(labels []string, selected int, enabled bool, pick func(int)) fy
 		row.Add(p)
 	}
 	mark(selected)
-	return container.NewStack(box(colSide, 10), pad(row, 4, 4))
+	return container.NewStack(box(colField, 10), pad(row, 4, 4))
 }
 
 func box(c color.Color, radius float32) *canvas.Rectangle {
@@ -392,7 +392,7 @@ func notice(text string, c color.NRGBA, extra ...fyne.CanvasObject) *fyne.Contai
 	stripe := box(c, 2)
 	stripe.SetMinSize(fyne.NewSize(4, 4))
 	body := vbox(8, append([]fyne.CanvasObject{para(text)}, extra...)...)
-	return container.NewStack(box(alpha(c, 28), 10), pad(container.NewBorder(nil, nil, stripe, nil, body), 10, 12))
+	return container.NewStack(box(mix(colCard, c, .13), 10), pad(container.NewBorder(nil, nil, stripe, nil, body), 10, 12))
 }
 
 func para(text string) *widget.Label {
