@@ -1,0 +1,498 @@
+package core
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/backup"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/java"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+)
+
+type State int
+
+const (
+	Stopped  State = iota
+	Working        // descargando o haciendo una copia
+	Starting       // cargando el mundo
+	Running
+	Stopping
+)
+
+func (s State) String() string {
+	return [...]string{"Apagado", "Preparando", "Iniciando", "En línea", "Deteniendo"}[s]
+}
+
+const (
+	profileFile = "lanmode.json"
+	jarFile     = "server.jar"
+	maxLog      = 2000
+)
+
+// profile es lo que no cabe en server.properties.
+type profile struct {
+	Name      string `json:"name"`
+	Provider  string `json:"provider"`
+	Version   string `json:"version"`
+	JavaMajor int    `json:"javaMajor,omitempty"` // permite iniciar sin internet
+	RAMMB     int    `json:"ramMB"`
+	PvP       bool   `json:"pvp"`
+}
+
+// Snapshot es una foto del servidor para mostrarla en pantalla.
+type Snapshot struct {
+	ID, Name, Provider, Version, Dir string
+
+	State   State
+	Message string // que esta haciendo, o el resultado de lo ultimo
+	Err     error  // por que fallo la ultima operacion
+	Done    int64  // bytes descargados
+	Total   int64  // 0 si no hay descarga; -1 si no se conoce
+	Port    int
+	Players []string
+}
+
+// PortBusyError indica que otro programa usa el puerto.
+type PortBusyError struct{ Port int }
+
+func (e *PortBusyError) Error() string {
+	return fmt.Sprintf("el puerto %d ya lo usa otro programa u otro servidor", e.Port)
+}
+
+type Server struct {
+	app     *App
+	id, dir string
+
+	mu       sync.Mutex
+	profile  profile
+	state    State
+	message  string
+	err      error
+	done     int64
+	total    int64
+	port     int
+	players  []string
+	log      []string
+	cancel   context.CancelFunc // cancela la preparacion
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	crashed  bool          // el registro menciona un informe de fallo
+	finished chan struct{} // se cierra al volver a Stopped
+}
+
+func newServer(a *App, id, dir string, p profile) *Server {
+	idle := make(chan struct{})
+	close(idle)
+	return &Server{app: a, id: id, dir: dir, profile: p, finished: idle}
+}
+
+func (s *Server) Snapshot() Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Snapshot{
+		ID: s.id, Name: s.profile.Name, Provider: s.profile.Provider, Version: s.profile.Version, Dir: s.dir,
+		State: s.state, Message: s.message, Err: s.err, Done: s.done, Total: s.total,
+		Port: s.port, Players: slices.Clone(s.players),
+	}
+}
+
+func (s *Server) Settings() (Settings, error) {
+	s.mu.Lock()
+	p := s.profile
+	s.mu.Unlock()
+	return readSettings(s.dir, p)
+}
+
+// Log devuelve las ultimas lineas de consola.
+func (s *Server) Log() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.log)
+}
+
+func (s *Server) idle() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.finished
+}
+
+func (s *Server) changed() { s.app.emit(Event{Kind: EventChanged, Server: s}) }
+
+// begin reserva el servidor para una tarea; finish lo libera.
+func (s *Server) begin(message string) (context.Context, error) {
+	s.mu.Lock()
+	if s.state != Stopped {
+		s.mu.Unlock()
+		return nil, errors.New("primero detén el servidor o espera a que termine")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.state, s.message, s.err, s.done, s.total = Working, message, nil, 0, 0
+	s.cancel, s.finished = cancel, make(chan struct{})
+	s.mu.Unlock()
+	s.changed()
+	return ctx, nil
+}
+
+func (s *Server) finish(message string, err error) {
+	s.mu.Lock()
+	if errors.Is(err, context.Canceled) {
+		message, err = "Cancelado", nil
+	}
+	s.cancel()
+	s.state, s.message, s.err, s.done, s.total = Stopped, message, err, 0, 0
+	s.players, s.cmd, s.stdin = nil, nil, nil
+	close(s.finished)
+	s.mu.Unlock()
+	s.changed()
+}
+
+func (s *Server) progress(label string, done, total int64) {
+	s.mu.Lock()
+	s.message, s.done, s.total = "Descargando "+label, done, total
+	s.mu.Unlock()
+	s.changed()
+}
+
+// Start descarga lo que falte e inicia el servidor en segundo plano.
+func (s *Server) Start() error {
+	set, err := s.Settings()
+	if err != nil {
+		return err
+	}
+	if !config.EULAAccepted(s.dir) {
+		return errors.New("falta aceptar la EULA de Minecraft: " + config.EULAURL)
+	}
+	if s.Snapshot().State == Stopped && lan.PortBusy(set.Port) {
+		return &PortBusyError{set.Port}
+	}
+	ctx, err := s.begin("Preparando")
+	if err != nil {
+		return err
+	}
+	go func() {
+		javaPath, err := s.prepare(ctx)
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
+			err = s.launch(javaPath, set)
+		}
+		if err != nil {
+			s.finish("", err)
+		}
+	}()
+	return nil
+}
+
+// prepare deja listos server.jar y Java, y devuelve la ruta de Java.
+func (s *Server) prepare(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	p := s.profile
+	s.mu.Unlock()
+	jar := filepath.Join(s.dir, jarFile)
+	_, err := os.Stat(jar)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	if err != nil || p.JavaMajor == 0 {
+		prov, perr := provider.Get(p.Provider)
+		if perr != nil {
+			return "", perr
+		}
+		build, rerr := prov.Resolve(ctx, p.Version)
+		if rerr != nil {
+			return "", rerr
+		}
+		if err != nil {
+			if err := download.Fetch(ctx, build.Jar, jar, s.progress); err != nil {
+				return "", err
+			}
+		}
+		p.JavaMajor = build.JavaMajor
+		if err := s.saveProfile(p); err != nil {
+			return "", err
+		}
+	}
+	return java.Ensure(ctx, s.app.javaDir(), p.JavaMajor, s.progress)
+}
+
+func (s *Server) saveProfile(p profile) error {
+	b, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := config.WriteAtomic(filepath.Join(s.dir, profileFile), append(b, '\n')); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.profile = p
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Server) launch(javaPath string, set Settings) error {
+	cmd := exec.Command(javaPath, fmt.Sprintf("-Xmx%dM", set.RAMMB),
+		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8",
+		"-jar", jarFile, "nogui")
+	cmd.Dir = s.dir
+	isolate(cmd)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+
+	s.mu.Lock()
+	if err := cmd.Start(); err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("no se pudo iniciar Java: %w", err)
+	}
+	s.cmd, s.stdin, s.port, s.log, s.crashed = cmd, stdin, set.Port, nil, false
+	s.state, s.message, s.done, s.total = Starting, "Cargando el mundo", 0, 0
+	s.mu.Unlock()
+	s.changed()
+
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		// ReadString no limita la longitud: una linea enorme no bloquea a Java.
+		r := bufio.NewReader(pr)
+		for {
+			line, err := r.ReadString('\n')
+			if line = strings.TrimRight(line, "\r\n"); line != "" {
+				s.addLine(line, set)
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	go func() {
+		err := cmd.Wait()
+		pw.Close()
+		<-read
+		s.mu.Lock()
+		// Minecraft puede salir con codigo 0 aunque se haya caido: tambien cuenta
+		// como error cerrarse sin terminar de iniciar o dejar un informe de fallo.
+		failed := s.state != Stopping && (err != nil || s.state == Starting || s.crashed)
+		s.mu.Unlock()
+		if failed {
+			s.finish("", errors.New("el servidor se cerró por un error; mira las últimas líneas de la consola"))
+			return
+		}
+		s.finish("", nil)
+	}()
+	return nil
+}
+
+// Los formatos cambian segun version y tipo: "[hora] [hilo/INFO]: ", "[hora INFO]: "
+// y, en versiones recientes, "System chat: " delante del aviso. El prefijo
+// obligatorio evita confundirlos con el chat, que lleva <nombre>.
+var (
+	logPrefix = `^\[[^\]]*\](?: \[[^\]]*\])?: `
+	doneRE    = regexp.MustCompile(logPrefix + `Done \(`)
+	crashRE   = regexp.MustCompile(logPrefix + `This crash report has been saved to`)
+	presentRE = regexp.MustCompile(logPrefix + `(?:System chat: )?([A-Za-z0-9_]{1,16}) (joined|left) the game$`)
+)
+
+func (s *Server) addLine(line string, set Settings) {
+	s.mu.Lock()
+	s.log = append(s.log, line)
+	if len(s.log) > maxLog+500 {
+		s.log = slices.Clone(s.log[len(s.log)-maxLog:])
+	}
+	changed := false
+	if s.state == Starting && doneRE.MatchString(line) {
+		s.state, s.message, changed = Running, "", true
+		if pvpIsGamerule(s.profile.Version) {
+			fmt.Fprintf(s.stdin, "gamerule pvp %t\n", set.PvP)
+		}
+	}
+	if crashRE.MatchString(line) {
+		s.crashed = true
+	}
+	if m := presentRE.FindStringSubmatch(line); m != nil {
+		s.players = slices.DeleteFunc(s.players, func(p string) bool { return p == m[1] })
+		if m[2] == "joined" {
+			s.players = append(s.players, m[1])
+		}
+		changed = true
+	}
+	s.mu.Unlock()
+	s.app.emit(Event{Kind: EventLog, Server: s, Line: line})
+	if changed {
+		s.changed()
+	}
+}
+
+// Stop cancela la preparacion o apaga el servidor guardando el mundo.
+func (s *Server) Stop() error {
+	s.mu.Lock()
+	var err error
+	switch s.state {
+	case Working:
+		s.cancel()
+	case Starting, Running:
+		s.state, s.message = Stopping, "Guardando el mundo"
+		_, err = io.WriteString(s.stdin, "stop\n")
+	case Stopped:
+		err = errors.New("el servidor ya está apagado")
+	}
+	s.mu.Unlock()
+	s.changed()
+	return err
+}
+
+// Kill cierra Java sin guardar. Es el ultimo recurso.
+func (s *Server) Kill() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd == nil {
+		return errors.New("el servidor no está encendido")
+	}
+	s.state = Stopping
+	return s.cmd.Process.Kill()
+}
+
+// Command manda un comando a la consola del servidor.
+func (s *Server) Command(c string) error {
+	c = strings.TrimPrefix(strings.TrimSpace(c), "/")
+	if c == "" || strings.ContainsFunc(c, isControl) {
+		return errors.New("comando vacío o no válido")
+	}
+	if c == "stop" {
+		return s.Stop()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != Running {
+		return errors.New("el servidor tiene que estar en línea")
+	}
+	_, err := io.WriteString(s.stdin, c+"\n")
+	return err
+}
+
+// PlayerAction es un comando que se aplica a un jugador.
+type PlayerAction string
+
+const (
+	Op              PlayerAction = "op"
+	Deop            PlayerAction = "deop"
+	Kick            PlayerAction = "kick"
+	Ban             PlayerAction = "ban"
+	Pardon          PlayerAction = "pardon"
+	WhitelistAdd    PlayerAction = "whitelist add"
+	WhitelistRemove PlayerAction = "whitelist remove"
+)
+
+func (s *Server) Player(a PlayerAction, name string) error {
+	if err := CheckPlayerName(name); err != nil {
+		return err
+	}
+	return s.Command(string(a) + " " + name)
+}
+
+// SetWhitelist la activa o desactiva, con el servidor encendido o apagado.
+func (s *Server) SetWhitelist(on bool) error {
+	if s.Snapshot().State == Running {
+		return s.Command("whitelist " + map[bool]string{true: "on", false: "off"}[on])
+	}
+	set, err := s.Settings()
+	if err != nil {
+		return err
+	}
+	set.Whitelist = on
+	_, err = s.UpdateSettings(set)
+	return err
+}
+
+func (s *Server) worldDir() (string, error) {
+	p, err := config.ReadProperties(filepath.Join(s.dir, "server.properties"))
+	if err != nil {
+		return "", err
+	}
+	level := p["level-name"]
+	if level == "" {
+		level = "world"
+	}
+	if !filepath.IsLocal(level) || filepath.Clean(level) == "." {
+		return "", errors.New("level-name apunta fuera de la carpeta del servidor")
+	}
+	return filepath.Join(s.dir, level), nil
+}
+
+// HasWorld indica si el mundo ya se genero.
+func (s *Server) HasWorld() bool {
+	w, err := s.worldDir()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(w, "level.dat"))
+	return err == nil
+}
+
+// UpdateSettings guarda los ajustes con el servidor apagado. Cambiar entre premium
+// y no premium cambia el identificador de los jugadores, que pueden perder su
+// inventario: antes se copia el mundo y se devuelve la ruta de la copia.
+func (s *Server) UpdateSettings(set Settings) (backupPath string, err error) {
+	set.Name = strings.TrimSpace(set.Name)
+	if err := set.Validate(); err != nil {
+		return "", err
+	}
+	if _, err := s.begin("Guardando ajustes"); err != nil {
+		return "", err
+	}
+	defer s.finish("", nil) // el error se devuelve a quien llama
+
+	old, err := s.Settings()
+	if err != nil {
+		return "", err
+	}
+	if s.HasWorld() {
+		if set.Seed != old.Seed || set.WorldType != old.WorldType {
+			return "", errors.New("la semilla y el tipo de mundo solo se pueden elegir antes de crear el mundo")
+		}
+		if set.NonPremium != old.NonPremium {
+			if backupPath, err = s.backupWorld(); err != nil {
+				return "", fmt.Errorf("no se cambió nada porque falló la copia del mundo: %w", err)
+			}
+		}
+	}
+	return backupPath, s.write(set)
+}
+
+func (s *Server) backupWorld() (string, error) {
+	world, err := s.worldDir()
+	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(s.app.dataDir, "backups", s.id, time.Now().Format("2006-01-02_15-04-05")+".zip")
+	return dst, backup.Create(world, dst)
+}
+
+func (s *Server) write(set Settings) error {
+	s.mu.Lock()
+	p := s.profile
+	s.mu.Unlock()
+	if err := config.UpdateProperties(filepath.Join(s.dir, "server.properties"), set.properties(p.Version)); err != nil {
+		return err
+	}
+	p.Name, p.RAMMB, p.PvP = set.Name, set.RAMMB, set.PvP
+	return s.saveProfile(p)
+}

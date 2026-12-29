@@ -1,0 +1,11 @@
+# Los scripts de Linux y macOS deben llevar LF aunque se suban desde Windows.
+* text=auto
+*.sh text eol=lf
+*.command text eol=lf
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+*.yml text eol=lf
+*.png binary
+*.ico binary
+*.icns binary

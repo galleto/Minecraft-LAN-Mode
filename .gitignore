@@ -1,0 +1,7 @@
+# Ejecutables compilados
+/bin/
+/dist/
+/lanmode
+/lanmode-cli
+*.exe
+.DS_Store
