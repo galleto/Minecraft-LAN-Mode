@@ -178,7 +178,7 @@ func (s *serverScreen) card(w int) string {
 		}
 		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
 		if s.address(v.Port) != "" {
-			lines = append(lines, u.th.Dim.Render("También les sale automáticamente en Multijugador"))
+			lines = append(lines, u.th.Dim.Render("En Minecraft: Multijugador > Conexión directa"))
 		}
 		if text := core.FirewallText(s.wall); text != "" {
 			lines = append(lines, u.th.Gold.Render(wrap("▲ "+text, inner)))

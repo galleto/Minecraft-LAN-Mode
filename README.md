@@ -23,7 +23,7 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 |---|---|
 | **Lista en minutos** | Descarga el servidor oficial y el Java que necesita cada versión. |
 | **Para premium y no premium** | Tú decides quién puede entrar con un interruptor. |
-| **Aparece automáticamente** | Tus amigos ven el servidor en **Multijugador**, sin escribir la IP. |
+| **Entrar es fácil** | La app te da la dirección: la copias, se la pasas a tus amigos y listo. |
 | **Vanilla, Paper o Fabric** | Desde la 1.18.1 hasta la última versión, y puedes cambiar cuando quieras. |
 | **Trae tu mundo** | Importa tu partida de un jugador con tu inventario y tu posición. |
 | **Tu mundo, a salvo** | Copias de seguridad sin parar el juego, y también antes de cada cambio delicado. |
@@ -88,7 +88,7 @@ La ventana necesita una distribución de 2022 o posterior. Si no se abre, usa `.
 
 1. **Prepáralo.** Pulsa **Nuevo servidor**. Ya viene todo elegido; cambia solo lo que quieras.
 2. **Créalo.** Lee y acepta la EULA de Minecraft, y pulsa **Crear e iniciar**.
-3. **Avisa a tus amigos.** Con la misma versión de Minecraft Java, entran en **Multijugador** y eligen tu servidor. Si no les aparece, que usen **Conexión directa** con la dirección que muestra la app.
+3. **Avisa a tus amigos.** Pulsa **Copiar** y pásales la dirección. Con la misma versión de Minecraft Java, entran en **Multijugador > Conexión directa** y la pegan.
 4. **Entra tú también**, desde el mismo equipo, con la dirección `localhost` del panel.
 
 Al cerrar la app, el mundo se guarda y el servidor se apaga.

@@ -85,7 +85,7 @@ func newUI(fy fyne.App, a *core.App, versions map[string][]provider.Version, asy
 	u.win.SetMaster()
 	u.win.SetPadded(false)
 	u.build()
-	u.win.Resize(fyne.NewSize(1080, 740))
+	u.win.Resize(fitSize(screenArea()))
 	u.win.SetCloseIntercept(u.quit)
 	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
 		if len(uris) > 0 && len(u.modals) == 0 {

@@ -324,3 +324,16 @@ func TestFirewallNotice(t *testing.T) {
 		t.Error("el aviso no se quitó")
 	}
 }
+
+func TestFitSize(t *testing.T) {
+	for _, c := range []struct{ area, want fyne.Size }{
+		{fyne.Size{}, fyne.NewSize(980, 660)},
+		{fyne.NewSize(1920, 1040), fyne.NewSize(980, 660)},
+		{fyne.NewSize(1366, 728), fyne.NewSize(980, 658)},
+		{fyne.NewSize(1093, 582), fyne.NewSize(980, 512)}, // 1366x768 al 125 %
+	} {
+		if got := fitSize(c.area); got != c.want {
+			t.Errorf("%v: %v, no %v", c.area, got, c.want)
+		}
+	}
+}

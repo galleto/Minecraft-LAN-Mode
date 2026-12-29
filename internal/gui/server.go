@@ -220,7 +220,7 @@ func newPanelTab(p *serverPage) *panelTab {
 	t.addr = newLine("", 30, colText, true)
 	t.addr.text.TextStyle.Monospace = true
 	t.local, t.others = newLine("", 13, colDim, false), newLine("", 13, colDim, false)
-	t.seen = newLine("También les sale automáticamente en Multijugador", 13, colDim, false)
+	t.seen = newLine("En Minecraft: Multijugador > Conexión directa", 13, colDim, false)
 	t.seen.Hide()
 	t.wall = container.NewStack()
 	t.wall.Hide()
@@ -239,8 +239,8 @@ func newPanelTab(p *serverPage) *panelTab {
 	fact := func(name string, v fyne.CanvasObject, extra fyne.CanvasObject) fyne.CanvasObject {
 		return container.NewBorder(nil, nil, fixedWidth(92, centerV(newLine(name, 13, colDim, false))), extra, centerV(v))
 	}
-	facts := card(vbox(9, container.NewBorder(nil, nil, nil, hbox(6, t.changeType, t.change), centerV(newLine("Detalles", 16, colText, true))),
-		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil)))
+	facts := card(vbox(9, newLine("Detalles", 16, colText, true),
+		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil), hbox(6, t.changeType, t.change)))
 	t.warning = notice(core.NonPremiumWarning, colGold)
 	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address,
 		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
