@@ -1,0 +1,195 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+)
+
+var testVersions = []provider.Version{
+	{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1"}, {ID: "26.1"}, {ID: "1.21.11"}, {ID: "1.21"},
+	{ID: "1.20.6-rc1", Snapshot: true}, {ID: "1.20.6"}, {ID: "1.20.1"},
+}
+
+func newTest(t *testing.T) *ui {
+	t.Helper()
+	app, _, err := core.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newUI(app, Options{})
+	u.versions = testVersions
+	u.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	return u
+}
+
+func (u *ui) press(keys ...string) {
+	codes := map[string]rune{"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
+		"enter": tea.KeyEnter, "esc": tea.KeyEscape, "pgup": tea.KeyPgUp}
+	for _, k := range keys {
+		if c, ok := codes[k]; ok {
+			u.Update(tea.KeyPressMsg{Code: c})
+			continue
+		}
+		for _, r := range k {
+			u.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+		}
+	}
+}
+
+func (u *ui) see(t *testing.T, want ...string) {
+	t.Helper()
+	got := ansi.Strip(u.render())
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Fatalf("no se ve %q en:\n%s", w, got)
+		}
+	}
+}
+
+func testServer(t *testing.T, u *ui) *core.Server {
+	t.Helper()
+	s, err := u.app.Create(core.CreateOptions{Settings: core.DefaultSettings(), Provider: "vanilla", Version: "26.4.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestPickVersionWithArrows(t *testing.T) {
+	u := newTest(t)
+	u.press("enter")
+	u.see(t, "Crear e iniciar", "última (26.4.1)")
+	u.press("down", "down", "enter")
+	u.see(t, "❯ Última versión (recomendada)")
+	u.press("down", "enter")
+	u.see(t, "❯ 26.x", "1.21", "1.20")
+	u.press("down", "enter", "down", "enter") // familia 1.21, segunda version
+	if c := u.top().(*create); c.version != "1.21" {
+		t.Errorf("versión %q", c.version)
+	}
+}
+
+func TestSearchVersions(t *testing.T) {
+	u := newTest(t)
+	u.press("enter", "down", "down", "enter", "1.20.6")
+	rows := u.top().(*versionScreen).menu.shown()
+	if len(rows) != 2 || rows[0].label != "1.20.6" || !strings.Contains(rows[1].value, "snapshot") {
+		t.Fatalf("resultados: %+v", rows)
+	}
+	u.press("esc") // borra la busqueda sin salir
+	u.see(t, "Última versión (recomendada)")
+	u.press("zzz")
+	u.see(t, "No hay versiones con «zzz»")
+}
+
+func TestEscAlwaysGoesBack(t *testing.T) {
+	u := newTest(t)
+	s := testServer(t, u)
+	u.press("enter")
+	u.see(t, "Iniciar", "Cambiar versión")
+	u.push(newConsole(u, s))
+	u.see(t, "Esc volver al menú sin detener el servidor")
+	for range 10 {
+		if len(u.stack) == 1 {
+			break
+		}
+		u.press("esc")
+	}
+	if len(u.stack) != 1 {
+		t.Error("Esc no llegó al inicio")
+	}
+	u.press("esc")
+	u.see(t, "¿Cerrar la app?")
+}
+
+func TestNoCreateWithoutEULA(t *testing.T) {
+	u := newTest(t)
+	u.press("enter", "enter")
+	u.see(t, "aka.ms/MinecraftEULA", "❯ No acepto, volver")
+	u.press("enter")
+	if n := len(u.app.Servers()); n != 0 {
+		t.Errorf("se crearon %d servidores", n)
+	}
+}
+
+func TestSettingsAskBeforeLosingChanges(t *testing.T) {
+	u := newTest(t)
+	testServer(t, u)
+	set, _ := u.app.Servers()[0].Settings()
+	saved := core.Settings{}
+	u.push(newSettings(u, set, false, func(s core.Settings) tea.Cmd { saved = s; u.pop(); return nil }))
+	u.press("down", "down", "down", "right") // dificultad: normal -> dificil
+	u.press("esc")
+	u.see(t, "no los has guardado")
+	u.press("enter")
+	if saved.Difficulty != "hard" {
+		t.Errorf("guardado: %+v", saved)
+	}
+}
+
+func TestDowngradeWarning(t *testing.T) {
+	u := newTest(t)
+	s := newServerScreen(u, testServer(t, u))
+	u.push(s)
+	s.changeVersion()
+	u.press("1.20.1", "enter")
+	u.see(t, "Vas a cambiar de 26.4.1 a 1.20.1", "❯ Cancelar")
+}
+
+func TestLogLinesAreHarmless(t *testing.T) {
+	if got := cleanLine("[10:00:00 INFO]: <a> \x1b[2J\x1b]0;x\x07hola\tñ\u009b"); got != "[10:00:00 INFO]: <a> hola    ñ" {
+		t.Errorf("%q", got)
+	}
+}
+
+// Ninguna pantalla puede salirse de la ventana, sea cual sea su tamaño.
+func TestFitsAnyWindow(t *testing.T) {
+	u := newTest(t)
+	s := testServer(t, u)
+	set, _ := s.Settings()
+	screens := []screen{newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
+		&create{u: u, set: set}, newDialog(u, "x", strings.Repeat("texto largo ", 40), item{label: "vale"}),
+		newPrompt(u, "x", "pregunta", "", nil)}
+	for _, ascii := range []bool{false, true} {
+		u.opts.ASCII = ascii
+		for _, sc := range screens {
+			u.stack = []screen{newHome(u), sc}
+			for _, size := range [][2]int{{20, 5}, {40, 14}, {44, 15}, {80, 24}, {200, 60}} {
+				u.w, u.h = size[0], size[1]
+				out := u.render()
+				if u.w >= minWidth && (lipgloss.Height(out) > u.h || lipgloss.Width(out) > u.w) {
+					t.Errorf("%T en %v ocupa %dx%d", sc, size, lipgloss.Width(out), lipgloss.Height(out))
+				}
+				if ascii && strings.ContainsFunc(out, func(r rune) bool { return r > 127 }) {
+					t.Errorf("%T tiene símbolos en modo ASCII", sc)
+				}
+			}
+		}
+	}
+}
+
+func TestNeedsASCII(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		return func(k string) string {
+			for i := 0; i < len(kv); i += 2 {
+				if kv[i] == k {
+					return kv[i+1]
+				}
+			}
+			return ""
+		}
+	}
+	if needsASCII(env("LANG", "es_MX.UTF-8")) || needsASCII(env()) {
+		t.Error("UTF-8 admite símbolos")
+	}
+	if !needsASCII(env("LANG", "C")) || !needsASCII(env("TERM", "linux", "LANG", "es_ES.UTF-8")) {
+		t.Error("debería usar ASCII")
+	}
+}

@@ -20,19 +20,18 @@ func main() {
 	}
 	dir := flag.String("data", def, "carpeta de los servidores")
 	flag.Bool("cli", true, "modo terminal (este programa siempre lo usa)")
+	ascii := flag.Bool("ascii", false, "sin iconos ni acentos, para terminales antiguas")
+	noColor := flag.Bool("no-color", false, "sin colores")
 	flag.Parse()
 
 	app, warnings, err := core.Open(*dir)
 	if err != nil {
 		fail(err)
 	}
-	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "Aviso:", w)
-	}
 	// SIGHUP llega al cerrar la ventana de la terminal: tambien hay que guardar.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	if err := cli.Run(ctx, stop, app, os.Stdin, os.Stdout); err != nil {
+	if err := cli.Run(ctx, stop, app, warnings, cli.Options{ASCII: *ascii, NoColor: *noColor}); err != nil {
 		fail(err)
 	}
 }

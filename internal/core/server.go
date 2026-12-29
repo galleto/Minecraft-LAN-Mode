@@ -88,6 +88,7 @@ type Server struct {
 	port     int
 	players  []string
 	log      []string
+	logEnd   int                // lineas emitidas en total, incluidas las ya descartadas
 	cancel   context.CancelFunc // cancela la preparacion
 	cmd      *exec.Cmd
 	stdin    io.WriteCloser
@@ -118,11 +119,13 @@ func (s *Server) Settings() (Settings, error) {
 	return readSettings(s.dir, p)
 }
 
-// Log devuelve las ultimas lineas de consola.
-func (s *Server) Log() []string {
+// LogSince devuelve las lineas de consola posteriores a from y el valor que hay
+// que pasar la proxima vez. Con from = 0 devuelve todas las guardadas.
+func (s *Server) LogSince(from int) (lines []string, next int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.log)
+	start := s.logEnd - len(s.log)
+	return slices.Clone(s.log[min(max(from-start, 0), len(s.log)):]), s.logEnd
 }
 
 func (s *Server) idle() <-chan struct{} {
@@ -231,6 +234,79 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 	return java.Ensure(ctx, s.app.javaDir(), p.JavaMajor, s.progress)
 }
 
+// ChangeVersion cambia la version en segundo plano. Primero descarga todo y copia
+// el mundo; si algo de eso falla, el servidor se queda como estaba.
+func (s *Server) ChangeVersion(version string) error {
+	if s.Snapshot().Version == version {
+		return fmt.Errorf("el servidor ya usa la versión %s", version)
+	}
+	ctx, err := s.begin("Preparando la versión " + version)
+	if err != nil {
+		return err
+	}
+	go func() { s.finish(s.changeVersion(ctx, version)) }()
+	return nil
+}
+
+func (s *Server) changeVersion(ctx context.Context, version string) (message string, err error) {
+	set, err := s.Settings()
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	p := s.profile
+	s.mu.Unlock()
+	prov, err := provider.Get(p.Provider)
+	if err != nil {
+		return "", err
+	}
+	build, err := prov.Resolve(ctx, version)
+	if err != nil {
+		return "", err
+	}
+	jar := filepath.Join(s.dir, jarFile)
+	next := jar + ".new"
+	defer os.Remove(next)
+	if err := download.Fetch(ctx, build.Jar, next, s.progress); err != nil {
+		return "", err
+	}
+	if _, err := java.Ensure(ctx, s.app.javaDir(), build.JavaMajor, s.progress); err != nil {
+		return "", err
+	}
+	message = "Ahora usa la versión " + version + "."
+	if s.HasWorld() {
+		s.say("Copiando el mundo")
+		path, err := s.backupWorld()
+		if err != nil {
+			return "", fmt.Errorf("no se cambió la versión porque falló la copia del mundo: %w", err)
+		}
+		message += " Copia del mundo: " + path
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// Sin server.jar, Start descarga el que diga el perfil: un corte en mitad de
+	// estos pasos nunca deja una version guardada con el programa de otra.
+	if err := os.Remove(jar); err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	p.Version, p.JavaMajor = version, build.JavaMajor
+	if err := s.saveProfile(p); err != nil {
+		return "", err
+	}
+	if err := os.Rename(next, jar); err != nil {
+		return "", err
+	}
+	return message, s.write(set)
+}
+
+func (s *Server) say(message string) {
+	s.mu.Lock()
+	s.message, s.done, s.total = message, 0, 0
+	s.mu.Unlock()
+	s.changed()
+}
+
 func (s *Server) saveProfile(p profile) error {
 	b, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
@@ -314,6 +390,7 @@ var (
 func (s *Server) addLine(line string, set Settings) {
 	s.mu.Lock()
 	s.log = append(s.log, line)
+	s.logEnd++
 	if len(s.log) > maxLog+500 {
 		s.log = slices.Clone(s.log[len(s.log)-maxLog:])
 	}
@@ -379,6 +456,12 @@ func (s *Server) Command(c string) error {
 	if c == "stop" {
 		return s.Stop()
 	}
+	// Escrito a mano en modo no premium, este comando guardaria mal el nombre.
+	if f := strings.Fields(c); len(f) == 3 && f[0] == "whitelist" && (f[1] == "add" || f[1] == "remove") {
+		if set, err := s.Settings(); err == nil && set.NonPremium {
+			return s.Player(PlayerAction(f[0]+" "+f[1]), f[2])
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != Running {
@@ -386,26 +469,6 @@ func (s *Server) Command(c string) error {
 	}
 	_, err := io.WriteString(s.stdin, c+"\n")
 	return err
-}
-
-// PlayerAction es un comando que se aplica a un jugador.
-type PlayerAction string
-
-const (
-	Op              PlayerAction = "op"
-	Deop            PlayerAction = "deop"
-	Kick            PlayerAction = "kick"
-	Ban             PlayerAction = "ban"
-	Pardon          PlayerAction = "pardon"
-	WhitelistAdd    PlayerAction = "whitelist add"
-	WhitelistRemove PlayerAction = "whitelist remove"
-)
-
-func (s *Server) Player(a PlayerAction, name string) error {
-	if err := CheckPlayerName(name); err != nil {
-		return err
-	}
-	return s.Command(string(a) + " " + name)
 }
 
 // SetWhitelist la activa o desactiva, con el servidor encendido o apagado.

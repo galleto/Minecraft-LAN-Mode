@@ -1,0 +1,184 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+)
+
+type versionsMsg struct {
+	all []provider.Version
+	err error
+}
+
+func loadVersions(p provider.Provider) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		all, err := p.Versions(ctx, true)
+		return versionsMsg{all, err}
+	}
+}
+
+const snapshotWarning = "Las snapshots son versiones de prueba: pueden fallar o dañar el mundo."
+
+// versionScreen elige una version: la ultima, por familia o buscando.
+type versionScreen struct {
+	u       *ui
+	name    string
+	note    string // aviso sobre la lista
+	prov    provider.Provider
+	menu    menu
+	err     error
+	depth   int // pantallas que habia antes de empezar a elegir
+	current string
+	pick    func(version string) tea.Cmd
+}
+
+func openVersions(u *ui, p provider.Provider, current string, pick func(string) tea.Cmd) tea.Cmd {
+	v := &versionScreen{u: u, name: "Versión", prov: p, depth: len(u.stack), current: current, pick: pick}
+	v.menu = newSearch(u, "escribe un número, por ejemplo 1.20", v.search)
+	u.push(v)
+	if u.versions == nil {
+		return loadVersions(p)
+	}
+	v.fill()
+	return nil
+}
+
+func (v *versionScreen) title() string { return v.name }
+func (v *versionScreen) loading() bool { return v.u.versions == nil && v.err == nil }
+func (v *versionScreen) back() bool    { return v.menu.back() }
+
+func (v *versionScreen) help() []hint {
+	return []hint{{"↑↓", "moverse"}, {"Enter", "elegir"}, {"Escribe", "para buscar"}, {"Esc", "volver"}}
+}
+
+func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
+	if m, ok := msg.(versionsMsg); ok {
+		if v.err = m.err; m.err == nil {
+			v.u.versions = m.all
+			v.fill()
+		} else {
+			v.menu.set([]item{{label: "Reintentar", enter: func() tea.Cmd { v.err = nil; return loadVersions(v.prov) }}})
+		}
+		return nil
+	}
+	if v.loading() {
+		return nil
+	}
+	return v.menu.update(msg)
+}
+
+func (v *versionScreen) view(w, h int) string {
+	if v.loading() {
+		return v.u.spin() + " Buscando versiones de Minecraft…"
+	}
+	if v.err != nil {
+		text := v.u.th.Red.Render(lipgloss.Wrap("✗ "+v.err.Error(), w, ""))
+		plainMenu := menu{items: v.menu.items}
+		return text + "\n\n" + plainMenu.view(v.u, w, h-lipgloss.Height(text)-1)
+	}
+	if v.note != "" {
+		text := v.u.th.Gold.Render(lipgloss.Wrap("▲ "+v.note, w, ""))
+		return text + "\n\n" + v.menu.view(v.u, w, h-lipgloss.Height(text)-1)
+	}
+	return v.menu.view(v.u, w, h)
+}
+
+func (v *versionScreen) choose(id string) func() tea.Cmd {
+	return func() tea.Cmd {
+		v.u.popTo(v.depth)
+		return v.pick(id)
+	}
+}
+
+func (v *versionScreen) row(ver provider.Version) item {
+	it := item{key: ver.ID, label: ver.ID, enter: v.choose(ver.ID)}
+	if ver.Snapshot {
+		it.value = "snapshot, puede fallar"
+	}
+	if ver.ID == v.current {
+		it.value = "versión actual"
+	}
+	return it
+}
+
+// search busca en todas; las estables salen primero y las que empiezan igual, antes.
+func (v *versionScreen) search(q string) []item {
+	q = strings.ToLower(q)
+	var groups [4][]item
+	for _, ver := range v.u.versions {
+		id := strings.ToLower(ver.ID)
+		if !strings.Contains(id, q) {
+			continue
+		}
+		g := 0
+		if !strings.HasPrefix(id, q) {
+			g++
+		}
+		if ver.Snapshot {
+			g += 2
+		}
+		groups[g] = append(groups[g], v.row(ver))
+	}
+	return slices.Concat(groups[:]...)
+}
+
+func (v *versionScreen) fill() {
+	latest := provider.Latest(v.u.versions)
+	v.menu.set([]item{
+		{key: "latest", label: "Última versión (recomendada)", value: latest, enter: v.choose(latest)},
+		{key: "other", label: "Elegir otra", value: "por familia: " + strings.Join(provider.Families(v.u.versions), ", "), enter: v.openFamilies},
+		{key: "snap", label: "Snapshots", value: "versiones de prueba", enter: v.openSnapshots, gap: true},
+	})
+}
+
+func (v *versionScreen) sub(name, note string, items []item) {
+	s := &versionScreen{u: v.u, name: name, note: note, prov: v.prov, depth: v.depth, current: v.current, pick: v.pick}
+	s.menu = newSearch(v.u, "escribe un número, por ejemplo 1.20", s.search)
+	s.menu.items = items
+	v.u.push(s)
+}
+
+func (v *versionScreen) openFamilies() tea.Cmd {
+	var items []item
+	for _, f := range provider.Families(v.u.versions) {
+		var members []item
+		for _, ver := range v.u.versions {
+			if !ver.Snapshot && provider.Family(ver.ID) == f {
+				members = append(members, v.row(ver))
+			}
+		}
+		count := fmt.Sprintf("%d versiones, la última es %s", len(members), members[0].label)
+		if len(members) == 1 {
+			count = members[0].label
+		}
+		items = append(items, item{key: f, label: f, value: count,
+			enter: func() tea.Cmd { v.sub(f, "", members); return nil }})
+	}
+	v.sub("Elegir otra", "", items)
+	return nil
+}
+
+func (v *versionScreen) openSnapshots() tea.Cmd {
+	var items []item
+	for _, ver := range v.u.versions {
+		if ver.Snapshot {
+			it := v.row(ver)
+			if it.key != v.current {
+				it.value = ""
+			}
+			items = append(items, it)
+		}
+	}
+	v.sub("Snapshots", snapshotWarning, items)
+	return nil
+}

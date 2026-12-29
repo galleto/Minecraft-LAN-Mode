@@ -1,0 +1,362 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+)
+
+func wrap(s string, w int) string { return lipgloss.Wrap(s, w, "") }
+func height(s string) int         { return lipgloss.Height(s) }
+
+type serverScreen struct {
+	u     *ui
+	srv   *core.Server
+	menu  menu
+	ips   []string // se consultan al entrar y cuando cambia el estado
+	state core.State
+}
+
+func newServerScreen(u *ui, srv *core.Server) *serverScreen {
+	return &serverScreen{u: u, srv: srv, ips: lan.Addresses(), state: srv.Snapshot().State}
+}
+
+func (s *serverScreen) title() string { return s.srv.Snapshot().Name }
+func (s *serverScreen) help() []hint  { return menuHelp }
+
+func (s *serverScreen) address(port int) string {
+	if len(s.ips) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d", s.ips[0], port)
+}
+
+func (s *serverScreen) rows() []item {
+	v := s.srv.Snapshot()
+	var items []item
+	switch v.State {
+	case core.Stopped:
+		items = append(items, item{key: "power", icon: s.u.th.Accent.Render("●"), label: "Iniciar", enter: s.start})
+	case core.Working:
+		items = append(items, item{key: "power", icon: s.u.th.Red.Render("✗"), label: "Cancelar", enter: s.stop})
+	case core.Starting, core.Running:
+		items = append(items, item{key: "power", icon: s.u.th.Red.Render("○"), label: "Detener", enter: s.stop})
+	}
+	items = append(items, item{key: "console", label: "Consola", value: "mensajes y comandos",
+		enter: func() tea.Cmd { s.u.push(newConsole(s.u, s.srv)); return nil }})
+	if v.State == core.Running {
+		items = append(items, item{key: "players", label: "Jugadores", value: "admin, expulsar, whitelist",
+			enter: func() tea.Cmd { s.u.push(newPlayers(s.u, s.srv)); return nil }})
+		if a := s.address(v.Port); a != "" {
+			items = append(items, item{key: "copy", label: "Copiar dirección", value: a, enter: func() tea.Cmd {
+				return tea.Batch(tea.SetClipboard(a), s.u.notify("Dirección enviada al portapapeles: "+a, false))
+			}})
+		}
+	}
+	if v.State == core.Stopped {
+		items = append(items,
+			item{key: "settings", label: "Ajustes", value: "modo, dificultad, RAM, no premium…", enter: s.settings},
+			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion})
+	}
+	return append(items, item{key: "back", label: "Volver", gap: true, enter: func() tea.Cmd { s.u.pop(); return nil }})
+}
+
+func (s *serverScreen) update(msg tea.Msg) tea.Cmd {
+	if st := s.srv.Snapshot().State; st != s.state {
+		s.state, s.ips = st, lan.Addresses()
+	}
+	s.menu.set(s.rows())
+	return s.menu.update(msg)
+}
+
+func (s *serverScreen) view(w, h int) string {
+	s.menu.set(s.rows())
+	cw := min(w, 76)
+	card := s.card(cw)
+	if height(card)+1+len(s.menu.items) > h {
+		card = s.brief(cw)
+	}
+	return card + "\n\n" + s.menu.view(s.u, w, h-height(card)-1)
+}
+
+// brief resume la tarjeta para ventanas bajas.
+func (s *serverScreen) brief(w int) string {
+	v := s.srv.Snapshot()
+	icon, state := s.u.status(v.State)
+	line := icon + " " + state
+	switch {
+	case v.State == core.Running:
+		line += "  " + s.u.th.Selected.Render(s.address(v.Port)) + fmt.Sprintf("  %d jugando", len(v.Players))
+	case v.Total > 0:
+		line += fmt.Sprintf("  %s: %d %%", v.Message, v.Done*100/v.Total)
+	case v.Err != nil:
+		return line + "\n" + s.u.th.Red.Render(wrap("✗ "+v.Err.Error(), w))
+	case v.Message != "":
+		line += "  " + v.Message
+	}
+	return line
+}
+
+func (s *serverScreen) card(w int) string {
+	u, v := s.u, s.srv.Snapshot()
+	icon, state := u.status(v.State)
+	inner := w - 4
+	lines := []string{icon + " " + state + u.th.Dim.Render("  "+providerName(v.Provider)+" "+v.Version)}
+	border := u.th.Dim
+	switch {
+	case v.State == core.Running:
+		border = u.th.Accent
+		lines = append(lines, "")
+		if a := s.address(v.Port); a != "" {
+			lines = append(lines, u.th.Dim.Render("Tus amigos entran con  ")+u.th.Selected.Render(a))
+			for _, ip := range s.ips[1:] {
+				lines = append(lines, u.th.Dim.Render(fmt.Sprintf("  o, si no funciona,    %s:%d", ip, v.Port)))
+			}
+		} else {
+			lines = append(lines, u.th.Gold.Render("▲ Sin red: conecta este equipo al WiFi o por cable"))
+		}
+		lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+		playing := "nadie todavía"
+		if len(v.Players) > 0 {
+			playing = strings.Join(v.Players, ", ")
+		}
+		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
+	case v.State != core.Stopped:
+		border = u.th.Gold
+		lines = append(lines, "", v.Message+"…")
+		if v.Total > 0 {
+			lines = append(lines, u.bar(v.Done, v.Total, inner), u.th.Dim.Render(fmt.Sprintf("%d de %d MB", v.Done>>20, v.Total>>20)))
+		}
+	case v.Err != nil:
+		border = u.th.Red
+		lines = append(lines, "", u.th.Red.Render(wrap("✗ "+v.Err.Error(), inner)))
+	case v.Message != "":
+		lines = append(lines, "", wrap(v.Message, inner))
+	}
+	return u.box(strings.Join(lines, "\n"), border, w)
+}
+
+func (s *serverScreen) start() tea.Cmd {
+	err := s.srv.Start()
+	var busy *core.PortBusyError
+	if errors.As(err, &busy) {
+		port := s.u.app.FreePort()
+		s.u.push(newDialog(s.u, "Puerto ocupado",
+			fmt.Sprintf("El puerto %d ya lo usa otro programa u otro servidor.", busy.Port),
+			item{label: fmt.Sprintf("Usar el puerto %d, que está libre", port), enter: func() tea.Cmd {
+				s.u.pop()
+				set, err := s.srv.Settings()
+				if err == nil {
+					set.Port = port
+					_, err = s.srv.UpdateSettings(set)
+				}
+				if err == nil {
+					err = s.srv.Start()
+				}
+				if err != nil {
+					return s.u.fail(err)
+				}
+				return nil
+			}},
+			item{label: "Volver sin iniciar", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+		return nil
+	}
+	if err != nil {
+		return s.u.fail(err)
+	}
+	return nil
+}
+
+func (s *serverScreen) stop() tea.Cmd {
+	if err := s.srv.Stop(); err != nil {
+		return s.u.fail(err)
+	}
+	return nil
+}
+
+func (s *serverScreen) settings() tea.Cmd {
+	set, err := s.srv.Settings()
+	if err != nil {
+		return s.u.fail(err)
+	}
+	s.u.push(newSettings(s.u, set, s.srv.HasWorld(), func(set core.Settings) tea.Cmd {
+		s.u.popTo(len(s.u.stack) - 1)
+		// Puede copiar el mundo, asi que no se hace en el hilo de la pantalla.
+		return func() tea.Msg {
+			path, err := s.srv.UpdateSettings(set)
+			switch {
+			case err != nil:
+				return toastMsg{err.Error(), true}
+			case path != "":
+				return toastMsg{"Ajustes guardados. Copia del mundo: " + path, false}
+			}
+			return toastMsg{"Ajustes guardados", false}
+		}
+	}))
+	return nil
+}
+
+func (s *serverScreen) changeVersion() tea.Cmd {
+	v := s.srv.Snapshot()
+	prov, err := provider.Get(v.Provider)
+	if err != nil {
+		return s.u.fail(err)
+	}
+	return openVersions(s.u, prov, v.Version, func(to string) tea.Cmd {
+		if to == v.Version {
+			return s.u.notify("El servidor ya usa la versión "+to, false)
+		}
+		text := fmt.Sprintf("Vas a cambiar de %s a %s.", v.Version, to)
+		if s.srv.HasWorld() {
+			text += " Antes se guarda una copia del mundo."
+			if provider.IsDowngrade(s.u.versions, v.Version, to) {
+				text += "\n\n▲ Es una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. " +
+					"Si no abre, vuelve a elegir la " + v.Version + ". Para jugar en la " + to + " es mejor crear otro servidor."
+			}
+		}
+		for _, x := range s.u.versions {
+			if x.ID == to && x.Snapshot {
+				text += "\n\n▲ " + snapshotWarning
+			}
+		}
+		text += "\n\nTus amigos tendrán que usar la misma versión."
+		s.u.push(newDialog(s.u, "Cambiar versión", text,
+			item{label: "Cancelar", enter: func() tea.Cmd { s.u.pop(); return nil }},
+			item{label: "Cambiar a " + to, enter: func() tea.Cmd {
+				s.u.pop()
+				if err := s.srv.ChangeVersion(to); err != nil {
+					return s.u.fail(err)
+				}
+				return nil
+			}}))
+		return nil
+	})
+}
+
+// players gestiona a los jugadores con el servidor en linea.
+type players struct {
+	u    *ui
+	srv  *core.Server
+	menu menu
+}
+
+func newPlayers(u *ui, srv *core.Server) *players { return &players{u: u, srv: srv} }
+
+func (p *players) title() string { return "Jugadores" }
+func (p *players) help() []hint  { return menuHelp }
+
+func (p *players) rows() []item {
+	var items []item
+	for _, name := range p.srv.Snapshot().Players {
+		items = append(items, item{key: "p:" + name, icon: p.u.th.Accent.Render("●"), label: name, value: "jugando",
+			enter: func() tea.Cmd { p.actions(name); return nil }})
+	}
+	white := "no"
+	if set, err := p.srv.Settings(); err == nil {
+		white = yesNo(set.Whitelist)
+	}
+	return append(items,
+		item{key: "other", label: "Otro jugador…", value: "escribir su nombre", gap: true, enter: func() tea.Cmd {
+			p.u.push(newPrompt(p.u, "Otro jugador", "Nombre del jugador, igual que en el juego (importan las mayúsculas):", "", func(n string) (tea.Cmd, error) {
+				if err := core.CheckPlayerName(n); err != nil {
+					return nil, err
+				}
+				p.u.pop()
+				p.actions(n)
+				return nil, nil
+			}))
+			return nil
+		}},
+		item{key: "white", label: "Whitelist", value: white, enter: func() tea.Cmd {
+			return p.run(func() error { return p.srv.SetWhitelist(white != "sí") })
+		}},
+		item{key: "back", label: "Volver", gap: true, enter: func() tea.Cmd { p.u.pop(); return nil }})
+}
+
+func (p *players) update(msg tea.Msg) tea.Cmd {
+	if p.srv.Snapshot().State != core.Running {
+		p.u.pop()
+		return p.u.notify("El servidor se apagó", true)
+	}
+	p.menu.set(p.rows())
+	return p.menu.update(msg)
+}
+
+func (p *players) view(w, h int) string {
+	p.menu.set(p.rows())
+	head := "Elige un jugador para gestionarlo."
+	if len(p.srv.Snapshot().Players) == 0 {
+		head = "Todavía no hay nadie jugando."
+	}
+	return head + "\n\n" + p.menu.view(p.u, w, h-2)
+}
+
+func (p *players) actions(name string) {
+	do := func(label string, a core.PlayerAction) item {
+		return item{key: string(a), label: label, enter: func() tea.Cmd {
+			p.u.pop()
+			switch a {
+			case core.WhitelistAdd, core.WhitelistRemove:
+				done := map[core.PlayerAction]string{core.WhitelistAdd: " puede entrar", core.WhitelistRemove: " ya no está en la whitelist"}[a]
+				return p.runQuiet(name+done, func() error { return p.srv.Player(a, name) })
+			}
+			return p.run(func() error { return p.srv.Player(a, name) })
+		}}
+	}
+	op := do("Hacer admin", core.Op)
+	if set, err := p.srv.Settings(); err != nil || set.NonPremium {
+		grant := op.enter
+		op.enter = func() tea.Cmd {
+			p.u.push(newDialog(p.u, "Hacer admin",
+				"En modo no premium, cualquiera que entre con el nombre "+name+" será admin.",
+				item{label: "Cancelar", enter: func() tea.Cmd { p.u.pop(); return nil }},
+				item{label: "Hacer admin a " + name, enter: func() tea.Cmd { p.u.pop(); return grant() }}))
+			return nil
+		}
+	}
+	p.u.push(newDialog(p.u, name, "¿Qué quieres hacer con "+name+"?",
+		op, do("Quitar admin", core.Deop),
+		do("Expulsar", core.Kick), do("Bloquear", core.Ban), do("Desbloquear", core.Pardon),
+		do("Añadir a la whitelist", core.WhitelistAdd), do("Quitar de la whitelist", core.WhitelistRemove)))
+}
+
+func (p *players) runQuiet(done string, send func() error) tea.Cmd {
+	if err := send(); err != nil {
+		return p.u.fail(err)
+	}
+	return p.u.notify(done, false)
+}
+
+// run manda un comando y muestra lo que contesta el servidor.
+func (p *players) run(send func() error) tea.Cmd {
+	return func() tea.Msg {
+		reply := make(chan string, 1)
+		cancel := p.u.app.Subscribe(func(e core.Event) {
+			if e.Kind == core.EventLog && e.Server == p.srv {
+				select {
+				case reply <- e.Line:
+				default:
+				}
+			}
+		})
+		defer cancel()
+		if err := send(); err != nil {
+			return toastMsg{err.Error(), true}
+		}
+		select {
+		case line := <-reply:
+			_, text := splitLog(cleanLine(line))
+			return toastMsg{"El servidor responde: " + text, false}
+		case <-time.After(3 * time.Second):
+			return toastMsg{"Comando enviado", false}
+		}
+	}
+}
