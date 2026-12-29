@@ -18,6 +18,7 @@ type settingsScreen struct {
 	u        *ui
 	old, set core.Settings
 	hasWorld bool
+	creating bool // el servidor aun no existe: no hay jugadores que perder
 	save     func(core.Settings) tea.Cmd
 	menu     menu
 }
@@ -186,7 +187,7 @@ func (s *settingsScreen) trySave() tea.Cmd {
 		s.u.pop()
 		return nil
 	}
-	if s.hasWorld && s.set.NonPremium != s.old.NonPremium {
+	if s.hasWorld && !s.creating && s.set.NonPremium != s.old.NonPremium {
 		s.u.push(newDialog(s.u, "Cambiar cuentas",
 			"Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo.",
 			item{label: "No cambiar nada", enter: func() tea.Cmd { s.u.pop(); return nil }},

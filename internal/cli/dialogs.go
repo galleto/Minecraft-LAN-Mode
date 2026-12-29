@@ -41,6 +41,13 @@ type prompt struct {
 	input          textinput.Model
 	err            error
 	done           func(string) (tea.Cmd, error)
+	onClose        func() // al salir sin terminar
+}
+
+func (p *prompt) close() {
+	if p.onClose != nil {
+		p.onClose()
+	}
 }
 
 func newPrompt(u *ui, name, question, value string, done func(string) (tea.Cmd, error)) *prompt {

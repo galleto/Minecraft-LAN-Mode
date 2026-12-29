@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -43,4 +44,44 @@ func IsDowngrade(all []Version, from, to string) bool {
 	}
 	f := at(from)
 	return f < 0 || at(to) > f
+}
+
+var (
+	preRE = regexp.MustCompile(`(?i) pre-?release (\d+)$`)
+	rcRE  = regexp.MustCompile(`(?i) release candidate (\d+)$`)
+)
+
+// Match busca la version que un mundo dice tener. Los mundos guardan nombres como
+// "1.21.9 Pre-Release 1", y la lista de Mojang, "1.21.9-pre1" o "26.4-pre-1".
+func Match(all []Version, name string) string {
+	for _, id := range []string{
+		name,
+		rcRE.ReplaceAllString(preRE.ReplaceAllString(name, "-pre$1"), "-rc$1"),
+		rcRE.ReplaceAllString(preRE.ReplaceAllString(name, "-pre-$1"), "-rc-$1"),
+	} {
+		if id != "" && slices.ContainsFunc(all, func(v Version) bool { return v.ID == id }) {
+			return id
+		}
+	}
+	return ""
+}
+
+// ForWorld recomienda version para un mundo: la suya o, si no se ofrece, la ultima.
+func ForWorld(all []Version, name string) string {
+	if id := Match(all, name); id != "" {
+		return id
+	}
+	return Latest(all)
+}
+
+// oldestDataVersion es el numero interno de la 1.18.1, la mas antigua que se ofrece.
+const oldestDataVersion = 2865
+
+// OlderThanWorld indica si id es anterior a la version del mundo. Si no se
+// reconoce la del mundo, se avisa salvo que sea anterior a todas las ofrecidas.
+func OlderThanWorld(all []Version, id, name string, dataVersion int) bool {
+	if m := Match(all, name); m != "" {
+		return IsDowngrade(all, m, id)
+	}
+	return dataVersion >= oldestDataVersion
 }

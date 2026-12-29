@@ -2,6 +2,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,12 @@ type App struct {
 	servers []*Server
 	subs    map[int]func(Event)
 	nextSub int
+
+	// Importaciones en curso: al salir se cancelan y se espera a que limpien.
+	importing int
+	closing   context.Context
+	close     context.CancelFunc
+	imports   sync.WaitGroup
 }
 
 // DefaultDataDir es donde se guardan servidores, copias y Java.
@@ -57,6 +64,7 @@ func Open(dataDir string) (*App, []error, error) {
 		return nil, nil, err
 	}
 	a := &App{dataDir: dataDir, subs: map[int]func(Event){}}
+	a.closing, a.close = context.WithCancel(context.Background())
 	if err := os.MkdirAll(a.serversDir(), 0o755); err != nil {
 		return nil, nil, err
 	}
@@ -67,6 +75,9 @@ func Open(dataDir string) (*App, []error, error) {
 	var warnings []error
 	for _, e := range entries {
 		dir := filepath.Join(a.serversDir(), e.Name())
+		if strings.HasPrefix(e.Name(), trashPrefix) {
+			continue // resto de un borrado que no pudo terminar
+		}
 		b, err := os.ReadFile(filepath.Join(dir, profileFile))
 		if os.IsNotExist(err) {
 			continue
@@ -130,6 +141,12 @@ type CreateOptions struct {
 
 // Create prepara la carpeta de un servidor nuevo. Las descargas se hacen al iniciarlo.
 func (a *App) Create(o CreateOptions) (*Server, error) {
+	return a.create(&o, nil)
+}
+
+// create comprueba las opciones, crea la carpeta y la registra. fill puede añadir
+// archivos antes de que el servidor exista para la app; si falla, no queda nada.
+func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, error) {
 	if !o.AcceptEULA {
 		return nil, errors.New("para crear un servidor tienes que aceptar la EULA de Minecraft: " + config.EULAURL)
 	}
@@ -148,9 +165,14 @@ func (a *App) Create(o CreateOptions) (*Server, error) {
 		return nil, err
 	}
 	s := newServer(a, id, dir, profile{Provider: o.Provider, Version: o.Version})
-	err = s.write(o.Settings)
+	if fill != nil {
+		err = fill(dir)
+	}
 	if err == nil {
 		err = config.AcceptEULA(dir)
+	}
+	if err == nil {
+		err = s.write(o.Settings)
 	}
 	if err != nil {
 		os.RemoveAll(dir) // recien creada por newDir: no puede contener un mundo
@@ -201,12 +223,19 @@ func (a *App) FreePort() int {
 
 // Active indica si hay algo encendido o trabajando.
 func (a *App) Active() bool {
-	return slices.ContainsFunc(a.Servers(), func(s *Server) bool { return s.Snapshot().State != Stopped })
+	a.mu.Lock()
+	importing := a.importing > 0
+	a.mu.Unlock()
+	return importing || slices.ContainsFunc(a.Servers(), func(s *Server) bool { return s.Snapshot().State != Stopped })
 }
 
 // Shutdown apaga todo guardando los mundos. Si alguno no responde en el plazo,
 // lo fuerza y devuelve un error para que se pueda avisar.
 func (a *App) Shutdown(timeout time.Duration) error {
+	a.mu.Lock()
+	a.close()
+	a.mu.Unlock()
+	a.imports.Wait() // la cancelacion se atiende enseguida
 	servers := a.Servers()
 	for _, s := range servers {
 		s.Stop()

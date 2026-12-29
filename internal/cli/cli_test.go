@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,6 +12,7 @@ import (
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
 )
 
 var testVersions = []provider.Version{
@@ -64,7 +67,7 @@ func testServer(t *testing.T, u *ui) *core.Server {
 
 func TestPickVersionWithArrows(t *testing.T) {
 	u := newTest(t)
-	u.press("enter")
+	u.press("enter", "enter")
 	u.see(t, "Crear e iniciar", "última (26.4.1)")
 	u.press("down", "down", "enter")
 	u.see(t, "❯ Última versión (recomendada)")
@@ -78,7 +81,7 @@ func TestPickVersionWithArrows(t *testing.T) {
 
 func TestSearchVersions(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "down", "down", "enter", "1.20.6")
+	u.press("enter", "enter", "down", "down", "enter", "1.20.6")
 	rows := u.top().(*versionScreen).menu.shown()
 	if len(rows) != 2 || rows[0].label != "1.20.6" || !strings.Contains(rows[1].value, "snapshot") {
 		t.Fatalf("resultados: %+v", rows)
@@ -86,7 +89,7 @@ func TestSearchVersions(t *testing.T) {
 	u.press("esc") // borra la busqueda sin salir
 	u.see(t, "Última versión (recomendada)")
 	u.press("zzz")
-	u.see(t, "No hay versiones con «zzz»")
+	u.see(t, "No hay resultados con «zzz»")
 }
 
 func TestEscAlwaysGoesBack(t *testing.T) {
@@ -111,7 +114,7 @@ func TestEscAlwaysGoesBack(t *testing.T) {
 
 func TestNoCreateWithoutEULA(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter")
+	u.press("enter", "enter", "enter")
 	u.see(t, "aka.ms/MinecraftEULA", "❯ No acepto, volver")
 	u.press("enter")
 	if n := len(u.app.Servers()); n != 0 {
@@ -154,7 +157,12 @@ func TestFitsAnyWindow(t *testing.T) {
 	u := newTest(t)
 	s := testServer(t, u)
 	set, _ := s.Settings()
-	screens := []screen{newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
+	risky := &world.World{Info: world.Info{Name: "Mi mundo", Version: "26.4.1", DataVersion: 5141, HasOwner: true, Mods: []string{"fabric"}, ServerType: "Paper", Size: 5 << 20}}
+	b := &browser{u: u, dirs: []string{"/una/carpeta/de/nombre/largo/" + strings.Repeat("x", 90)}}
+	b.show([]place{{"/a", strings.Repeat("mundo ", 30), kindWorld}, {"/b", "b.zip", kindZip}, {"/c", "c", kindDir}}, nil)
+	screens := []screen{b, &deleteScreen{u: u, srv: s, copy: true}, &deleteScreen{u: u, srv: s, busy: true},
+		&importing{u: u, done: 5, total: 10}, &create{u: u, prov: provider.All()[0], set: set, world: risky, version: "1.20.6"},
+		newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
 		&create{u: u, set: set}, newDialog(u, "x", strings.Repeat("texto largo ", 40), item{label: "vale"}),
 		newPrompt(u, "x", "pregunta", "", nil)}
 	for _, ascii := range []bool{false, true} {
@@ -191,5 +199,50 @@ func TestNeedsASCII(t *testing.T) {
 	}
 	if !needsASCII(env("LANG", "C")) || !needsASCII(env("TERM", "linux", "LANG", "es_ES.UTF-8")) {
 		t.Error("debería usar ASCII")
+	}
+}
+
+func TestDeleteFromMenu(t *testing.T) {
+	u := newTest(t)
+	s := testServer(t, u)
+	d := &deleteScreen{u: u, srv: s, copy: true}
+	u.push(newServerScreen(u, s))
+	u.push(d)
+	u.see(t, "se borran el servidor y su mundo", "No se puede deshacer", "❯ Cancelar")
+	u.press("enter")
+	if !u.app.Has(s) || u.top() == screen(d) {
+		t.Fatal("Enter por defecto debe cancelar")
+	}
+	u.push(d)
+	u.press("down") // sin mundo no hay copia que ofrecer
+	u.see(t, "❯ ✗ Eliminar para siempre")
+	_, cmd := u.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	var run func(tea.Msg)
+	run = func(m tea.Msg) {
+		if batch, ok := m.(tea.BatchMsg); ok {
+			for _, c := range batch {
+				run(c())
+			}
+			return
+		}
+		u.Update(m)
+	}
+	run(cmd())
+	if u.app.Has(s) || len(u.stack) != 1 {
+		t.Error("no se eliminó o no volvió al inicio")
+	}
+}
+
+func TestBrowserLists(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"zeta", "aldea", ".oculta"} {
+		os.Mkdir(filepath.Join(dir, d), 0o755)
+	}
+	os.WriteFile(filepath.Join(dir, "zeta", "level.dat"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "copia.ZIP"), nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "foto.png"), nil, 0o644)
+	got, err := listDir(dir)
+	if err != nil || len(got) != 3 || got[0].label != "zeta" || got[0].kind != kindWorld || got[1].kind != kindZip || got[2].label != "aldea" {
+		t.Errorf("%+v %v", got, err)
 	}
 }

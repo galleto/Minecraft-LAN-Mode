@@ -66,7 +66,17 @@ func (s *serverScreen) rows() []item {
 			item{key: "settings", label: "Ajustes", value: "modo, dificultad, RAM, no premium…", enter: s.settings},
 			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion})
 	}
-	return append(items, item{key: "back", label: "Volver", gap: true, enter: func() tea.Cmd { s.u.pop(); return nil }})
+	del := item{key: "delete", label: "Eliminar servidor", value: "borra también su mundo", gap: true, enter: func() tea.Cmd {
+		s.u.toast = "" // que no quede "detén el servidor" de un intento anterior
+		s.u.push(&deleteScreen{u: s.u, srv: s.srv, copy: true})
+		return nil
+	}}
+	if v.State != core.Stopped {
+		del.value = "detén el servidor primero"
+		del.enter = func() tea.Cmd { return s.u.notify("Detén el servidor antes de eliminarlo", true) }
+	}
+	items = append(items, del)
+	return append(items, item{key: "back", label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }})
 }
 
 func (s *serverScreen) update(msg tea.Msg) tea.Cmd {

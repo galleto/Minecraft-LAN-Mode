@@ -41,6 +41,16 @@ type File struct {
 // Progress recibe los bytes descargados; total es -1 si no se conoce.
 type Progress func(label string, done, total int64)
 
+// StatusError es una respuesta HTTP distinta de 200.
+type StatusError struct {
+	Host string
+	Code int
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s respondió %d %s", e.Host, e.Code, http.StatusText(e.Code))
+}
+
 func get(ctx context.Context, url string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -56,7 +66,7 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 	}
 	if r.StatusCode != http.StatusOK {
 		r.Body.Close()
-		return nil, fmt.Errorf("%s respondió %s", req.URL.Host, r.Status)
+		return nil, &StatusError{req.URL.Host, r.StatusCode}
 	}
 	return r, nil
 }

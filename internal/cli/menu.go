@@ -145,7 +145,7 @@ func (m *menu) view(u *ui, w, h int) string {
 	}
 	list := m.shown()
 	if len(list) == 0 && m.query() != "" {
-		return strings.Join(append(head, u.th.Dim.Render("No hay versiones con «"+m.query()+"». Esc borra la búsqueda.")), "\n")
+		return strings.Join(append(head, u.th.Dim.Render("No hay resultados con «"+m.query()+"». Esc borra la búsqueda.")), "\n")
 	}
 
 	labelW := 0

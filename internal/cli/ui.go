@@ -45,6 +45,7 @@ type screen interface {
 type (
 	backer interface{ back() bool } // true si Esc ya hizo algo y no hay que salir
 	loader interface{ loading() bool }
+	closer interface{ close() } // al quitar la pantalla
 )
 
 type hint struct{ key, does string }
@@ -64,6 +65,7 @@ type (
 
 type ui struct {
 	app   *core.App
+	send  func(tea.Msg) // para avisar desde fuera del hilo de la pantalla
 	opts  Options
 	th    theme
 	w, h  int
@@ -97,6 +99,7 @@ func Run(ctx context.Context, release func(), app *core.App, warnings []error, o
 		popts = append(popts, tea.WithColorProfile(colorprofile.Ascii))
 	}
 	p := tea.NewProgram(u, popts...)
+	u.send = p.Send
 
 	// Los avisos del nucleo se agrupan: un registro muy rapido no satura la pantalla.
 	dirty := make(chan struct{}, 1)
@@ -146,7 +149,7 @@ func needsASCII(getenv func(string) string) bool {
 }
 
 func newUI(app *core.App, o Options) *ui {
-	u := &ui{app: app, opts: o, th: newTheme(true), w: 80, h: 24}
+	u := &ui{app: app, opts: o, send: func(tea.Msg) {}, th: newTheme(true), w: 80, h: 24}
 	u.push(newHome(u))
 	return u
 }
@@ -156,13 +159,19 @@ func (u *ui) top() screen { return u.stack[len(u.stack)-1] }
 func (u *ui) push(s screen) { u.stack = append(u.stack, s) }
 
 func (u *ui) pop() {
-	if len(u.stack) > 1 {
-		u.stack = u.stack[:len(u.stack)-1]
-	}
+	u.popTo(len(u.stack) - 1)
 }
 
 // popTo vuelve a dejar n pantallas en la pila.
-func (u *ui) popTo(n int) { u.stack = u.stack[:max(1, min(n, len(u.stack)))] }
+func (u *ui) popTo(n int) {
+	n = max(1, min(n, len(u.stack)))
+	for _, s := range u.stack[n:] {
+		if c, ok := s.(closer); ok {
+			c.close()
+		}
+	}
+	u.stack = u.stack[:n]
+}
 
 func (u *ui) newInput(placeholder string) textinput.Model {
 	in := textinput.New()
@@ -220,6 +229,18 @@ func (u *ui) handle(msg tea.Msg) tea.Cmd {
 		return nil
 	case toastMsg:
 		return u.notify(msg.text, msg.bad)
+	case worldMsg:
+		if u.top() != screen(msg.b) { // se salio de la pantalla mientras se comprobaba
+			if msg.w != nil {
+				msg.w.Close()
+			}
+			return nil
+		}
+		msg.b.busy = ""
+		if msg.err != nil {
+			return u.fail(msg.err)
+		}
+		return msg.b.done(msg.w)
 	case quitDoneMsg:
 		u.err = msg.err
 		return tea.Quit
