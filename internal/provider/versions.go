@@ -26,14 +26,40 @@ func Families(all []Version) []string {
 	return out
 }
 
-// Latest devuelve la version estable mas reciente.
+// Latest devuelve la version estable mas reciente. Las que estan en pruebas para
+// ese tipo de servidor solo cuentan si no hay otra.
 func Latest(all []Version) string {
+	for _, v := range all {
+		if !v.Snapshot && !v.Beta {
+			return v.ID
+		}
+	}
 	for _, v := range all {
 		if !v.Snapshot {
 			return v.ID
 		}
 	}
 	return ""
+}
+
+// Newest es la version estable del juego mas nueva, aunque este tipo de servidor aun
+// la tenga en pruebas.
+func Newest(all []Version) string {
+	for _, v := range all {
+		if !v.Snapshot {
+			return v.ID
+		}
+	}
+	return ""
+}
+
+// Find busca una version por su nombre exacto.
+func Find(all []Version, id string) (Version, bool) {
+	i := slices.IndexFunc(all, func(v Version) bool { return v.ID == id })
+	if i < 0 {
+		return Version{}, false
+	}
+	return all[i], true
 }
 
 // IsDowngrade indica si pasar de from a to es bajar de version. all va de nueva a

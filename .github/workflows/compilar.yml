@@ -50,6 +50,16 @@ jobs:
       - name: Pruebas
         run: go vet ./... && go test ./...
 
+      # Estas maquinas se borran al terminar: aqui si se puede cambiar el firewall.
+      - name: Firewall de verdad
+        if: runner.os != 'macOS'
+        env:
+          LANMODE_FIREWALL_TEST: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo ufw --force enable; fi
+          go test -count=1 -v -run 'CheckRuns|AllowForReal' ./internal/firewall
+          if [ "$RUNNER_OS" = Linux ]; then sudo ufw disable; fi
+
       - name: Compilar para Windows
         if: runner.os == 'Windows'
         run: |

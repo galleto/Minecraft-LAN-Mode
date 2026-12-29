@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -53,6 +54,14 @@ func (a *App) CreateFromWorld(ctx context.Context, o CreateOptions, w *world.Wor
 	return a.create(&o, func(dir string) error {
 		dst := filepath.Join(dir, "world")
 		if err := w.CopyTo(ctx, dst, progress); err != nil {
+			return err
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		if err := world.FromPaper(root, "world"); err != nil {
 			return err
 		}
 		if id != "" {

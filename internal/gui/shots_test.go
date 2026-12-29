@@ -11,6 +11,8 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
 
 func shot(t *testing.T, u *ui, name string) {
@@ -60,6 +62,16 @@ func TestShots(t *testing.T) {
 	shot(t, u, "panel-off")
 	p.open(3)
 	shot(t, u, "ajustes")
+	p.backups.create()
+	p.open(4)
+	shot(t, u, "copias")
+	p.changeType()
+	shot(t, u, "tipo")
+	u.modals[0].close()
+	paper, _ := provider.Get("paper")
+	p.confirmChange(paper, "26.4.1")
+	shot(t, u, "cambiar-tipo")
+	u.modals[0].close()
 	p.changeVersion()
 	shot(t, u, "version")
 	u.modals[0].close()
@@ -91,6 +103,9 @@ func TestShots(t *testing.T) {
 	shot(t, u, "consola")
 	p.open(2)
 	shot(t, u, "jugadores")
+	p.panel.showWall(firewall.Report{State: firewall.Blocked, Name: "ufw"})
+	p.open(0)
+	shot(t, u, "firewall")
 	size(860, 600)
 	p.open(0)
 	shot(t, u, "pequena")

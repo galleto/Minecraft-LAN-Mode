@@ -13,13 +13,13 @@ import (
 )
 
 // pickVersion deja elegir version sin saberse los numeros.
-func (u *ui) pickVersion(current string, pick func(string)) {
-	body := container.NewStack(container.NewCenter(vbox(10, tag("Buscando versiones de Minecraft…", 14, colDim, false), widget.NewProgressBarInfinite())))
+func (u *ui) pickVersion(prov provider.Provider, current string, pick func(string)) {
+	body := container.NewStack(container.NewCenter(vbox(10, tag("Buscando versiones de "+prov.Name()+"…", 14, colDim, false), widget.NewProgressBarInfinite())))
 	var m *modal
-	m = u.modal("Elegir versión", 640, fixedHeight(400, body), button("Cancelar", nil, func() { m.close() }))
+	m = u.modal("Elegir versión de "+prov.Name(), 640, fixedHeight(400, body), button("Cancelar", nil, func() { m.close() }))
 	var load func()
 	load = func() {
-		u.loadVersions(func(all []provider.Version, err error) {
+		u.loadVersions(prov, func(all []provider.Version, err error) {
 			stopSpin(body)
 			if err != nil {
 				body.Objects = []fyne.CanvasObject{container.NewVBox(notice(capital(err.Error())+".", colRed, container.NewHBox(button("Reintentar", nil, load))))}
@@ -34,8 +34,17 @@ func (u *ui) pickVersion(current string, pick func(string)) {
 
 func versionPicker(all []provider.Version, current string, pick func(string)) fyne.CanvasObject {
 	latest := provider.Latest(all)
+	title := "Última versión"
+	for _, v := range all {
+		if !v.Snapshot {
+			if v.Beta { // la mas nueva aun esta en pruebas en este tipo de servidor
+				title = "Versión recomendada"
+			}
+			break
+		}
+	}
 	top := newPress(pad(container.NewBorder(nil, nil, nil, tag(latest, 20, colInk, true),
-		vbox(0, newLine("Última versión", 16, colInk, true), newLine("Recomendada para empezar", 12, colInk, false))), 10, 16), func() { pick(latest) })
+		vbox(0, newLine(title, 16, colInk, true), newLine("La mejor para empezar", 12, colInk, false))), 10, 16), func() { pick(latest) })
 	top.fill, top.hover, top.radius = colGreen, rgb(0x86DA62), 10
 
 	rows := vbox(3)
@@ -52,7 +61,9 @@ func versionPicker(all []provider.Version, current string, pick func(string)) fy
 			case v.ID == current:
 				text, c = "versión actual", colGreen
 			case v.ID == latest:
-				text = "la última"
+				text = "recomendada"
+			case v.Beta:
+				text, c = "en pruebas", colGold
 			case v.Snapshot:
 				text = "snapshot"
 			}

@@ -15,8 +15,9 @@ import (
 )
 
 type versionsMsg struct {
-	all []provider.Version
-	err error
+	prov string
+	all  []provider.Version
+	err  error
 }
 
 func loadVersions(p provider.Provider) tea.Cmd {
@@ -24,7 +25,7 @@ func loadVersions(p provider.Provider) tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		all, err := p.Versions(ctx, true)
-		return versionsMsg{all, err}
+		return versionsMsg{p.ID(), all, err}
 	}
 }
 
@@ -39,21 +40,23 @@ type versionScreen struct {
 	depth   int // pantallas que habia antes de empezar a elegir
 	current string
 	pick    func(version string) tea.Cmd
+	keep    bool // si la version actual existe, se elige sin preguntar
 }
 
-func openVersions(u *ui, p provider.Provider, current string, pick func(string) tea.Cmd) tea.Cmd {
-	v := &versionScreen{u: u, name: "Versión", prov: p, depth: len(u.stack), current: current, pick: pick}
+func (v *versionScreen) all() []provider.Version { return v.u.versions[v.prov.ID()] }
+
+func openVersions(u *ui, p provider.Provider, current string, keep bool, pick func(string) tea.Cmd) tea.Cmd {
+	v := &versionScreen{u: u, name: "Versión de " + p.Name(), prov: p, depth: len(u.stack), current: current, pick: pick, keep: keep}
 	v.menu = newSearch(u, "escribe un número, por ejemplo 1.20", v.search)
 	u.push(v)
-	if u.versions == nil {
+	if v.all() == nil {
 		return loadVersions(p)
 	}
-	v.fill()
-	return nil
+	return v.fill()
 }
 
 func (v *versionScreen) title() string { return v.name }
-func (v *versionScreen) loading() bool { return v.u.versions == nil && v.err == nil }
+func (v *versionScreen) loading() bool { return v.all() == nil && v.err == nil }
 func (v *versionScreen) back() bool    { return v.menu.back() }
 
 func (v *versionScreen) help() []hint {
@@ -62,12 +65,13 @@ func (v *versionScreen) help() []hint {
 
 func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
 	if m, ok := msg.(versionsMsg); ok {
-		if v.err = m.err; m.err == nil {
-			v.u.versions = m.all
-			v.fill()
-		} else {
-			v.menu.set([]item{{label: "Reintentar", enter: func() tea.Cmd { v.err = nil; return loadVersions(v.prov) }}})
+		if m.prov != v.prov.ID() {
+			return nil
 		}
+		if v.err = m.err; m.err == nil {
+			return v.fill()
+		}
+		v.menu.set([]item{{label: "Reintentar", enter: func() tea.Cmd { v.err = nil; return loadVersions(v.prov) }}})
 		return nil
 	}
 	if v.loading() {
@@ -78,7 +82,7 @@ func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
 
 func (v *versionScreen) view(w, h int) string {
 	if v.loading() {
-		return v.u.spin() + " Buscando versiones de Minecraft…"
+		return v.u.spin() + " Buscando versiones de " + v.prov.Name() + "…"
 	}
 	if v.err != nil {
 		text := v.u.th.Red.Render(lipgloss.Wrap("✗ "+v.err.Error(), w, ""))
@@ -103,6 +107,8 @@ func (v *versionScreen) row(ver provider.Version) item {
 	it := item{key: ver.ID, label: ver.ID, enter: v.choose(ver.ID)}
 	if ver.Snapshot {
 		it.value = "snapshot, puede fallar"
+	} else if ver.Beta {
+		it.value = v.prov.Name() + " en pruebas"
 	}
 	if ver.ID == v.current {
 		it.value = "versión actual"
@@ -114,7 +120,7 @@ func (v *versionScreen) row(ver provider.Version) item {
 func (v *versionScreen) search(q string) []item {
 	q = strings.ToLower(q)
 	var groups [4][]item
-	for _, ver := range v.u.versions {
+	for _, ver := range v.all() {
 		id := strings.ToLower(ver.ID)
 		if !strings.Contains(id, q) {
 			continue
@@ -131,13 +137,17 @@ func (v *versionScreen) search(q string) []item {
 	return slices.Concat(groups[:]...)
 }
 
-func (v *versionScreen) fill() {
-	latest := provider.Latest(v.u.versions)
+func (v *versionScreen) fill() tea.Cmd {
+	if _, ok := provider.Find(v.all(), v.current); ok && v.keep {
+		return v.choose(v.current)()
+	}
+	latest := provider.Latest(v.all())
 	v.menu.set([]item{
 		{key: "latest", label: "Última versión (recomendada)", value: latest, enter: v.choose(latest)},
-		{key: "other", label: "Elegir otra", value: "por familia: " + strings.Join(provider.Families(v.u.versions), ", "), enter: v.openFamilies},
+		{key: "other", label: "Elegir otra", value: "por familia: " + strings.Join(provider.Families(v.all()), ", "), enter: v.openFamilies},
 		{key: "snap", label: "Snapshots", value: "versiones de prueba", enter: v.openSnapshots, gap: true},
 	})
+	return nil
 }
 
 func (v *versionScreen) sub(name, note string, items []item) {
@@ -149,9 +159,9 @@ func (v *versionScreen) sub(name, note string, items []item) {
 
 func (v *versionScreen) openFamilies() tea.Cmd {
 	var items []item
-	for _, f := range provider.Families(v.u.versions) {
+	for _, f := range provider.Families(v.all()) {
 		var members []item
-		for _, ver := range v.u.versions {
+		for _, ver := range v.all() {
 			if !ver.Snapshot && provider.Family(ver.ID) == f {
 				members = append(members, v.row(ver))
 			}
@@ -169,7 +179,7 @@ func (v *versionScreen) openFamilies() tea.Cmd {
 
 func (v *versionScreen) openSnapshots() tea.Cmd {
 	var items []item
-	for _, ver := range v.u.versions {
+	for _, ver := range v.all() {
 		if ver.Snapshot {
 			it := v.row(ver)
 			if it.key != v.current {

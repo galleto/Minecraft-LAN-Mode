@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/galleto/Minecraft-LAN-Mode/internal/backup"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
@@ -26,7 +29,9 @@ func newTest(t *testing.T) *ui {
 		t.Fatal(err)
 	}
 	u := newUI(app, Options{})
-	u.versions = testVersions
+	for _, p := range provider.All() {
+		u.versions[p.ID()] = testVersions
+	}
 	u.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	return u
 }
@@ -142,7 +147,7 @@ func TestDowngradeWarning(t *testing.T) {
 	u.push(s)
 	s.changeVersion()
 	u.press("1.20.1", "enter")
-	u.see(t, "Vas a cambiar de 26.4.1 a 1.20.1", "❯ Cancelar")
+	u.see(t, "Vas a cambiar de Vanilla 26.4.1 a Vanilla 1.20.1", "❯ Cancelar")
 }
 
 func TestLogLinesAreHarmless(t *testing.T) {
@@ -162,7 +167,7 @@ func TestFitsAnyWindow(t *testing.T) {
 	screens := []screen{b, &deleteScreen{u: u, srv: s, copy: true}, &deleteScreen{u: u, srv: s, busy: true},
 		&importing{u: u, done: 5, total: 10}, &create{u: u, prov: provider.All()[0], set: set, world: risky, version: "1.20.6"},
 		newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
-		&create{u: u, set: set}, newDialog(u, "x", strings.Repeat("texto largo ", 40), item{label: "vale"}),
+		&create{u: u, prov: provider.All()[1], set: set}, backupsFull(u, s), &backupsScreen{u: u, srv: s}, newDialog(u, "x", strings.Repeat("texto largo ", 40), item{label: "vale"}),
 		newPrompt(u, "x", "pregunta", "", nil)}
 	for _, ascii := range []bool{false, true} {
 		u.opts.ASCII = ascii
@@ -229,5 +234,63 @@ func TestDeleteFromMenu(t *testing.T) {
 	run(cmd())
 	if u.app.Has(s) || len(u.stack) != 1 {
 		t.Error("no se eliminó o no volvió al inicio")
+	}
+}
+
+func backupsFull(u *ui, s *core.Server) *backupsScreen {
+	b := &backupsScreen{u: u, srv: s, read: true}
+	for i := range 30 {
+		b.list = append(b.list, core.Backup{Path: strings.Repeat("x", i+1), Size: 5 << 20, Meta: backup.Meta{Reason: strings.Repeat("antes de cambiar ", 8), Provider: "paper"}})
+	}
+	return b
+}
+
+func TestTypeKeepsVersion(t *testing.T) {
+	u := newTest(t)
+	u.versions["paper"] = []provider.Version{{ID: "26.4.1", Beta: true}, {ID: "26.1"}, {ID: "1.21"}}
+	u.press("enter", "enter")
+	c := u.top().(*create)
+	c.version = "1.20.1"
+	paper, _ := provider.Get("paper")
+	c.setType(paper)
+	if c.chosen() != "26.1" {
+		t.Errorf("Paper no tiene la 1.20.1 y la 26.4.1 está en pruebas; eligió %q", c.chosen())
+	}
+	u.see(t, "26.1 (recomendada)", "Paper: ")
+	c.version = "26.4.1"
+	u.see(t, "todavía está en pruebas")
+}
+
+func TestChangeType(t *testing.T) {
+	u := newTest(t)
+	s := newServerScreen(u, testServer(t, u))
+	u.push(s)
+	s.changeType()
+	u.see(t, "Tipo de servidor", "❯ ● Vanilla", "Paper", "Fabric")
+	u.press("down", "enter") // la 26.4.1 tambien existe en Paper: no pregunta
+	u.see(t, "Vas a cambiar de Vanilla 26.4.1 a Paper 26.4.1", "❯ Cancelar", "Cambiar a Paper")
+}
+
+func TestBackupsMenu(t *testing.T) {
+	u := newTest(t)
+	srv := testServer(t, u)
+	dir := srv.Snapshot().Dir
+	os.MkdirAll(filepath.Join(dir, "world"), 0o755)
+	os.WriteFile(filepath.Join(dir, "world", "level.dat"), []byte("x"), 0o644)
+	if _, err := srv.Backup(); err != nil {
+		t.Fatal(err)
+	}
+	u.push(newServerScreen(u, srv))
+	b := &backupsScreen{u: u, srv: srv}
+	u.push(b)
+	u.Update(b.load()())
+	u.see(t, "Hacer una copia ahora", "copia manual")
+	u.press("down", "enter")
+	u.see(t, "Restaurar esta copia", "Borrar esta copia")
+	u.press("enter")
+	u.see(t, "antes se guarda una copia", "❯ Cancelar")
+	u.press("esc", "enter", "down", "enter", "enter") // borrar, pero cancelando
+	if l, _ := srv.Backups(); len(l) != 1 {
+		t.Fatal("borró sin confirmar")
 	}
 }

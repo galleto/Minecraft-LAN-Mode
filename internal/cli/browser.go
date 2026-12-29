@@ -73,7 +73,7 @@ func (b *browser) load() tea.Cmd {
 
 func (b *browser) read() ([]world.Place, error) {
 	if b.dir() == "" {
-		return world.Places(), nil
+		return world.Places(world.Place{Path: b.u.app.BackupsDir(), Label: "Copias de esta app"}), nil
 	}
 	return world.List(b.dir())
 }

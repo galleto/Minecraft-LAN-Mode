@@ -53,7 +53,7 @@ func (a *App) Delete(s *Server, keepCopy bool) (backupPath string, err error) {
 	}
 	if _, serr := os.Stat(dir); keepCopy && serr == nil {
 		s.say("Copiando el mundo")
-		if backupPath, err = s.backupWorld(); err != nil {
+		if backupPath, err = s.backupWorld(ctx, "antes de eliminar el servidor"); err != nil {
 			return "", fmt.Errorf("no se eliminó nada porque falló la copia del mundo: %w", err)
 		}
 	}

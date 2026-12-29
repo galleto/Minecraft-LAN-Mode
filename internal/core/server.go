@@ -14,13 +14,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/backup"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/java"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
 
@@ -50,6 +49,7 @@ type profile struct {
 	Provider  string `json:"provider"`
 	Version   string `json:"version"`
 	JavaMajor int    `json:"javaMajor,omitempty"` // permite iniciar sin internet
+	Firewall  int    `json:"firewall,omitempty"`  // puerto que ya se abrio desde la app
 	RAMMB     int    `json:"ramMB"`
 	PvP       bool   `json:"pvp"`
 }
@@ -65,6 +65,7 @@ type Snapshot struct {
 	Total   int64  // 0 si no hay descarga; -1 si no se conoce
 	Port    int
 	Players []string
+	Saving  bool // copiando el mundo con el servidor en linea
 }
 
 // PortBusyError indica que otro programa usa el puerto.
@@ -92,9 +93,15 @@ type Server struct {
 	cancel   context.CancelFunc // cancela la preparacion
 	cmd      *exec.Cmd
 	stdin    io.WriteCloser
-	crashed  bool          // el registro menciona un informe de fallo
-	finished chan struct{} // se cierra al volver a Stopped
+	java     string             // programa en marcha, para el firewall
+	quiet    context.CancelFunc // deja de anunciar el servidor en la red
+	saving   context.CancelFunc // cancela la copia en linea; nil si no hay
+	noPort   bool               // otro programa gano el puerto mientras arrancaba
+	crashed  bool               // el registro menciona un informe de fallo
+	finished chan struct{}      // se cierra al volver a Stopped
 }
+
+var announce = lan.Announce // las pruebas lo sustituyen
 
 func newServer(a *App, id, dir string, p profile) *Server {
 	idle := make(chan struct{})
@@ -108,7 +115,7 @@ func (s *Server) Snapshot() Snapshot {
 	return Snapshot{
 		ID: s.id, Name: s.profile.Name, Provider: s.profile.Provider, Version: s.profile.Version, Dir: s.dir,
 		State: s.state, Message: s.message, Err: s.err, Done: s.done, Total: s.total,
-		Port: s.port, Players: slices.Clone(s.players),
+		Port: s.port, Players: slices.Clone(s.players), Saving: s.saving != nil,
 	}
 }
 
@@ -157,11 +164,23 @@ func (s *Server) finish(message string, err error) {
 		message, err = "Cancelado", nil
 	}
 	s.cancel()
+	s.hush()
 	s.state, s.message, s.err, s.done, s.total = Stopped, message, err, 0, 0
 	s.players, s.cmd, s.stdin = nil, nil, nil
 	close(s.finished)
 	s.mu.Unlock()
 	s.changed()
+}
+
+// hush deja de anunciar el servidor y cancela la copia en linea. Con s.mu tomado.
+func (s *Server) hush() {
+	if s.quiet != nil {
+		s.quiet()
+		s.quiet = nil
+	}
+	if s.saving != nil {
+		s.saving()
+	}
 }
 
 func (s *Server) progress(label string, done, total int64) {
@@ -222,7 +241,7 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 			return "", rerr
 		}
 		if err != nil {
-			if err := download.Fetch(ctx, build.Jar, jar, s.progress); err != nil {
+			if err := s.fetch(ctx, build, jar); err != nil {
 				return "", err
 			}
 		}
@@ -234,21 +253,43 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 	return java.Ensure(ctx, s.app.javaDir(), p.JavaMajor, s.progress)
 }
 
-// ChangeVersion cambia la version en segundo plano. Primero descarga todo y copia
-// el mundo; si algo de eso falla, el servidor se queda como estaba.
-func (s *Server) ChangeVersion(version string) error {
-	if s.Snapshot().Version == version {
-		return fmt.Errorf("el servidor ya usa la versión %s", version)
+// fetch deja el programa del servidor en jar, ya completo.
+func (s *Server) fetch(ctx context.Context, b provider.Build, jar string) error {
+	for _, e := range b.Extra {
+		path := filepath.Join(s.dir, filepath.FromSlash(e.Path))
+		if _, err := os.Stat(path); err == nil {
+			continue // solo se guarda despues de verificarlo
+		}
+		if err := download.Fetch(ctx, e.File, path, s.progress); err != nil {
+			return err
+		}
 	}
-	ctx, err := s.begin("Preparando la versión " + version)
+	tmp := jar + ".tmp"
+	defer os.Remove(tmp)
+	if err := download.Fetch(ctx, b.Jar, tmp, s.progress); err != nil {
+		return err
+	}
+	if b.Finish != nil {
+		if err := b.Finish(tmp); err != nil {
+			return err
+		}
+	}
+	return os.Rename(tmp, jar)
+}
+
+// Change cambia el tipo de servidor o la version en segundo plano. Primero descarga todo y copia
+// el mundo; si algo de eso falla, el servidor se queda como estaba.
+// Con el mismo tipo y version, baja la compilacion mas reciente.
+func (s *Server) Change(prov provider.Provider, version string) error {
+	ctx, err := s.begin("Preparando " + prov.Name() + " " + version)
 	if err != nil {
 		return err
 	}
-	go func() { s.finish(s.changeVersion(ctx, version)) }()
+	go func() { s.finish(s.change(ctx, prov, version)) }()
 	return nil
 }
 
-func (s *Server) changeVersion(ctx context.Context, version string) (message string, err error) {
+func (s *Server) change(ctx context.Context, prov provider.Provider, version string) (message string, err error) {
 	set, err := s.Settings()
 	if err != nil {
 		return "", err
@@ -256,10 +297,6 @@ func (s *Server) changeVersion(ctx context.Context, version string) (message str
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
-	prov, err := provider.Get(p.Provider)
-	if err != nil {
-		return "", err
-	}
 	build, err := prov.Resolve(ctx, version)
 	if err != nil {
 		return "", err
@@ -267,16 +304,16 @@ func (s *Server) changeVersion(ctx context.Context, version string) (message str
 	jar := filepath.Join(s.dir, jarFile)
 	next := jar + ".new"
 	defer os.Remove(next)
-	if err := download.Fetch(ctx, build.Jar, next, s.progress); err != nil {
+	if err := s.fetch(ctx, build, next); err != nil {
 		return "", err
 	}
 	if _, err := java.Ensure(ctx, s.app.javaDir(), build.JavaMajor, s.progress); err != nil {
 		return "", err
 	}
-	message = "Ahora usa la versión " + version + "."
+	message = "Ahora usa " + prov.Name() + " " + version + "."
 	if s.HasWorld() {
 		s.say("Copiando el mundo")
-		path, err := s.backupWorld()
+		path, err := s.backupWorld(ctx, "antes de cambiar a "+prov.Name()+" "+version)
 		if err != nil {
 			return "", fmt.Errorf("no se cambió la versión porque falló la copia del mundo: %w", err)
 		}
@@ -290,7 +327,12 @@ func (s *Server) changeVersion(ctx context.Context, version string) (message str
 	if err := os.Remove(jar); err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	p.Version, p.JavaMajor = version, build.JavaMajor
+	if prov.ID() != "paper" {
+		if err := s.joinDims(); err != nil {
+			return "", fmt.Errorf("no se pudo ordenar el mundo: %w", err)
+		}
+	}
+	p.Provider, p.Version, p.JavaMajor = prov.ID(), version, build.JavaMajor
 	if err := s.saveProfile(p); err != nil {
 		return "", err
 	}
@@ -339,8 +381,11 @@ func (s *Server) launch(javaPath string, set Settings) error {
 		s.mu.Unlock()
 		return fmt.Errorf("no se pudo iniciar Java: %w", err)
 	}
-	s.cmd, s.stdin, s.port, s.log, s.crashed = cmd, stdin, set.Port, nil, false
+	s.cmd, s.stdin, s.port, s.log, s.crashed, s.noPort, s.java = cmd, stdin, set.Port, nil, false, false, javaPath
 	s.state, s.message, s.done, s.total = Starting, "Cargando el mundo", 0, 0
+	if _, err := os.Stat(filepath.Join(s.dir, "libraries")); err != nil {
+		s.message = "Preparando el servidor; la primera vez tarda más"
+	}
 	s.mu.Unlock()
 	s.changed()
 
@@ -368,6 +413,10 @@ func (s *Server) launch(javaPath string, set Settings) error {
 		// como error cerrarse sin terminar de iniciar o dejar un informe de fallo.
 		failed := s.state != Stopping && (err != nil || s.state == Starting || s.crashed)
 		s.mu.Unlock()
+		if failed && s.noPort {
+			s.finish("", &PortBusyError{set.Port})
+			return
+		}
 		if failed {
 			s.finish("", errors.New("el servidor se cerró por un error; mira las últimas líneas de la consola"))
 			return
@@ -388,6 +437,7 @@ var (
 )
 
 func (s *Server) addLine(line string, set Settings) {
+	plain := logline.Clean(line) // Paper colorea algunos avisos
 	s.mu.Lock()
 	s.log = append(s.log, line)
 	s.logEnd++
@@ -395,16 +445,24 @@ func (s *Server) addLine(line string, set Settings) {
 		s.log = slices.Clone(s.log[len(s.log)-maxLog:])
 	}
 	changed := false
-	if s.state == Starting && doneRE.MatchString(line) {
+	if s.state == Starting && doneRE.MatchString(plain) {
 		s.state, s.message, changed = Running, "", true
 		if pvpIsGamerule(s.profile.Version) {
-			fmt.Fprintf(s.stdin, "gamerule pvp %t\n", set.PvP)
+			for _, in := range pvpPlaces(s.profile.Provider) {
+				fmt.Fprintf(s.stdin, "%sgamerule pvp %t\n", in, set.PvP)
+			}
 		}
+		ctx, cancel := context.WithCancel(context.Background())
+		s.quiet = cancel
+		go announce(ctx, set.Name, set.Port)
 	}
-	if crashRE.MatchString(line) {
+	if s.state == Starting && strings.Contains(plain, "FAILED TO BIND TO PORT") {
+		s.noPort = true
+	}
+	if crashRE.MatchString(plain) {
 		s.crashed = true
 	}
-	if m := presentRE.FindStringSubmatch(line); m != nil {
+	if m := presentRE.FindStringSubmatch(plain); m != nil {
 		s.players = slices.DeleteFunc(s.players, func(p string) bool { return p == m[1] })
 		if m[2] == "joined" {
 			s.players = append(s.players, m[1])
@@ -418,6 +476,14 @@ func (s *Server) addLine(line string, set Settings) {
 	}
 }
 
+// pvpPlaces: Paper guarda esta regla por separado en cada dimension.
+func pvpPlaces(provider string) []string {
+	if provider != "paper" {
+		return []string{""}
+	}
+	return []string{"execute in minecraft:overworld run ", "execute in minecraft:the_nether run ", "execute in minecraft:the_end run "}
+}
+
 // Stop cancela la preparacion o apaga el servidor guardando el mundo.
 func (s *Server) Stop() error {
 	s.mu.Lock()
@@ -426,6 +492,7 @@ func (s *Server) Stop() error {
 	case Working:
 		s.cancel()
 	case Starting, Running:
+		s.hush()
 		s.state, s.message = Stopping, "Guardando el mundo"
 		_, err = io.WriteString(s.stdin, "stop\n")
 	case Stopped:
@@ -518,7 +585,8 @@ func (s *Server) UpdateSettings(set Settings) (backupPath string, err error) {
 	if err := set.Validate(); err != nil {
 		return "", err
 	}
-	if _, err := s.begin("Guardando ajustes"); err != nil {
+	ctx, err := s.begin("Guardando ajustes")
+	if err != nil {
 		return "", err
 	}
 	defer s.finish("", nil) // el error se devuelve a quien llama
@@ -532,21 +600,12 @@ func (s *Server) UpdateSettings(set Settings) (backupPath string, err error) {
 			return "", errors.New("la semilla y el tipo de mundo solo se pueden elegir antes de crear el mundo")
 		}
 		if set.NonPremium != old.NonPremium {
-			if backupPath, err = s.backupWorld(); err != nil {
+			if backupPath, err = s.backupWorld(ctx, "antes de cambiar entre premium y no premium"); err != nil {
 				return "", fmt.Errorf("no se cambió nada porque falló la copia del mundo: %w", err)
 			}
 		}
 	}
 	return backupPath, s.write(set)
-}
-
-func (s *Server) backupWorld() (string, error) {
-	world, err := s.worldDir()
-	if err != nil {
-		return "", err
-	}
-	dst := filepath.Join(s.app.dataDir, "backups", s.id, time.Now().Format("2006-01-02_15-04-05")+".zip")
-	return dst, backup.Create(world, dst)
 }
 
 func (s *Server) write(set Settings) error {

@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
@@ -17,11 +18,22 @@ func wrap(s string, w int) string { return lipgloss.Wrap(s, w, "") }
 func height(s string) int         { return lipgloss.Height(s) }
 
 type serverScreen struct {
-	u     *ui
-	srv   *core.Server
-	menu  menu
-	ips   []string // se consultan al entrar y cuando cambia el estado
-	state core.State
+	u       *ui
+	srv     *core.Server
+	menu    menu
+	ips     []string // se consultan al entrar y cuando cambia el estado
+	state   core.State
+	checked bool
+	wall    firewall.Report // solo con el servidor en linea
+}
+
+type wallMsg struct {
+	srv *core.Server
+	r   firewall.Report
+}
+
+func (s *serverScreen) checkWall() tea.Cmd {
+	return func() tea.Msg { return wallMsg{s.srv, s.srv.CheckFirewall()} }
 }
 
 func newServerScreen(u *ui, srv *core.Server) *serverScreen {
@@ -60,10 +72,21 @@ func (s *serverScreen) rows() []item {
 			}})
 		}
 	}
+	if v.State == core.Running && core.FirewallText(s.wall) != "" {
+		items = append(items, item{key: "wall", label: "Dejar entrar a mis amigos", value: "permitirlo en el firewall", enter: s.openWall})
+	}
+	if v.State == core.Stopped || v.State == core.Running {
+		items = append(items, item{key: "backups", label: "Copias de seguridad", value: "guardar o restaurar el mundo", enter: func() tea.Cmd {
+			b := &backupsScreen{u: s.u, srv: s.srv}
+			s.u.push(b)
+			return b.load()
+		}})
+	}
 	if v.State == core.Stopped {
 		items = append(items,
 			item{key: "settings", label: "Ajustes", value: "modo, dificultad, RAM, no premium…", enter: s.settings},
-			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion})
+			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion},
+			item{key: "type", label: "Cambiar tipo", value: providerName(v.Provider), enter: s.changeType})
 	}
 	del := item{key: "delete", label: "Eliminar servidor", value: "borra también su mundo", gap: true, enter: func() tea.Cmd {
 		s.u.toast = "" // que no quede "detén el servidor" de un intento anterior
@@ -79,11 +102,27 @@ func (s *serverScreen) rows() []item {
 }
 
 func (s *serverScreen) update(msg tea.Msg) tea.Cmd {
-	if st := s.srv.Snapshot().State; st != s.state {
-		s.state, s.ips = st, lan.Addresses()
+	if m, ok := msg.(wallMsg); ok {
+		if m.srv == s.srv {
+			s.wall = m.r
+		}
+		return nil
+	}
+	if m, ok := msg.(wallDoneMsg); ok {
+		if m.err != nil {
+			return s.u.fail(m.err)
+		}
+		return tea.Batch(s.checkWall(), s.u.notify("Listo: tus amigos ya pueden entrar", false))
+	}
+	var check tea.Cmd
+	if st := s.srv.Snapshot().State; st != s.state || st == core.Running && !s.checked {
+		s.state, s.ips, s.wall, s.checked = st, lan.Addresses(), firewall.Report{}, st == core.Running
+		if s.checked {
+			check = s.checkWall()
+		}
 	}
 	s.menu.set(s.rows())
-	return s.menu.update(msg)
+	return tea.Batch(check, s.menu.update(msg))
 }
 
 func (s *serverScreen) view(w, h int) string {
@@ -138,11 +177,20 @@ func (s *serverScreen) card(w int) string {
 			playing = strings.Join(v.Players, ", ")
 		}
 		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
+		if s.address(v.Port) != "" {
+			lines = append(lines, u.th.Dim.Render("También les sale automáticamente en Multijugador"))
+		}
+		if text := core.FirewallText(s.wall); text != "" {
+			lines = append(lines, u.th.Gold.Render(wrap("▲ "+text, inner)))
+		}
+		if v.Saving {
+			lines = append(lines, "", u.spin()+" Copiando el mundo…")
+		}
 	case v.State != core.Stopped:
 		border = u.th.Gold
 		lines = append(lines, "", v.Message+"…")
 		if v.Total > 0 {
-			lines = append(lines, u.bar(v.Done, v.Total, inner), u.th.Dim.Render(fmt.Sprintf("%d de %d MB", v.Done>>20, v.Total>>20)))
+			lines = append(lines, u.bar(v.Done, v.Total, inner), u.th.Dim.Render(core.Size(v.Done)+" de "+core.Size(v.Total)))
 		}
 	case v.Err != nil:
 		border = u.th.Red
@@ -219,35 +267,40 @@ func (s *serverScreen) changeVersion() tea.Cmd {
 	if err != nil {
 		return s.u.fail(err)
 	}
-	return openVersions(s.u, prov, v.Version, func(to string) tea.Cmd {
-		if to == v.Version {
-			return s.u.notify("El servidor ya usa la versión "+to, false)
+	return openVersions(s.u, prov, v.Version, false, func(to string) tea.Cmd { return s.confirmChange(prov, to) })
+}
+
+func (s *serverScreen) changeType() tea.Cmd {
+	v := s.srv.Snapshot()
+	pickType(s.u, v.Provider, func(p provider.Provider) tea.Cmd {
+		if p.ID() == v.Provider {
+			return s.u.notify("El servidor ya es de tipo "+p.Name(), false)
 		}
-		text := fmt.Sprintf("Vas a cambiar de %s a %s.", v.Version, to)
-		if s.srv.HasWorld() {
-			text += " Antes se guarda una copia del mundo."
-			if provider.IsDowngrade(s.u.versions, v.Version, to) {
-				text += "\n\n▲ Es una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. " +
-					"Si no abre, vuelve a elegir la " + v.Version + ". Para jugar en la " + to + " es mejor crear otro servidor."
-			}
-		}
-		for _, x := range s.u.versions {
-			if x.ID == to && x.Snapshot {
-				text += "\n\n▲ " + core.SnapshotWarning
-			}
-		}
-		text += "\n\nTus amigos tendrán que usar la misma versión."
-		s.u.push(newDialog(s.u, "Cambiar versión", text,
-			item{label: "Cancelar", enter: func() tea.Cmd { s.u.pop(); return nil }},
-			item{label: "Cambiar a " + to, enter: func() tea.Cmd {
-				s.u.pop()
-				if err := s.srv.ChangeVersion(to); err != nil {
-					return s.u.fail(err)
-				}
-				return nil
-			}}))
-		return nil
+		return openVersions(s.u, p, v.Version, true, func(to string) tea.Cmd { return s.confirmChange(p, to) })
 	})
+	return nil
+}
+
+func (s *serverScreen) confirmChange(prov provider.Provider, to string) tea.Cmd {
+	v := s.srv.Snapshot()
+	if prov.ID() == "vanilla" && v.Provider == prov.ID() && to == v.Version {
+		return s.u.notify("El servidor ya usa la versión "+to, false)
+	}
+	c := s.srv.DescribeChange(s.u.versions[prov.ID()], prov, to)
+	text := c.Text
+	for _, r := range c.Risks {
+		text += "\n\n▲ " + r
+	}
+	s.u.push(newDialog(s.u, c.Title, text,
+		item{label: "Cancelar", enter: func() tea.Cmd { s.u.pop(); return nil }},
+		item{label: c.Button, enter: func() tea.Cmd {
+			s.u.pop()
+			if err := s.srv.Change(prov, to); err != nil {
+				return s.u.fail(err)
+			}
+			return nil
+		}}))
+	return nil
 }
 
 // players gestiona a los jugadores con el servidor en linea.

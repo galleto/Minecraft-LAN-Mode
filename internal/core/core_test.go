@@ -73,12 +73,13 @@ func TestLogFormats(t *testing.T) {
 		`[10:00:02] [Server thread/INFO]: Steve joined the game`,
 		`[10:00:03 INFO]: Paper joined the game`,
 		`[10:00:04] [Server thread/INFO]: <Alex> Falso joined the game`,
+		"[10:00:04 INFO]: System chat: \x1b[38;2;255;255;85mColor joined the game\x1b[0m",
 		`[10:00:05] [Server thread/INFO]: System chat: Alex left the game`,
 	} {
 		s.addLine(l, Settings{PvP: false})
 	}
 	v := s.Snapshot()
-	if v.State != Running || !slices.Equal(v.Players, []string{"Steve", "Paper"}) {
+	if v.State != Running || !slices.Equal(v.Players, []string{"Steve", "Paper", "Color"}) {
 		t.Errorf("%v %v", v.State, v.Players)
 	}
 	if in.String() != "gamerule pvp false\n" {
@@ -153,5 +154,16 @@ func TestOnlyOneTaskAtATime(t *testing.T) {
 	s.finish("", context.Canceled)
 	if v := s.Snapshot(); v.State != Stopped || v.Err != nil {
 		t.Errorf("%+v", v)
+	}
+}
+
+func TestPaperPvPInEveryDimension(t *testing.T) {
+	var in strings.Builder
+	a, _, _ := Open(t.TempDir())
+	s := newServer(a, "x", "", profile{Provider: "paper", Version: "1.21.11"})
+	s.state, s.stdin = Starting, nopCloser{&in}
+	s.addLine("[10:00:00 INFO]: Done (3.2s)!", Settings{PvP: false})
+	if strings.Count(in.String(), "run gamerule pvp false\n") != 3 {
+		t.Errorf("%q", in.String())
 	}
 }

@@ -83,6 +83,19 @@ func JSON(ctx context.Context, url string, v any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(v)
 }
 
+// Text descarga un texto pequeño.
+func Text(ctx context.Context, url string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	r, err := get(ctx, url)
+	if err != nil {
+		return "", err
+	}
+	defer r.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	return string(b), err
+}
+
 // Fetch baja a un temporal, comprueba el hash y solo entonces lo pone en dst.
 func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 	var h hash.Hash

@@ -3,8 +3,10 @@
 package core
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +24,7 @@ func TestExitInterpretation(t *testing.T) {
 		"cae con codigo 1":            {done + "exit 1\n", false, true},
 		"stop desde el juego":         {done + "exit 0\n", false, false},
 		"stop desde la app":           {done + "while read l; do [ \"$l\" = stop ] && exit 0; done\n", true, false},
+		"puerto ocupado al iniciar":   {"echo '[10:00:01] [Server thread/WARN]: **** FAILED TO BIND TO PORT!'\nexit 1\n", false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, s := newTestServer(t, "1.21")
@@ -47,6 +50,9 @@ func TestExitInterpretation(t *testing.T) {
 			}
 			if v := s.Snapshot(); (v.Err != nil) != c.fails || v.State != Stopped {
 				t.Errorf("estado %v, error %v", v.State, v.Err)
+			}
+			if busy := new(PortBusyError); strings.HasPrefix(name, "puerto") && !errors.As(s.Snapshot().Err, &busy) {
+				t.Error("no explica que el puerto está ocupado")
 			}
 		})
 	}

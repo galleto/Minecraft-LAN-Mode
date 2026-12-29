@@ -6,7 +6,7 @@ import (
 )
 
 func TestVersionHelpers(t *testing.T) {
-	all := []Version{{"26.5-snapshot-1", true}, {"26.4.1", false}, {"26.1", false}, {"1.21.11", false}, {"25w35a", true}, {"1.21", false}, {"1.20.6", false}}
+	all := []Version{{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1", Snapshot: false}, {ID: "26.1", Snapshot: false}, {ID: "1.21.11", Snapshot: false}, {ID: "25w35a", Snapshot: true}, {ID: "1.21", Snapshot: false}, {ID: "1.20.6", Snapshot: false}}
 	if got := Families(all); !slices.Equal(got, []string{"26.x", "1.21", "1.20"}) {
 		t.Errorf("familias: %v", got)
 	}

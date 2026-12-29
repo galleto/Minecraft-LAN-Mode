@@ -37,6 +37,7 @@ type serverPage struct {
 	console  *consoleView
 	players  *playersTab
 	settings *settingsTab
+	backups  *backupsTab
 
 	last core.State
 }
@@ -56,9 +57,10 @@ func newServerPage(u *ui, s *core.Server) *serverPage {
 	p.console = newConsoleView(u, s, func() { u.detach(s) })
 	p.players = newPlayersTab(p)
 	p.settings = newSettingsTab(p)
+	p.backups = newBackupsTab(p)
 
 	bar := hbox(4)
-	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes"} {
+	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes", "Copias"} {
 		l := tag(t, 14, colDim, true)
 		b := newPress(pad(l, 9, 16), func() { p.open(i) })
 		p.tabs, p.labels = append(p.tabs, b), append(p.labels, l)
@@ -87,10 +89,13 @@ func (p *serverPage) open(i int) {
 		p.labels[j].set(p.labels[j].full, c)
 		t.Refresh()
 	}
-	roots := []fyne.CanvasObject{p.panel.root, p.console.root, p.players.root, p.settings.root}
+	roots := []fyne.CanvasObject{p.panel.root, p.console.root, p.players.root, p.settings.root, p.backups.root}
 	p.content.Objects = []fyne.CanvasObject{roots[i]}
 	p.content.Refresh()
 	p.refresh()
+	if i == 4 {
+		p.backups.load()
+	}
 	if i == 1 {
 		p.u.win.Canvas().Focus(p.console.input)
 	}
@@ -154,6 +159,7 @@ func (p *serverPage) refresh() {
 	if v.State != p.last {
 		p.last = v.State
 		p.reload()
+		p.checkWall()
 	}
 	switch p.tab {
 	case 0:
@@ -162,6 +168,8 @@ func (p *serverPage) refresh() {
 		p.console.pull()
 	case 2:
 		p.players.refresh(v)
+	case 4:
+		p.backups.refresh(v)
 	}
 }
 
@@ -192,7 +200,9 @@ type panelTab struct {
 	max, port                         int
 	playing                           *line
 	version, mode, diff, ram, account *line
-	change                            *widget.Button
+	change, changeType                *widget.Button
+	wall                              *fyne.Container
+	seen                              *line
 	warning                           fyne.CanvasObject
 }
 
@@ -208,24 +218,29 @@ func newPanelTab(p *serverPage) *panelTab {
 	t.addr = newLine("", 30, colText, true)
 	t.addr.text.TextStyle.Monospace = true
 	t.local, t.others = newLine("", 13, colDim, false), newLine("", 13, colDim, false)
+	t.seen = newLine("También les sale automáticamente en Multijugador", 13, colDim, false)
+	t.seen.Hide()
+	t.wall = container.NewStack()
+	t.wall.Hide()
 	t.copyBtn = primary("Copiar", theme.ContentCopyIcon(), func() {
 		t.p.u.fy.Clipboard().SetContent(t.addr.full)
 		t.copyBtn.SetText("¡Copiada!")
 		t.p.u.toast("Dirección copiada: "+t.addr.full+". Pégasela a tus amigos.", false)
 	})
-	address := card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.local, t.others)))
+	address := card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.seen, t.local, t.others)))
 
 	t.playing, t.names = newLine("Jugando ahora", 16, colText, true), vbox(6)
 	t.version, t.mode, t.diff = newLine("", 14, colText, false), newLine("", 14, colText, false), newLine("", 14, colText, false)
 	t.ram, t.account = newLine("", 14, colText, false), newLine("", 14, colText, false)
 	t.change = button("Cambiar versión", nil, func() { t.p.changeVersion() })
+	t.changeType = button("Cambiar tipo", nil, func() { t.p.changeType() })
 	fact := func(name string, v fyne.CanvasObject, extra fyne.CanvasObject) fyne.CanvasObject {
 		return container.NewBorder(nil, nil, fixedWidth(92, centerV(newLine(name, 13, colDim, false))), extra, centerV(v))
 	}
-	facts := card(vbox(9, container.NewBorder(nil, nil, nil, t.change, centerV(newLine("Detalles", 16, colText, true))),
+	facts := card(vbox(9, container.NewBorder(nil, nil, nil, hbox(6, t.changeType, t.change), centerV(newLine("Detalles", 16, colText, true))),
 		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil)))
 	t.warning = notice(core.NonPremiumWarning, colGold)
-	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, address,
+	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address,
 		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
 	t.shown = "-"
 	t.load()
@@ -264,13 +279,17 @@ func visible(o fyne.CanvasObject, on bool) {
 }
 
 func (t *panelTab) refresh(v core.Snapshot) {
-	working := v.State != core.Stopped && v.State != core.Running
+	working := v.State != core.Stopped && v.State != core.Running || v.Saving
 	if t.activity.Visible() != working {
 		visible(t.activity, working)
 		t.root.Refresh()
 	}
 	if working {
-		t.message.set(v.Message+"…", colText)
+		message := v.Message
+		if v.Saving {
+			message = "Copiando el mundo, sin parar el juego"
+		}
+		t.message.set(message+"…", colText)
 		known := v.Total > 0
 		visible(t.bar, known)
 		spin(t.busy, !known)
@@ -347,6 +366,8 @@ func (t *panelTab) refresh(v core.Snapshot) {
 
 	t.version.set(providerName(v.Provider)+" "+v.Version, colText)
 	visible(t.change, v.State == core.Stopped)
+	visible(t.changeType, v.State == core.Stopped)
+	visible(t.seen, online && len(ips) > 0)
 	t.playing.set(fmt.Sprintf("Jugando ahora  %d de %d", len(v.Players), t.max), colText)
 	key := fmt.Sprint(v.State, v.Players)
 	if key != t.shown {
@@ -388,29 +409,58 @@ func avatar(name string, size float32) fyne.CanvasObject {
 
 func (p *serverPage) changeVersion() {
 	v := p.srv.Snapshot()
-	p.u.pickVersion(v.Version, func(to string) {
-		if to == v.Version {
-			p.u.toast("El servidor ya usa la versión "+to, false)
-			return
-		}
-		text := fmt.Sprintf("Vas a cambiar de %s a %s.", v.Version, to)
-		older := false
-		if p.srv.HasWorld() {
-			text += " Antes se guarda una copia del mundo."
-			if older = provider.IsDowngrade(p.u.versions, v.Version, to); older {
-				text += "\n\nEs una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. " +
-					"Si no abre, vuelve a elegir la " + v.Version + ". Para jugar en la " + to + " es mejor crear otro servidor."
+	prov, err := provider.Get(v.Provider)
+	if err != nil {
+		p.u.fail(err)
+		return
+	}
+	p.u.pickVersion(prov, v.Version, func(to string) { p.confirmChange(prov, to) })
+}
+
+// changeType elige Vanilla, Paper o Fabric y mantiene la version si existe en el.
+func (p *serverPage) changeType() {
+	v := p.srv.Snapshot()
+	rows := vbox(8)
+	var m *modal
+	for _, x := range provider.All() {
+		rows.Add(choiceCard(x.Name(), x.About(), nil, x.ID() == v.Provider, func() {
+			m.close()
+			if x.ID() == v.Provider {
+				p.u.toast("El servidor ya es de tipo "+x.Name(), false)
+				return
 			}
+			wait := p.u.modal("Buscando versiones de "+x.Name(), 380, slim(widget.NewProgressBarInfinite()))
+			p.u.loadVersions(x, func(all []provider.Version, err error) {
+				wait.close()
+				if err != nil {
+					p.u.fail(err)
+				} else if _, ok := provider.Find(all, v.Version); ok {
+					p.confirmChange(x, v.Version)
+				} else {
+					p.u.toast(x.Name()+" no tiene la versión "+v.Version+": elige otra", false)
+					p.u.pickVersion(x, v.Version, func(to string) { p.confirmChange(x, to) })
+				}
+			})
+		}))
+	}
+	m = p.u.modal("Tipo de servidor", 520, vbox(12, flush(para(core.TypesText)), pad(rows, 1, 1)), button("Cancelar", nil, func() { m.close() }))
+}
+
+func (p *serverPage) confirmChange(prov provider.Provider, to string) {
+	v := p.srv.Snapshot()
+	if prov.ID() == "vanilla" && v.Provider == prov.ID() && to == v.Version {
+		p.u.toast("El servidor ya usa la versión "+to, false)
+		return
+	}
+	c := p.srv.DescribeChange(p.u.versions[prov.ID()], prov, to)
+	body := vbox(12, flush(para(c.Text)))
+	for _, r := range c.Risks {
+		body.Add(notice(r, colGold))
+	}
+	p.u.askWith(c.Title, body, c.Button, c.Older, func() {
+		if err := p.srv.Change(prov, to); err != nil {
+			p.u.fail(err)
 		}
-		if isSnapshot(p.u.versions, to) {
-			text += "\n\n" + core.SnapshotWarning
-		}
-		text += "\n\nTus amigos tendrán que usar la misma versión."
-		p.u.ask("Cambiar versión", text, "Cambiar a "+to, older, func() {
-			if err := p.srv.ChangeVersion(to); err != nil {
-				p.u.fail(err)
-			}
-		})
 	})
 }
 

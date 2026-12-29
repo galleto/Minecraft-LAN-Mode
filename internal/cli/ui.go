@@ -71,7 +71,7 @@ type ui struct {
 	w, h  int
 	stack []screen
 
-	versions []provider.Version
+	versions map[string][]provider.Version // por tipo de servidor
 
 	toast    string
 	toastBad bool
@@ -149,7 +149,7 @@ func needsASCII(getenv func(string) string) bool {
 }
 
 func newUI(app *core.App, o Options) *ui {
-	u := &ui{app: app, opts: o, send: func(tea.Msg) {}, th: newTheme(true), w: 80, h: 24}
+	u := &ui{versions: map[string][]provider.Version{}, app: app, opts: o, send: func(tea.Msg) {}, th: newTheme(true), w: 80, h: 24}
 	u.push(newHome(u))
 	return u
 }
@@ -241,6 +241,20 @@ func (u *ui) handle(msg tea.Msg) tea.Cmd {
 			return u.fail(msg.err)
 		}
 		return msg.b.done(msg.w)
+	// Estos resultados llegan aunque se haya pasado a otra pantalla.
+	case versionsMsg:
+		if msg.err == nil {
+			u.versions[msg.prov] = msg.all
+		}
+	case backupsMsg:
+		return msg.s.update(msg)
+	case wallMsg:
+		for _, sc := range u.stack {
+			if s, ok := sc.(*serverScreen); ok {
+				s.update(msg)
+			}
+		}
+		return nil
 	case quitDoneMsg:
 		u.err = msg.err
 		return tea.Quit

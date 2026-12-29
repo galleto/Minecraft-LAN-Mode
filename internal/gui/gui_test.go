@@ -13,11 +13,15 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
 
-var testVersions = []provider.Version{{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1"}, {ID: "1.21.9"}, {ID: "1.20.6"}}
+var testList = []provider.Version{{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1"}, {ID: "1.21.9"}, {ID: "1.20.6"}}
+
+var testVersions = map[string][]provider.Version{"vanilla": testList, "fabric": testList,
+	"paper": {{ID: "26.4.1", Beta: true}, {ID: "26.3"}, {ID: "1.21.9"}}}
 
 func newTest(t *testing.T, servers int) *ui {
 	t.Helper()
@@ -158,7 +162,7 @@ func TestSettingsSaveAndDiscard(t *testing.T) {
 func TestVersionPicker(t *testing.T) {
 	u := newTest(t, 1)
 	got := ""
-	u.pickVersion("1.21.9", func(id string) { got = id })
+	u.pickVersion(provider.All()[0], "1.21.9", func(id string) { got = id })
 	see(t, u, "Última versión", "1.21", "1.20", "Snapshots", "versión actual")
 	for _, o := range test.LaidOutObjects(u.modals[0].pop.Content) {
 		if e, ok := o.(*widget.Entry); ok {
@@ -221,7 +225,7 @@ func TestLongNamesFit(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.refresh()
-	for i := range 4 {
+	for i := range 5 {
 		u.pages[u.selected].open(i)
 		if m := u.win.Content().MinSize(); m.Width > 980 || m.Height > 640 {
 			t.Errorf("la pestaña %d obliga a una ventana de %v", i, m)
@@ -257,5 +261,66 @@ func TestImportWorld(t *testing.T) {
 	u.create.goBtn.btn.Tapped(nil)
 	if len(u.app.Servers()) != 1 || started != 1 || u.selected == nil || !u.selected.HasWorld() || u.create.world != nil {
 		t.Error("no creó el servidor con el mundo")
+	}
+}
+
+func TestCreateType(t *testing.T) {
+	u := newTest(t, 0)
+	c := u.create
+	c.version = "1.20.6"
+	paper, _ := provider.Get("paper")
+	c.setType(paper)
+	see(t, u, "26.3", "aún está en pruebas en Paper", "Usa plugins, no mods")
+	c.version = "26.4.1"
+	c.changed()
+	see(t, u, "Paper para la 26.4.1 todavía está en pruebas")
+}
+
+func TestChangeType(t *testing.T) {
+	u := newTest(t, 1)
+	p := u.pages[u.selected]
+	paper, _ := provider.Get("paper")
+	p.changeType()
+	see(t, u, "Vanilla", "Paper", "Fabric", "Tus amigos entran igual")
+	u.modals[0].close()
+	p.confirmChange(paper, "26.4.1")
+	see(t, u, "Vas a cambiar de Vanilla 26.4.1 a Paper 26.4.1", "todavía está en pruebas", "Cambiar a Paper")
+	tapButton(t, u, "Cancelar")
+	if p.srv.Snapshot().Provider != "vanilla" {
+		t.Error("cancelar cambió el tipo")
+	}
+}
+
+func TestBackupsTab(t *testing.T) {
+	u := newTest(t, 1)
+	p := u.pages[u.selected]
+	p.open(4)
+	see(t, u, "Todavía no hay copias")
+	p.backups.create()
+	see(t, u, "todavía no tiene mundo")
+	dir := filepath.Join(p.srv.Snapshot().Dir, "world")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "level.dat"), []byte("x"), 0o644)
+	p.backups.create()
+	see(t, u, "Copia manual", "Copia del mundo guardada", "Restaurar")
+	p.backups.restore(p.backups.list[0])
+	see(t, u, "antes se guarda una copia del mundo actual")
+	tapButton(t, u, "Cancelar")
+	p.backups.remove(p.backups.list[0])
+	tapButton(t, u, "Borrar la copia")
+	see(t, u, "Todavía no hay copias")
+}
+
+func TestFirewallNotice(t *testing.T) {
+	u := newTest(t, 1)
+	p := u.pages[u.selected]
+	p.panel.showWall(firewall.Report{State: firewall.Blocked, Name: "ufw"})
+	see(t, u, "no deja entrar a tus amigos")
+	p.allowWall()
+	see(t, u, "solo para tu red local", "No se toca el router")
+	tapButton(t, u, "Cancelar")
+	p.panel.showWall(firewall.Report{State: firewall.Open, Name: "ufw"})
+	if strings.Contains(texts(u), "no deja entrar") {
+		t.Error("el aviso no se quitó")
 	}
 }

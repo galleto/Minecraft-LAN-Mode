@@ -9,15 +9,21 @@ import (
 	"time"
 )
 
-// Addresses devuelve las IPv4 privadas; primero la de la red principal.
-func Addresses() []string {
+type network struct {
+	iface net.Interface
+	ip    net.IP
+	mask  net.IPMask
+}
+
+// networks son las redes locales del equipo; primero la principal.
+func networks() []network {
 	primary := ""
 	// Un "dial" UDP no envia nada: solo pregunta que interfaz se usaria.
 	if c, err := net.Dial("udp4", "1.1.1.1:80"); err == nil {
 		primary = c.LocalAddr().(*net.UDPAddr).IP.String()
 		c.Close()
 	}
-	var out []string
+	var out []network
 	ifaces, _ := net.Interfaces()
 	for _, i := range ifaces {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || isVirtual(i.Name) {
@@ -29,14 +35,33 @@ func Addresses() []string {
 			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
 				continue
 			}
-			if ip := n.IP.String(); ip == primary {
-				out = slices.Insert(out, 0, ip)
+			x := network{i, n.IP.To4(), n.Mask}
+			if n.IP.String() == primary {
+				out = slices.Insert(out, 0, x)
 			} else {
-				out = append(out, ip)
+				out = append(out, x)
 			}
 		}
 	}
 	return out
+}
+
+// Addresses devuelve las IPv4 privadas; primero la de la red principal.
+func Addresses() []string {
+	var out []string
+	for _, n := range networks() {
+		out = append(out, n.ip.String())
+	}
+	return out
+}
+
+// Main devuelve la red principal, como 192.168.1.0/24, y su interfaz. Sin red, "".
+func Main() (subnet, iface string) {
+	n := networks()
+	if len(n) == 0 {
+		return "", ""
+	}
+	return (&net.IPNet{IP: n[0].ip.Mask(n[0].mask), Mask: n[0].mask}).String(), n[0].iface.Name
 }
 
 func isVirtual(name string) bool {

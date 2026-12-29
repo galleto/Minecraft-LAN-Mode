@@ -69,7 +69,7 @@ func openForm(u *ui, w *world.World, owner string) tea.Cmd {
 	}
 	c.menu.set(c.rows())
 	u.push(c)
-	if u.versions == nil {
+	if c.versions() == nil {
 		return loadVersions(c.prov)
 	}
 	return nil
@@ -77,7 +77,25 @@ func openForm(u *ui, w *world.World, owner string) tea.Cmd {
 
 func (c *create) title() string { return "Crear servidor" }
 func (c *create) help() []hint  { return menuHelp }
-func (c *create) loading() bool { return c.u.versions == nil && c.err == nil }
+func (c *create) loading() bool { return c.versions() == nil && c.err == nil }
+
+func (c *create) versions() []provider.Version { return c.u.versions[c.prov.ID()] }
+
+// setType cambia el tipo de servidor y conserva la version si tambien la tiene.
+func (c *create) setType(p provider.Provider) tea.Cmd {
+	c.prov, c.err = p, nil
+	if c.versions() == nil {
+		return loadVersions(p)
+	}
+	c.checkVersion()
+	return nil
+}
+
+func (c *create) checkVersion() {
+	if _, ok := provider.Find(c.versions(), c.version); !ok {
+		c.version = ""
+	}
+}
 
 func (c *create) close() {
 	if c.world != nil {
@@ -88,12 +106,12 @@ func (c *create) close() {
 // chosen es la version que se usara; vacia si aun no se conocen.
 func (c *create) chosen() string {
 	switch {
-	case c.version != "" || c.u.versions == nil:
+	case c.version != "" || c.versions() == nil:
 		return c.version
 	case c.world != nil:
-		return provider.ForWorld(c.u.versions, c.world.Version)
+		return provider.ForWorld(c.versions(), c.world.Version)
 	}
-	return provider.Latest(c.u.versions)
+	return provider.Latest(c.versions())
 }
 
 func (c *create) rows() []item {
@@ -103,10 +121,13 @@ func (c *create) rows() []item {
 		version = "sin conexión: pulsa Enter para reintentar"
 	case version == "":
 		version = "buscando…"
-	case c.world != nil && version == provider.Match(c.u.versions, c.world.Version):
+	case c.world != nil && version == provider.Match(c.versions(), c.world.Version):
 		version += " (la de tu mundo, recomendada)"
 	case c.version == "":
 		version = "última (" + version + ")"
+		if all := c.versions(); len(all) > 0 && provider.Latest(all) != provider.Newest(all) {
+			version = provider.Latest(all) + " (recomendada)"
+		}
 	}
 	items := []item{
 		{key: "go", icon: c.u.th.Accent.Render("✓"), label: "Crear e iniciar", enter: c.confirm},
@@ -116,9 +137,13 @@ func (c *create) rows() []item {
 		}},
 		{key: "version", label: "Versión", value: version, enter: func() tea.Cmd {
 			c.err = nil
-			return openVersions(c.u, c.prov, c.chosen(), func(id string) tea.Cmd { c.version = id; return nil })
+			return openVersions(c.u, c.prov, c.chosen(), false, func(id string) tea.Cmd { c.version = id; return nil })
 		}},
 	}
+	items = append(items, item{key: "type", label: "Tipo", value: c.prov.Name() + ": " + c.prov.About(), enter: func() tea.Cmd {
+		pickType(c.u, c.prov.ID(), c.setType)
+		return nil
+	}})
 	if c.world != nil && c.world.HasOwner {
 		owner := c.owner
 		if owner == "" {
@@ -149,10 +174,13 @@ func (c *create) rows() []item {
 
 func (c *create) update(msg tea.Msg) tea.Cmd {
 	if m, ok := msg.(versionsMsg); ok {
+		if m.prov != c.prov.ID() {
+			return nil
+		}
 		if c.err = m.err; m.err != nil {
 			return c.u.fail(m.err)
 		}
-		c.u.versions = m.all
+		c.checkVersion()
 		return nil
 	}
 	c.menu.set(c.rows())
@@ -164,7 +192,22 @@ func (c *create) risks() []string {
 	if c.world == nil {
 		return nil
 	}
-	return core.ImportRisks(c.u.versions, c.chosen(), c.prov.Name(), c.world)
+	return core.ImportRisks(c.versions(), c.chosen(), c.prov.Name(), c.world)
+}
+
+// pickType elige Vanilla, Paper o Fabric.
+func pickType(u *ui, current string, pick func(provider.Provider) tea.Cmd) {
+	var items []item
+	for _, p := range provider.All() {
+		it := item{key: p.ID(), label: p.Name(), value: p.About(), enter: func() tea.Cmd { u.pop(); return pick(p) }}
+		if p.ID() == current {
+			it.icon = u.th.Accent.Render("●")
+		}
+		items = append(items, it)
+	}
+	d := newDialog(u, "Tipo de servidor", core.TypesText, items...)
+	d.menu.selectKey(current)
+	u.push(d)
 }
 
 func orUnknown(v string) string {
@@ -181,9 +224,14 @@ func (c *create) view(w, h int) string {
 	for _, r := range c.risks() {
 		notes = append(notes, "▲ "+r)
 	}
+	if c.world == nil {
+		for _, r := range core.VersionRisks(c.versions(), c.prov.Name(), c.chosen()) {
+			notes = append(notes, "▲ "+r)
+		}
+	}
 	if c.world != nil {
 		head = fmt.Sprintf("Mundo: %s · %s · %s", printable(c.world.Name), orUnknown(c.world.Version), core.Size(c.world.Size))
-		if v := c.chosen(); v != "" && len(notes) == 0 && v != provider.Match(c.u.versions, c.world.Version) {
+		if v := c.chosen(); v != "" && len(notes) == 0 && v != provider.Match(c.versions(), c.world.Version) {
 			notes = append(notes, "La copia del mundo se actualizará a la "+v+". El original no se toca.")
 		}
 		if !c.world.HasOwner {

@@ -19,12 +19,16 @@ const (
 )
 
 // Places son los sitios donde suele haber mundos: Minecraft, discos y descargas.
-func Places() []Place {
+// extra va primero si existe.
+func Places(extra ...Place) []Place {
 	var out []Place
 	add := func(path, label string) {
 		if st, err := os.Stat(path); err == nil && st.IsDir() {
 			out = append(out, Place{path, label, KindDir})
 		}
+	}
+	for _, p := range extra {
+		add(p.Path, p.Label)
 	}
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {

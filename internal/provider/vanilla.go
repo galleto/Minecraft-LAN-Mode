@@ -80,16 +80,27 @@ type vanilla struct{}
 
 func (vanilla) ID() string   { return "vanilla" }
 func (vanilla) Name() string { return "Vanilla" }
+func (vanilla) About() string {
+	return "El Minecraft de siempre, sin mods ni plugins"
+}
 
 func (vanilla) Versions(ctx context.Context, snapshots bool) ([]Version, error) {
+	return offered(ctx, snapshots, func(string) bool { return true })
+}
+
+// offered son las versiones de Mojang, de nueva a antigua, que acepta has.
+func offered(ctx context.Context, snapshots bool, has func(id string) bool) ([]Version, error) {
 	all, err := manifest(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out []Version
 	for _, v := range all {
+		if !has(v.ID) {
+			continue
+		}
 		if v.Type == "release" || snapshots && v.Type == "snapshot" {
-			out = append(out, Version{v.ID, v.Type == "snapshot"})
+			out = append(out, Version{ID: v.ID, Snapshot: v.Type == "snapshot"})
 		}
 	}
 	return out, nil
@@ -103,11 +114,12 @@ func (vanilla) Resolve(ctx context.Context, version string) (Build, error) {
 	if d.Downloads.Server == nil {
 		return Build{}, fmt.Errorf("Mojang no publica servidor para la versión %s", version)
 	}
-	return Build{
-		Jar: download.File{
-			URL: d.Downloads.Server.URL, Label: "Minecraft " + version,
-			HashAlgo: "sha1", Hash: d.Downloads.Server.SHA1,
-		},
-		JavaMajor: d.JavaVersion.MajorVersion,
-	}, nil
+	return Build{Jar: d.server(version), JavaMajor: d.JavaVersion.MajorVersion}, nil
+}
+
+func (d *versionDetail) server(version string) download.File {
+	return download.File{
+		URL: d.Downloads.Server.URL, Label: "Minecraft " + version,
+		HashAlgo: "sha1", Hash: d.Downloads.Server.SHA1,
+	}
 }

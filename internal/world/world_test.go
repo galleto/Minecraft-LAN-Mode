@@ -311,3 +311,57 @@ func TestLegacyPlayerID(t *testing.T) {
 		t.Error(playerID(p))
 	}
 }
+
+func TestPaperDimensions(t *testing.T) {
+	src := t.TempDir()
+	data := append(version("1.21.11", 4671), field{"ServerBrands", tag{tagList, list{tagString, []any{"Paper"}}}})
+	write(t, filepath.Join(src, "casa", "level.dat"), level(data))
+	alone, err := Open(filepath.Join(src, "casa"))
+	if err != nil || !alone.NoDims {
+		t.Fatalf("sin sus dimensiones: %+v %v", alone, err)
+	}
+	for _, d := range []string{"casa_nether", "casa_the_end"} {
+		write(t, filepath.Join(src, d, "level.dat"), level(data))
+	}
+	put(t, filepath.Join(src, "casa_nether", "DIM-1", "region", "r.mca"), "nether")
+	put(t, filepath.Join(src, "casa_the_end", "DIM1", "region", "r.mca"), "end")
+	zipped := filepath.Join(src, "copia.zip")
+	zipDir(t, src, zipped)
+	for _, from := range []string{filepath.Join(src, "casa"), zipped} {
+		w, err := Open(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "world")
+		if err := w.CopyTo(context.Background(), dst, nil); err != nil || w.NoDims {
+			t.Fatalf("%v %+v", err, w.Info)
+		}
+		w.Close()
+		for name, want := range map[string]string{"DIM-1": "nether", "DIM1": "end"} {
+			if b, _ := os.ReadFile(filepath.Join(dst, name, "region", "r.mca")); string(b) != want {
+				t.Errorf("%s: %s = %q", from, name, b)
+			}
+		}
+	}
+}
+
+func zipDir(t *testing.T, dir, dst string) {
+	t.Helper()
+	f, err := os.Create(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z := zip.NewWriter(f)
+	defer z.Close()
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if d.IsDir() || p == dst {
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, p)
+		b, _ := os.ReadFile(p)
+		w, _ := z.Create(filepath.ToSlash(rel))
+		w.Write(b)
+		return nil
+	})
+}

@@ -35,7 +35,7 @@ type ui struct {
 	// launch inicia un servidor recien creado; las pruebas lo sustituyen.
 	launch func(*core.Server)
 
-	versions []provider.Version
+	versions map[string][]provider.Version // por tipo de servidor
 
 	side     *fyne.Container
 	sideRows []*sideRow
@@ -70,9 +70,12 @@ func Run(a *core.App, warnings []error) error {
 
 // newUI recibe las versiones ya conocidas (nil para preguntarlas) y como ejecutar lo
 // que tarda.
-func newUI(fy fyne.App, a *core.App, versions []provider.Version, async func(func())) *ui {
+func newUI(fy fyne.App, a *core.App, versions map[string][]provider.Version, async func(func())) *ui {
 	fy.Settings().SetTheme(lanTheme{})
 	fy.SetIcon(appIcon)
+	if versions == nil {
+		versions = map[string][]provider.Version{}
+	}
 	u := &ui{fy: fy, app: a, versions: versions, async: async, stopWatch: func() {},
 		pages: map[*core.Server]*serverPage{}, consoles: map[*core.Server]*consoleWindow{}}
 	u.launch = u.start
@@ -350,27 +353,31 @@ func (m *modal) close() {
 
 // ask pide confirmar. El boton de cancelar siempre esta primero.
 func (u *ui) ask(title, text, yes string, dangerous bool, fn func()) *modal {
+	return u.askWith(title, flush(para(text)), yes, dangerous, fn)
+}
+
+func (u *ui) askWith(title string, body fyne.CanvasObject, yes string, dangerous bool, fn func()) *modal {
 	var m *modal
 	ok := primary(yes, nil, func() { m.close(); fn() })
 	if dangerous {
 		ok.Importance = widget.DangerImportance
 	}
-	m = u.modal(title, 480, flush(para(text)), button("Cancelar", nil, func() { m.close() }), ok)
+	m = u.modal(title, 480, body, button("Cancelar", nil, func() { m.close() }), ok)
 	return m
 }
 
-func (u *ui) loadVersions(done func([]provider.Version, error)) {
-	if u.versions != nil {
-		done(u.versions, nil)
+func (u *ui) loadVersions(p provider.Provider, done func([]provider.Version, error)) {
+	if all := u.versions[p.ID()]; all != nil {
+		done(all, nil)
 		return
 	}
 	u.async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		all, err := provider.All()[0].Versions(ctx, true)
+		all, err := p.Versions(ctx, true)
 		fyne.Do(func() {
 			if err == nil {
-				u.versions = all
+				u.versions[p.ID()] = all
 			}
 			done(all, err)
 		})

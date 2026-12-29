@@ -70,20 +70,36 @@ func (c *createPage) focus() {
 
 func (c *createPage) askVersions() {
 	c.loadErr = nil
-	c.u.loadVersions(func(_ []provider.Version, err error) {
+	prov := c.prov
+	c.u.loadVersions(prov, func(all []provider.Version, err error) {
+		if prov != c.prov {
+			return
+		}
 		c.loadErr = err
+		if _, ok := provider.Find(all, c.version); err == nil && !ok {
+			c.version = ""
+		}
 		c.changed()
 	})
 }
 
+func (c *createPage) versions() []provider.Version { return c.u.versions[c.prov.ID()] }
+
+// setType cambia el tipo de servidor y conserva la version si tambien la tiene.
+func (c *createPage) setType(p provider.Provider) {
+	c.prov = p
+	c.build()
+	c.askVersions()
+}
+
 func (c *createPage) chosen() string {
 	switch {
-	case c.version != "" || c.u.versions == nil:
+	case c.version != "" || c.versions() == nil:
 		return c.version
 	case c.world != nil:
-		return provider.ForWorld(c.u.versions, c.world.Version)
+		return provider.ForWorld(c.versions(), c.world.Version)
 	}
-	return provider.Latest(c.u.versions)
+	return provider.Latest(c.versions())
 }
 
 func show(s string) string { return logline.Clean(strings.ToValidUTF8(s, "?")) }
@@ -106,10 +122,15 @@ func (c *createPage) build() {
 	}
 	bring := choiceCard("Importar mi mundo", importSub, theme.FolderOpenIcon(), c.world != nil, func() { c.u.pickWorld(c.load) })
 
-	basic := []fyne.CanvasObject{f.name()}
+	types := make([]fyne.CanvasObject, 0, 3)
+	for _, p := range provider.All() {
+		types = append(types, choiceCard(p.Name(), p.About(), nil, p == c.prov, func() { c.setType(p) }))
+	}
+	basic := []fyne.CanvasObject{f.name(),
+		vbox(8, newLine("Tipo de servidor", 14, colText, true), pad(container.New(columns{8}, types...), 1, 1))}
 	c.verText, c.verSub = tag("", 14, colText, true), newLine("", 12, colDim, false)
 	basic = append(basic, container.NewBorder(nil, nil, nil, hbox(12, centerV(c.verText), button("Cambiar", nil, func() {
-		c.u.pickVersion(c.chosen(), func(id string) { c.version = id; c.changed() })
+		c.u.pickVersion(c.prov, c.chosen(), func(id string) { c.version = id; c.changed() })
 	})), centerV(vbox(1, newLine("Versión de Minecraft", 14, colText, true), c.verSub))))
 	if c.world != nil && c.world.HasOwner {
 		basic = append(basic, setting("Tu nombre de jugador", "Para conservar tu inventario y tu posición. Igual que en el juego",
@@ -170,9 +191,17 @@ func choiceCard(title, sub string, icon fyne.Resource, selected bool, tap func()
 	if selected {
 		name = theme.ColorNamePrimary
 	}
-	img := widget.NewIcon(theme.NewColoredResource(icon, name))
-	p := newPress(pad(container.NewBorder(nil, nil, container.NewCenter(container.NewGridWrap(fyne.NewSize(30, 30), img)), nil,
-		pad(centerV(vbox(2, newLine(title, 16, colText, true), newLine(sub, 12, colDim, false))), 0, 14)), 16, 18), tap)
+	var body fyne.CanvasObject
+	if icon != nil {
+		img := widget.NewIcon(theme.NewColoredResource(icon, name))
+		body = pad(container.NewBorder(nil, nil, container.NewCenter(container.NewGridWrap(fyne.NewSize(30, 30), img)), nil,
+			pad(centerV(vbox(2, newLine(title, 16, colText, true), newLine(sub, 12, colDim, false))), 0, 14)), 16, 18)
+	} else { // tarjeta estrecha: el texto ocupa las lineas que necesite
+		text := para(sub)
+		text.SizeName = theme.SizeNameCaptionText
+		body = pad(container.NewBorder(newLine(title, 16, colText, true), nil, nil, nil, pad(text, -4, -8)), 12, 14)
+	}
+	p := newPress(body, tap)
 	p.fill, p.hover, p.radius = colCard, colRaised, 12
 	p.stroke = colLine
 	if selected {
@@ -193,19 +222,25 @@ func (c *createPage) changed() {
 		text, sub = "Sin conexión", capital(c.loadErr.Error())
 	case v == "":
 		text = "Buscando…"
-	case c.world != nil && v == provider.Match(c.u.versions, c.world.Version):
+	case c.world != nil && v == provider.Match(c.versions(), c.world.Version):
 		sub = "La de tu mundo, recomendada"
-	case c.world != nil && len(core.ImportRisks(c.u.versions, v, c.prov.Name(), c.world)) == 0:
+	case c.world != nil && len(core.ImportRisks(c.versions(), v, c.prov.Name(), c.world)) == 0:
 		sub = "La copia de tu mundo se actualizará a esta versión"
-	case v == provider.Latest(c.u.versions):
+	case v == provider.Latest(c.versions()):
 		sub = "La última, recomendada"
-	case isSnapshot(c.u.versions, v):
+		if i := provider.Newest(c.versions()); i != v {
+			sub = "Recomendada: la " + i + " aún está en pruebas en " + c.prov.Name()
+		}
+	case isSnapshot(c.versions(), v):
 		sub = core.SnapshotWarning
 	}
 	c.verText.set(text, colText)
 	c.verSub.set(sub, colDim)
 
-	notes := core.ImportRisks(c.u.versions, v, c.prov.Name(), c.world)
+	notes := core.ImportRisks(c.versions(), v, c.prov.Name(), c.world)
+	if c.world == nil && !isSnapshot(c.versions(), v) {
+		notes = append(notes, core.VersionRisks(c.versions(), c.prov.Name(), v)...)
+	}
 	if c.set.NonPremium {
 		notes = append(notes, core.NonPremiumWarning)
 	}
@@ -260,7 +295,7 @@ func (c *createPage) load(path string) {
 }
 
 func (c *createPage) confirm() {
-	risks := core.ImportRisks(c.u.versions, c.chosen(), c.prov.Name(), c.world)
+	risks := core.ImportRisks(c.versions(), c.chosen(), c.prov.Name(), c.world)
 	if len(risks) == 0 {
 		c.run()
 		return
@@ -370,7 +405,7 @@ func (u *ui) pickWorld(pick func(string)) {
 	}
 	up = button("Subir", theme.MoveUpIcon(), func() { open(filepath.Dir(dir)) })
 
-	for i, p := range world.Places() {
+	for i, p := range world.Places(world.Place{Path: u.app.BackupsDir(), Label: "Copias de esta app"}) {
 		t := newPress(pad(newLine(show(p.Label), 14, colText, true), 9, 12), nil)
 		t.tap = func() {
 			for j, x := range tabs {
