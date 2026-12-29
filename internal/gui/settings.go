@@ -1,0 +1,230 @@
+package gui
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/sysinfo"
+)
+
+// form crea los controles de los ajustes; los comparten Ajustes y Nuevo servidor.
+type form struct {
+	set     *core.Settings
+	enabled bool
+	changed func()
+}
+
+// setting es una fila: nombre y explicacion a la izquierda, control a la derecha.
+func setting(title, help string, control fyne.CanvasObject) fyne.CanvasObject {
+	text := vbox(1, newLine(title, 14, colText, true))
+	if help != "" {
+		text.Add(newLine(help, 12, colDim, false))
+	}
+	return container.NewBorder(nil, nil, nil, centerV(control), pad(centerV(text), 0, 0))
+}
+
+func (f form) toggle(v *bool) *toggle {
+	t := newToggle(*v, func(on bool) { *v = on; f.changed() })
+	t.off = !f.enabled
+	return t
+}
+
+func (f form) options(opts []core.Option, v *string) fyne.CanvasObject {
+	var labels []string
+	for _, o := range opts {
+		labels = append(labels, o.Label)
+	}
+	at := slices.IndexFunc(opts, func(o core.Option) bool { return o.Value == *v })
+	return newSegments(labels, at, f.enabled, func(i int) { *v = opts[i].Value; f.changed() })
+}
+
+func (f form) entry(width float32, text, placeholder string, changed func(string)) fyne.CanvasObject {
+	e := widget.NewEntry()
+	e.SetPlaceHolder(placeholder)
+	e.SetText(text)
+	e.OnChanged = func(s string) { changed(s); f.changed() }
+	if !f.enabled {
+		e.Disable()
+	}
+	return fixedWidth(width, e)
+}
+
+func (f form) number(width float32, v *int) fyne.CanvasObject {
+	return f.entry(width, strconv.Itoa(*v), "", func(s string) {
+		n, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil {
+			n = -1 // Validate lo rechaza y explica el rango
+		}
+		*v = n
+	})
+}
+
+func (f form) name() fyne.CanvasObject {
+	return setting("Nombre", "Es el que verán tus amigos", f.entry(300, f.set.Name, "", func(s string) { f.set.Name = s }))
+}
+
+func (f form) nonPremium() fyne.CanvasObject {
+	return setting("Permitir no premium", "Pueden entrar jugadores sin cuenta comprada", f.toggle(&f.set.NonPremium))
+}
+
+func (f form) game() []fyne.CanvasObject {
+	return []fyne.CanvasObject{
+		setting("Modo de juego", "Para quien entra por primera vez", f.options(core.Gamemodes, &f.set.Gamemode)),
+		setting("Dificultad", "", f.options(core.Difficulties, &f.set.Difficulty)),
+		setting("PvP", "Los jugadores pueden atacarse", f.toggle(&f.set.PvP)),
+		setting("Máximo de jugadores", "", f.number(90, &f.set.MaxPlayers)),
+	}
+}
+
+func (f form) world() []fyne.CanvasObject {
+	return []fyne.CanvasObject{
+		setting("Semilla", "Vacía para una al azar", f.entry(300, f.set.Seed, "al azar", func(s string) { f.set.Seed = strings.TrimSpace(s) })),
+		setting("Tipo de mundo", "", f.options(core.WorldTypes, &f.set.WorldType)),
+	}
+}
+
+func (f form) whitelist() fyne.CanvasObject {
+	return setting("Whitelist", "Solo entran los jugadores que tú añadas", f.toggle(&f.set.Whitelist))
+}
+
+func (f form) port() fyne.CanvasObject {
+	return setting("Puerto", "Lo normal es 25565", f.number(110, &f.set.Port))
+}
+
+func (f form) ram() fyne.CanvasObject {
+	total := sysinfo.MemoryMB()
+	most, advised := sysinfo.ServerRAM(total)
+	most = max(most, f.set.RAMMB)
+	value := tag("", 18, colGreen, true)
+	show := func() { value.set(gigas(f.set.RAMMB), colGreen) }
+	show()
+	s := widget.NewSlider(1024, float64(most))
+	s.Step = 512
+	s.SetValue(float64(f.set.RAMMB))
+	s.OnChanged = func(v float64) { f.set.RAMMB = int(v); show(); f.changed() }
+	if !f.enabled {
+		s.Disable()
+	}
+	return vbox(6, setting("Memoria RAM", fmt.Sprintf("Recomendado: %s. Este equipo tiene %s", gigas(advised), gigas(total)), value), s)
+}
+
+type settingsTab struct {
+	p          *serverPage
+	root       *fyne.Container
+	saved, now core.Settings
+	bar        *fyne.Container
+	status     *line
+	save       *widget.Button
+}
+
+func newSettingsTab(p *serverPage) *settingsTab {
+	t := &settingsTab{p: p, root: container.NewStack()}
+	t.load()
+	return t
+}
+
+func (t *settingsTab) dirty() bool { return t.now != t.saved }
+
+// load relee los ajustes sin perder lo que se este editando.
+func (t *settingsTab) load() {
+	set, err := t.p.srv.Settings()
+	if err != nil {
+		t.root.Objects = []fyne.CanvasObject{notice("No se pueden leer los ajustes: "+err.Error(), colRed)}
+		return
+	}
+	if !t.dirty() {
+		t.now = set
+	}
+	t.saved = set
+	t.build()
+}
+
+func (t *settingsTab) build() {
+	stopped := t.p.srv.Snapshot().State == core.Stopped
+	f := form{set: &t.now, enabled: stopped, changed: t.changed}
+	list := vbox(12)
+	if !stopped {
+		list.Add(notice("Detén el servidor para cambiar los ajustes.", colSky))
+	}
+	list.Add(section("Servidor", f.name(), f.ram(), f.port()))
+	list.Add(section("Quién puede entrar", f.nonPremium(), f.whitelist()))
+	list.Add(section("Juego", f.game()...))
+	if !t.p.srv.HasWorld() {
+		list.Add(section("Mundo", f.world()...))
+	}
+	del := danger("Eliminar servidor", theme.DeleteIcon(), t.p.delete)
+	help := "Borra también su mundo. Podrás guardar una copia"
+	if !stopped {
+		del.Disable()
+		help = "Detén el servidor primero"
+	}
+	list.Add(card(setting("Eliminar servidor", help, del)))
+
+	t.status = newLine("", 14, colText, false)
+	t.save = primary("Guardar", theme.DocumentSaveIcon(), t.trySave)
+	discard := button("Descartar", nil, func() { t.now = t.saved; t.build() })
+	bg := box(colRaised, 12)
+	t.bar = container.NewStack(bg, pad(container.NewBorder(nil, nil, nil, hbox(8, discard, t.save), centerV(t.status)), 10, 16))
+	scroll := container.NewVScroll(list)
+	if len(t.root.Objects) == 1 { // no saltar arriba al reconstruir
+		if old, ok := t.root.Objects[0].(*fyne.Container); ok && len(old.Objects) > 0 {
+			if s, ok := old.Objects[0].(*container.Scroll); ok {
+				scroll.Offset = s.Offset
+			}
+		}
+	}
+	t.root.Objects = []fyne.CanvasObject{container.NewBorder(nil, pad(t.bar, 5, 0), nil, nil, scroll)}
+	t.changed()
+	t.root.Refresh()
+}
+
+func (t *settingsTab) changed() {
+	visible(t.bar, t.dirty() && t.p.srv.Snapshot().State == core.Stopped)
+	if err := t.now.Validate(); err != nil {
+		t.status.set(capital(err.Error()), colRed)
+		t.save.Disable()
+		return
+	}
+	t.status.set("Tienes cambios sin guardar", colText)
+	t.save.Enable()
+}
+
+func (t *settingsTab) trySave() {
+	if t.p.srv.HasWorld() && t.now.NonPremium != t.saved.NonPremium {
+		t.p.u.ask("Cambiar cuentas", "Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo.",
+			"Hacer la copia y guardar", false, t.write)
+		return
+	}
+	t.write()
+}
+
+func (t *settingsTab) write() {
+	set, u, p := t.now, t.p.u, t.p
+	t.save.Disable()
+	u.async(func() {
+		path, err := p.srv.UpdateSettings(set)
+		fyne.Do(func() {
+			if err != nil {
+				u.fail(err)
+				t.changed()
+				return
+			}
+			t.saved = set
+			p.reload()
+			u.refresh()
+			if path != "" {
+				u.toast("Ajustes guardados. Copia del mundo: "+path, false)
+				return
+			}
+			u.toast("Ajustes guardados", false)
+		})
+	})
+}

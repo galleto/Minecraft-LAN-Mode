@@ -1,0 +1,42 @@
+// lanmode es la app de escritorio. Con --cli usa la terminal (en Linux y macOS).
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/cli"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/gui"
+)
+
+func main() {
+	def, err := core.DefaultDataDir()
+	if err != nil {
+		fail(err)
+	}
+	dir := flag.String("data", def, "carpeta de los servidores")
+	text := flag.Bool("cli", false, "usar la terminal en vez de la ventana")
+	ascii := flag.Bool("ascii", false, "terminal sin iconos ni acentos")
+	noColor := flag.Bool("no-color", false, "terminal sin colores")
+	flag.Parse()
+
+	if *text {
+		err = cli.Main(*dir, cli.Options{ASCII: *ascii, NoColor: *noColor})
+	} else {
+		var app *core.App
+		var warnings []error
+		if app, warnings, err = core.Open(*dir); err == nil {
+			err = gui.Run(app, warnings)
+		}
+	}
+	if err != nil {
+		fail(err)
+	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "Error:", err)
+	os.Exit(1)
+}

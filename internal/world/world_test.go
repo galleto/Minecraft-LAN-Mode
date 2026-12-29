@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -133,6 +134,9 @@ func TestImportKeepsOwner(t *testing.T) {
 		"ruta como al arrastrar": {strings.ReplaceAll(old, " ", `\ `), oldLayout},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && name == "ruta como al arrastrar" {
+				t.Skip("solo en terminales de Linux y macOS")
+			}
 			before := hashDir(t, old) + hashDir(t, recent)
 			w, err := Open(c.path)
 			if err != nil {

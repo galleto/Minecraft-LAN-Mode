@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
 )
@@ -147,7 +146,7 @@ func TestDowngradeWarning(t *testing.T) {
 }
 
 func TestLogLinesAreHarmless(t *testing.T) {
-	if got := cleanLine("[10:00:00 INFO]: <a> \x1b[2J\x1b]0;x\x07hola\tñ\u009b"); got != "[10:00:00 INFO]: <a> hola    ñ" {
+	if got := logline.Clean("[10:00:00 INFO]: <a> \x1b[2J\x1b]0;x\x07hola\tñ\u009b"); got != "[10:00:00 INFO]: <a> hola    ñ" {
 		t.Errorf("%q", got)
 	}
 }
@@ -159,7 +158,7 @@ func TestFitsAnyWindow(t *testing.T) {
 	set, _ := s.Settings()
 	risky := &world.World{Info: world.Info{Name: "Mi mundo", Version: "26.4.1", DataVersion: 5141, HasOwner: true, Mods: []string{"fabric"}, ServerType: "Paper", Size: 5 << 20}}
 	b := &browser{u: u, dirs: []string{"/una/carpeta/de/nombre/largo/" + strings.Repeat("x", 90)}}
-	b.show([]place{{"/a", strings.Repeat("mundo ", 30), kindWorld}, {"/b", "b.zip", kindZip}, {"/c", "c", kindDir}}, nil)
+	b.show([]world.Place{{Path: "/a", Label: strings.Repeat("mundo ", 30), Kind: world.KindWorld}, {Path: "/b", Label: "b.zip", Kind: world.KindZip}, {Path: "/c", Label: "c", Kind: world.KindDir}}, nil)
 	screens := []screen{b, &deleteScreen{u: u, srv: s, copy: true}, &deleteScreen{u: u, srv: s, busy: true},
 		&importing{u: u, done: 5, total: 10}, &create{u: u, prov: provider.All()[0], set: set, world: risky, version: "1.20.6"},
 		newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
@@ -230,19 +229,5 @@ func TestDeleteFromMenu(t *testing.T) {
 	run(cmd())
 	if u.app.Has(s) || len(u.stack) != 1 {
 		t.Error("no se eliminó o no volvió al inicio")
-	}
-}
-
-func TestBrowserLists(t *testing.T) {
-	dir := t.TempDir()
-	for _, d := range []string{"zeta", "aldea", ".oculta"} {
-		os.Mkdir(filepath.Join(dir, d), 0o755)
-	}
-	os.WriteFile(filepath.Join(dir, "zeta", "level.dat"), nil, 0o644)
-	os.WriteFile(filepath.Join(dir, "copia.ZIP"), nil, 0o644)
-	os.WriteFile(filepath.Join(dir, "foto.png"), nil, 0o644)
-	got, err := listDir(dir)
-	if err != nil || len(got) != 3 || got[0].label != "zeta" || got[0].kind != kindWorld || got[1].kind != kindZip || got[2].label != "aldea" {
-		t.Errorf("%+v %v", got, err)
 	}
 }

@@ -1,15 +1,14 @@
 package cli
 
 import (
-	"regexp"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 )
 
 const maxConsole = 2000
@@ -58,7 +57,7 @@ func (c *console) pull() {
 	}
 	follow := c.log.AtBottom()
 	for _, l := range fresh {
-		c.lines = append(c.lines, c.paint(cleanLine(l)))
+		c.lines = append(c.lines, c.paint(l))
 	}
 	if len(c.lines) > maxConsole {
 		c.lines = append([]string{}, c.lines[len(c.lines)-maxConsole:]...)
@@ -152,43 +151,17 @@ func (c *console) view(w, h int) string {
 	return head + "\n" + c.u.box(body, c.u.th.Dim, w) + "\n" + c.u.box(c.input.View(), c.u.th.Accent, w)
 }
 
-// cleanLine quita codigos de control: un jugador podria mandarlos por el chat.
-func cleanLine(l string) string {
-	l = strings.ReplaceAll(ansi.Strip(l), "\t", "    ")
-	return strings.Map(func(r rune) rune {
-		if r < 32 || r >= 127 && r < 160 {
-			return -1
-		}
-		return r
-	}, l)
-}
-
-var logRE = regexp.MustCompile(`^(\[[^\]]*\](?: \[[^\]]*\])?): (.*)$`)
-
-func splitLog(l string) (prefix, text string) {
-	if m := logRE.FindStringSubmatch(l); m != nil {
-		return m[1], strings.TrimPrefix(m[2], "System chat: ")
+func (c *console) paint(raw string) string {
+	l, th := logline.Parse(raw), c.u.th
+	switch l.Level {
+	case logline.Detail:
+		return th.Dim.Render(l.Text)
+	case logline.Error:
+		l.Text = th.Red.Render("✗ " + l.Text)
+	case logline.Warn:
+		l.Text = th.Gold.Render("▲ " + l.Text)
+	case logline.Chat:
+		l.Text = th.Info.Render(l.Text)
 	}
-	return "", l
-}
-
-func (c *console) paint(l string) string {
-	prefix, text := splitLog(l)
-	th := c.u.th
-	if prefix == "" {
-		return th.Dim.Render(l) // detalles de un error, por ejemplo
-	}
-	hour := prefix
-	if i := strings.IndexByte(prefix, ']'); i > 0 {
-		hour = strings.TrimSuffix(prefix[1:i], " INFO")
-	}
-	switch {
-	case strings.Contains(prefix, "ERROR") || strings.Contains(prefix, "FATAL"):
-		text = th.Red.Render("✗ " + text)
-	case strings.Contains(prefix, "WARN"):
-		text = th.Gold.Render("▲ " + text)
-	case strings.HasPrefix(text, "<"):
-		text = th.Info.Render(text)
-	}
-	return th.Dim.Render(hour) + " " + text
+	return th.Dim.Render(l.Hour) + " " + l.Text
 }

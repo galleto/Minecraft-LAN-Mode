@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -234,7 +233,7 @@ func (s *serverScreen) changeVersion() tea.Cmd {
 		}
 		for _, x := range s.u.versions {
 			if x.ID == to && x.Snapshot {
-				text += "\n\n▲ " + snapshotWarning
+				text += "\n\n▲ " + core.SnapshotWarning
 			}
 		}
 		text += "\n\nTus amigos tendrán que usar la misma versión."
@@ -348,25 +347,13 @@ func (p *players) runQuiet(done string, send func() error) tea.Cmd {
 // run manda un comando y muestra lo que contesta el servidor.
 func (p *players) run(send func() error) tea.Cmd {
 	return func() tea.Msg {
-		reply := make(chan string, 1)
-		cancel := p.u.app.Subscribe(func(e core.Event) {
-			if e.Kind == core.EventLog && e.Server == p.srv {
-				select {
-				case reply <- e.Line:
-				default:
-				}
-			}
-		})
-		defer cancel()
-		if err := send(); err != nil {
+		reply, err := p.srv.Ask(send)
+		switch {
+		case err != nil:
 			return toastMsg{err.Error(), true}
-		}
-		select {
-		case line := <-reply:
-			_, text := splitLog(cleanLine(line))
-			return toastMsg{"El servidor responde: " + text, false}
-		case <-time.After(3 * time.Second):
+		case reply == "":
 			return toastMsg{"Comando enviado", false}
 		}
+		return toastMsg{"El servidor responde: " + reply, false}
 	}
 }

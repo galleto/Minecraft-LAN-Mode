@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
 )
 
@@ -26,8 +27,6 @@ func loadVersions(p provider.Provider) tea.Cmd {
 		return versionsMsg{all, err}
 	}
 }
-
-const snapshotWarning = "Las snapshots son versiones de prueba: pueden fallar o dañar el mundo."
 
 // versionScreen elige una version: la ultima, por familia o buscando.
 type versionScreen struct {
@@ -179,6 +178,6 @@ func (v *versionScreen) openSnapshots() tea.Cmd {
 			items = append(items, it)
 		}
 	}
-	v.sub("Snapshots", snapshotWarning, items)
+	v.sub("Snapshots", core.SnapshotWarning, items)
 	return nil
 }

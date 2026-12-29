@@ -42,7 +42,7 @@ func openCreate(u *ui) tea.Cmd {
 					return openForm(u, w, "")
 				}
 				var p *prompt
-				p = newPrompt(u, "Tu jugador", ownerQuestion, "", func(name string) (tea.Cmd, error) {
+				p = newPrompt(u, "Tu jugador", core.OwnerQuestion, "", func(name string) (tea.Cmd, error) {
 					if name != "" {
 						if err := core.CheckPlayerName(name); err != nil {
 							return nil, err
@@ -60,28 +60,12 @@ func openCreate(u *ui) tea.Cmd {
 	return nil
 }
 
-const ownerQuestion = "Este mundo guarda el inventario y la posición de su dueño. ¿Cuál es tu nombre de jugador? " +
-	"Escríbelo igual que en el juego, con sus mayúsculas. Déjalo vacío si no quieres conservarlos."
-
 func openForm(u *ui, w *world.World, owner string) tea.Cmd {
 	c := &create{u: u, prov: provider.All()[0], set: core.DefaultSettings(), world: w, owner: owner}
 	_, c.set.RAMMB = sysinfo.ServerRAM(sysinfo.MemoryMB())
 	c.set.Port = u.app.FreePort()
 	if w != nil {
-		next := c.set
-		next.Name = printable(w.Name)
-		if r := []rune(next.Name); len(r) > 50 {
-			next.Name = string(r[:50])
-		}
-		if next.Validate() == nil {
-			c.set = next
-		}
-		if w.Gamemode != "" {
-			c.set.Gamemode = w.Gamemode
-		}
-		if w.Difficulty != "" {
-			c.set.Difficulty = w.Difficulty
-		}
+		c.set = c.set.ForWorld(w)
 	}
 	c.menu.set(c.rows())
 	u.push(c)
@@ -141,7 +125,7 @@ func (c *create) rows() []item {
 			owner = "no conservar inventario ni posición"
 		}
 		items = append(items, item{key: "owner", label: "Tu jugador", value: owner, enter: func() tea.Cmd {
-			c.u.push(newPrompt(c.u, "Tu jugador", ownerQuestion, c.owner, func(name string) (tea.Cmd, error) {
+			c.u.push(newPrompt(c.u, "Tu jugador", core.OwnerQuestion, c.owner, func(name string) (tea.Cmd, error) {
 				if name != "" {
 					if err := core.CheckPlayerName(name); err != nil {
 						return nil, err
@@ -177,23 +161,10 @@ func (c *create) update(msg tea.Msg) tea.Cmd {
 
 // risks son los avisos que hay que aceptar antes de crear.
 func (c *create) risks() []string {
-	w := c.world
-	if w == nil {
+	if c.world == nil {
 		return nil
 	}
-	var out []string
-	if v := c.chosen(); v != "" && provider.OlderThanWorld(c.u.versions, v, w.Version, w.DataVersion) {
-		out = append(out, fmt.Sprintf("La versión %s es más antigua que tu mundo (%s): lo más probable es que no abra o pierda cosas.", v, orUnknown(w.Version)))
-	}
-	if len(w.Mods) > 0 {
-		out = append(out, "Este mundo parece usar mods ("+printable(strings.Join(w.Mods, ", "))+"). El servidor es "+c.prov.Name()+
-			", sin mods: lo que venga de ellos puede desaparecer o impedir que abra.")
-	}
-	if w.ServerType != "" {
-		out = append(out, "Este mundo viene de un servidor "+printable(w.ServerType)+
-			", que puede guardar el Nether y el End en otras carpetas. Solo se importa la que elegiste.")
-	}
-	return out
+	return core.ImportRisks(c.u.versions, c.chosen(), c.prov.Name(), c.world)
 }
 
 func orUnknown(v string) string {
@@ -211,7 +182,7 @@ func (c *create) view(w, h int) string {
 		notes = append(notes, "▲ "+r)
 	}
 	if c.world != nil {
-		head = fmt.Sprintf("Mundo: %s · %s · %s", printable(c.world.Name), orUnknown(c.world.Version), size(c.world.Size))
+		head = fmt.Sprintf("Mundo: %s · %s · %s", printable(c.world.Name), orUnknown(c.world.Version), core.Size(c.world.Size))
 		if v := c.chosen(); v != "" && len(notes) == 0 && v != provider.Match(c.u.versions, c.world.Version) {
 			notes = append(notes, "La copia del mundo se actualizará a la "+v+". El original no se toca.")
 		}
@@ -238,16 +209,6 @@ func (c *create) view(w, h int) string {
 		head, room = "", h
 	}
 	return head + c.menu.view(c.u, w, room-height(tail)+1) + tail
-}
-
-func size(n int64) string {
-	if n < 1<<20 {
-		return fmt.Sprintf("%d KB", max(1, n>>10))
-	}
-	if n < 1<<30 {
-		return fmt.Sprintf("%d MB", n>>20)
-	}
-	return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
 }
 
 func (c *create) confirm() tea.Cmd {
@@ -357,7 +318,7 @@ func (s *importing) view(w, h int) string {
 	out := s.u.spin() + " Copiando tu mundo. El original no se modifica."
 	if s.total > 0 {
 		out += "\n\n" + s.u.bar(min(s.done, s.total), s.total, min(w, 76)) + "\n" +
-			s.u.th.Dim.Render(size(s.done)+" de "+size(s.total))
+			s.u.th.Dim.Render(core.Size(s.done)+" de "+core.Size(s.total))
 	}
 	return out
 }

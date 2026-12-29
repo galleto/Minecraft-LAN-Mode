@@ -1,0 +1,90 @@
+package world
+
+import (
+	"cmp"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+)
+
+// Place es una carpeta, un mundo o un .zip que se puede abrir.
+type Place struct{ Path, Label, Kind string }
+
+const (
+	KindWorld = "mundo"
+	KindZip   = "archivo .zip"
+	KindDir   = "carpeta"
+)
+
+// Places son los sitios donde suele haber mundos: Minecraft, discos y descargas.
+func Places() []Place {
+	var out []Place
+	add := func(path, label string) {
+		if st, err := os.Stat(path); err == nil && st.IsDir() {
+			out = append(out, Place{path, label, KindDir})
+		}
+	}
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "windows":
+		add(filepath.Join(os.Getenv("APPDATA"), ".minecraft", "saves"), "Mis mundos de Minecraft")
+		for c := 'D'; c <= 'Z'; c++ {
+			add(string(c)+`:\`, "Disco o USB "+string(c)+":")
+		}
+	case "darwin":
+		add(filepath.Join(home, "Library", "Application Support", "minecraft", "saves"), "Mis mundos de Minecraft")
+		vols, _ := filepath.Glob("/Volumes/*")
+		for _, v := range vols {
+			add(v, "Disco o USB: "+filepath.Base(v))
+		}
+	default:
+		add(filepath.Join(home, ".minecraft", "saves"), "Mis mundos de Minecraft")
+		user := filepath.Base(home)
+		for _, pattern := range []string{"/run/media/" + user + "/*", "/media/" + user + "/*", "/mnt/*"} {
+			vols, _ := filepath.Glob(pattern)
+			for _, v := range vols {
+				add(v, "Disco o USB: "+filepath.Base(v))
+			}
+		}
+	}
+	for _, d := range []string{"Downloads", "Descargas"} {
+		add(filepath.Join(home, d), "Descargas")
+	}
+	add(home, "Carpeta personal")
+	return out
+}
+
+// List enseña solo lo que sirve aqui: mundos, archivos .zip y carpetas.
+func List(dir string) ([]Place, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []Place
+	for _, e := range entries {
+		name, path := e.Name(), filepath.Join(dir, e.Name())
+		if strings.HasPrefix(name, ".") && name != ".minecraft" {
+			continue
+		}
+		isDir := e.IsDir()
+		if e.Type()&os.ModeSymlink != 0 {
+			st, err := os.Stat(path)
+			isDir = err == nil && st.IsDir()
+		}
+		switch {
+		case isDir && IsWorld(path):
+			out = append(out, Place{path, name, KindWorld})
+		case isDir:
+			out = append(out, Place{path, name, KindDir})
+		case strings.EqualFold(filepath.Ext(name), ".zip"):
+			out = append(out, Place{path, name, KindZip})
+		}
+	}
+	order := map[string]int{KindWorld: 0, KindZip: 1, KindDir: 2}
+	slices.SortStableFunc(out, func(a, b Place) int {
+		return cmp.Or(order[a.Kind]-order[b.Kind], strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)))
+	})
+	return out, nil
+}

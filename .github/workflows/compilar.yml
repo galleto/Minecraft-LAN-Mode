@@ -1,0 +1,91 @@
+# Compila y prueba la app en cada sistema. No publica nada: los programas quedan
+# para descargar en la página de cada ejecución, en "Artifacts".
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Windows
+            runner: windows-2022
+          - nombre: Linux
+            runner: ubuntu-22.04 # mas antiguo: el programa sirve en mas equipos
+          - nombre: macOS
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Librerías gráficas
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libgl1-mesa-dev libwayland-dev libxkbcommon-dev xorg-dev
+
+      - name: Pruebas
+        run: go vet ./... && go test ./...
+
+      - name: Compilar para Windows
+        if: runner.os == 'Windows'
+        run: |
+          mkdir salida
+          go build -trimpath -ldflags "-s -w -H=windowsgui" -o "salida/Minecraft LAN Mode.exe" ./cmd/lanmode
+          cp LICENSE salida/
+
+      - name: Compilar para Linux
+        if: runner.os == 'Linux'
+        run: |
+          d=Minecraft-LAN-Mode
+          mkdir "$d" salida
+          go build -trimpath -ldflags "-s -w" -o "$d/lanmode" ./cmd/lanmode
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "$d/lanmode-cli" ./cmd/lanmode-cli
+          cp start.sh LICENSE "$d/"
+          chmod +x "$d/start.sh"
+          tar -czf salida/Minecraft-LAN-Mode-linux.tar.gz "$d" # conserva el permiso de ejecucion
+
+      - name: Compilar para macOS (Apple Silicon e Intel)
+        if: runner.os == 'macOS'
+        run: |
+          d=Minecraft-LAN-Mode
+          mkdir "$d" salida
+          for arch in arm64 amd64; do
+            GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "lanmode-$arch" ./cmd/lanmode
+            GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "lanmode-cli-$arch" ./cmd/lanmode-cli
+          done
+          lipo -create -output "$d/lanmode" lanmode-arm64 lanmode-amd64
+          lipo -create -output "$d/lanmode-cli" lanmode-cli-arm64 lanmode-cli-amd64
+          cp start.command LICENSE "$d/"
+          chmod +x "$d/start.command"
+          tar -czf salida/Minecraft-LAN-Mode-macos.tar.gz "$d"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Minecraft-LAN-Mode-${{ matrix.nombre }}
+          path: salida/
+          if-no-files-found: error
+          retention-days: 30

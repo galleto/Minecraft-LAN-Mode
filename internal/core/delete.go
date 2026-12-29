@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,10 +62,10 @@ func (a *App) Delete(s *Server, keepCopy bool) (backupPath string, err error) {
 	}
 
 	// Primero se aparta: si algo lo impide (en Windows, un archivo abierto) no se
-	// pierde nada. os.Root no sigue enlaces, asi que nunca borra fuera de aqui.
+	// pierde nada.
 	s.say("Eliminando")
 	trash := trashPrefix + s.id
-	if err := root.RemoveAll(trash); err != nil {
+	if err := removeTree(root, trash); err != nil {
 		return backupPath, err
 	}
 	if err := root.Rename(s.id, trash); err != nil {
@@ -74,7 +75,7 @@ func (a *App) Delete(s *Server, keepCopy bool) (backupPath string, err error) {
 	a.mu.Lock()
 	a.servers = slices.DeleteFunc(a.servers, func(x *Server) bool { return x == s })
 	a.mu.Unlock()
-	err = root.RemoveAll(trash)
+	err = removeTree(root, trash)
 	s.finish("", nil)
 	if err != nil {
 		return backupPath, fmt.Errorf("el servidor se eliminó, pero quedaron archivos en %s: %w", filepath.Join(a.serversDir(), trash), err)
@@ -84,3 +85,33 @@ func (a *App) Delete(s *Server, keepCopy bool) (backupPath string, err error) {
 
 // Has indica si el servidor sigue existiendo.
 func (a *App) Has(s *Server) bool { return slices.Contains(a.Servers(), s) }
+
+// removeTree borra name y su contenido. Mira cada elemento y quita los enlaces sin
+// entrar en ellos: no se usa Root.RemoveAll porque bajo Wine los sigue y borraria
+// lo que hay al otro lado.
+func removeTree(root *os.Root, name string) error {
+	st, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if st.IsDir() && st.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+		d, err := root.Open(name)
+		if err != nil {
+			return err
+		}
+		entries, err := d.ReadDir(-1)
+		d.Close()
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if err := removeTree(root, filepath.Join(name, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return root.Remove(name)
+}

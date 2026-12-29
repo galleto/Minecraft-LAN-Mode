@@ -1,0 +1,458 @@
+package gui
+
+import (
+	"fmt"
+	"image/color"
+	"strconv"
+	"strings"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+)
+
+// serverPage es todo lo de un servidor: cabecera con el boton grande y pestañas.
+type serverPage struct {
+	u    *ui
+	srv  *core.Server
+	root fyne.CanvasObject
+
+	scene       *scene
+	name, state *line
+	dot         *canvas.Circle
+	power       *bigButton
+
+	tabs    []*press
+	labels  []*line
+	content *fyne.Container
+	tab     int
+
+	panel    *panelTab
+	console  *consoleView
+	players  *playersTab
+	settings *settingsTab
+
+	last core.State
+}
+
+func newServerPage(u *ui, s *core.Server) *serverPage {
+	p := &serverPage{u: u, srv: s, last: s.Snapshot().State}
+	p.scene = newScene(s.Snapshot().ID)
+	p.name = newLine("", 27, rgb(0xFFFFFF), true)
+	p.state = newLine("", 14, rgb(0xFFFFFF), true)
+	d, holder := dot(colDim)
+	p.dot = d
+	p.power = newBigButton(188, p.toggle)
+	info := centerV(vbox(6, p.name, container.NewBorder(nil, nil, holder, nil, pad(p.state, 0, 8))))
+	header := fixedHeight(132, container.NewStack(p.scene, pad(container.NewBorder(nil, nil, nil, container.NewCenter(p.power.btn), info), 0, 24)))
+
+	p.panel = newPanelTab(p)
+	p.console = newConsoleView(u, s, func() { u.detach(s) })
+	p.players = newPlayersTab(p)
+	p.settings = newSettingsTab(p)
+
+	bar := hbox(4)
+	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes"} {
+		l := tag(t, 14, colDim, true)
+		b := newPress(pad(l, 9, 16), func() { p.open(i) })
+		p.tabs, p.labels = append(p.tabs, b), append(p.labels, l)
+		bar.Add(b)
+	}
+	p.content = container.NewStack()
+	p.root = pad(container.NewBorder(vbox(12, header, bar), nil, nil, nil, pad(p.content, 12, 0)), 20, 24)
+	p.open(0)
+	return p
+}
+
+func fixedHeight(h float32, o fyne.CanvasObject) fyne.CanvasObject {
+	r := canvas.NewRectangle(color.Transparent)
+	r.SetMinSize(fyne.NewSize(0, h))
+	return container.NewStack(r, o)
+}
+
+func (p *serverPage) open(i int) {
+	p.tab = i
+	for j, t := range p.tabs {
+		t.fill = color.Transparent
+		c := colDim
+		if j == i {
+			t.fill, c = colRaised, colText
+		}
+		p.labels[j].set(p.labels[j].full, c)
+		t.Refresh()
+	}
+	roots := []fyne.CanvasObject{p.panel.root, p.console.root, p.players.root, p.settings.root}
+	p.content.Objects = []fyne.CanvasObject{roots[i]}
+	p.content.Refresh()
+	p.refresh()
+	if i == 1 {
+		p.u.win.Canvas().Focus(p.console.input)
+	}
+}
+
+func (p *serverPage) toggle() {
+	switch p.srv.Snapshot().State {
+	case core.Stopped:
+		p.u.start(p.srv)
+	case core.Stopping:
+		p.u.ask("¿Forzar el apagado?", "El servidor aún está guardando. Si lo fuerzas, puede perderse lo último que se haya jugado.", "Forzar apagado", true, func() {
+			if err := p.srv.Kill(); err != nil {
+				p.u.fail(err)
+			}
+		})
+	default:
+		if n := len(p.srv.Snapshot().Players); n > 0 {
+			who := "Hay una persona jugando"
+			if n > 1 {
+				who = fmt.Sprintf("Hay %d personas jugando", n)
+			}
+			p.u.ask("¿Detener el servidor?", who+". Se guardará el mundo y saldrá del juego.", "Detener", true, p.stop)
+			return
+		}
+		p.stop()
+	}
+}
+
+func (p *serverPage) stop() {
+	if err := p.srv.Stop(); err != nil {
+		p.u.fail(err)
+	}
+}
+
+// reload relee los ajustes del disco.
+func (p *serverPage) reload() {
+	p.settings.load()
+	p.panel.load()
+	p.players.load()
+}
+
+func (p *serverPage) refresh() {
+	v := p.srv.Snapshot()
+	p.scene.set(moodOf(v))
+	p.name.set(v.Name, rgb(0xFFFFFF))
+	p.state.set(v.State.String()+"  ·  "+providerName(v.Provider)+" "+v.Version, rgb(0xFFFFFF))
+	if c := stateColor(v); p.dot.FillColor != c {
+		p.dot.FillColor = c
+		p.dot.Refresh()
+	}
+	switch v.State {
+	case core.Stopped:
+		p.power.set("green", "Iniciar", theme.MediaPlayIcon())
+	case core.Working:
+		p.power.set("gold", "Cancelar", theme.CancelIcon())
+	case core.Stopping:
+		p.power.set("gold", "Guardando…", theme.DocumentSaveIcon())
+	default:
+		p.power.set("red", "Detener", theme.MediaStopIcon())
+	}
+	if v.State != p.last {
+		p.last = v.State
+		p.reload()
+	}
+	switch p.tab {
+	case 0:
+		p.panel.refresh(v)
+	case 1:
+		p.console.pull()
+	case 2:
+		p.players.refresh(v)
+	}
+}
+
+func providerName(id string) string {
+	if p, err := provider.Get(id); err == nil {
+		return p.Name()
+	}
+	return id
+}
+
+// panelTab es el resumen: que pasa ahora, como entrar y quien juega.
+type panelTab struct {
+	p    *serverPage
+	root fyne.CanvasObject
+
+	activity       *fyne.Container
+	message, count *line
+	bar            *widget.ProgressBar
+	busy           *widget.ProgressBarInfinite
+	problem        *fyne.Container
+	problemText    string
+
+	addrTitle, addr, local, others *line
+	copyBtn                        *widget.Button
+
+	names                             *fyne.Container
+	shown                             string
+	max, port                         int
+	playing                           *line
+	version, mode, diff, ram, account *line
+	change                            *widget.Button
+	warning                           fyne.CanvasObject
+}
+
+func newPanelTab(p *serverPage) *panelTab {
+	t := &panelTab{p: p}
+	t.message, t.count = newLine("", 14, colText, true), tag("", 12, colDim, false)
+	t.bar, t.busy = newBar(), widget.NewProgressBarInfinite()
+	t.activity = card(vbox(10, container.NewBorder(nil, nil, nil, t.count, t.message), slim(container.NewStack(t.bar, t.busy))))
+	t.problem = container.NewStack()
+	t.problem.Hide()
+
+	t.addrTitle = newLine("Tus amigos entran con", 13, colDim, false)
+	t.addr = newLine("", 30, colText, true)
+	t.addr.text.TextStyle.Monospace = true
+	t.local, t.others = newLine("", 13, colDim, false), newLine("", 13, colDim, false)
+	t.copyBtn = primary("Copiar", theme.ContentCopyIcon(), func() {
+		t.p.u.fy.Clipboard().SetContent(t.addr.full)
+		t.copyBtn.SetText("¡Copiada!")
+		t.p.u.toast("Dirección copiada: "+t.addr.full+". Pégasela a tus amigos.", false)
+	})
+	address := card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.local, t.others)))
+
+	t.playing, t.names = newLine("Jugando ahora", 16, colText, true), vbox(6)
+	t.version, t.mode, t.diff = newLine("", 14, colText, false), newLine("", 14, colText, false), newLine("", 14, colText, false)
+	t.ram, t.account = newLine("", 14, colText, false), newLine("", 14, colText, false)
+	t.change = button("Cambiar versión", nil, func() { t.p.changeVersion() })
+	fact := func(name string, v fyne.CanvasObject, extra fyne.CanvasObject) fyne.CanvasObject {
+		return container.NewBorder(nil, nil, fixedWidth(92, centerV(newLine(name, 13, colDim, false))), extra, centerV(v))
+	}
+	facts := card(vbox(9, container.NewBorder(nil, nil, nil, t.change, centerV(newLine("Detalles", 16, colText, true))),
+		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil)))
+	t.warning = notice(core.NonPremiumWarning, colGold)
+	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, address,
+		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
+	t.shown = "-"
+	t.load()
+	return t
+}
+
+func (t *panelTab) load() {
+	set, err := t.p.srv.Settings()
+	if err != nil {
+		return
+	}
+	t.max, t.port = set.MaxPlayers, set.Port
+	t.mode.set(core.Label(core.Gamemodes, set.Gamemode), colText)
+	t.diff.set(core.Label(core.Difficulties, set.Difficulty), colText)
+	t.ram.set(gigas(set.RAMMB), colText)
+	account := "Solo premium"
+	if set.NonPremium {
+		account = "Premium y no premium"
+	}
+	t.account.set(account, colText)
+	visible(t.warning, set.NonPremium)
+}
+
+func gigas(mb int) string {
+	return strings.TrimSuffix(strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64), ".0") + " GB"
+}
+
+func visible(o fyne.CanvasObject, on bool) {
+	if o.Visible() != on {
+		if on {
+			o.Show()
+		} else {
+			o.Hide()
+		}
+	}
+}
+
+func (t *panelTab) refresh(v core.Snapshot) {
+	working := v.State != core.Stopped && v.State != core.Running
+	if t.activity.Visible() != working {
+		visible(t.activity, working)
+		t.root.Refresh()
+	}
+	if working {
+		t.message.set(v.Message+"…", colText)
+		known := v.Total > 0
+		visible(t.bar, known)
+		spin(t.busy, !known)
+		count := ""
+		if known {
+			t.bar.SetValue(float64(v.Done) / float64(v.Total))
+			count = core.Size(v.Done) + " de " + core.Size(v.Total)
+		}
+		t.count.set(count, colDim)
+	} else {
+		spin(t.busy, false)
+	}
+
+	problem := ""
+	color := colRed
+	switch {
+	case v.State != core.Stopped:
+	case v.Err != nil:
+		problem = capital(v.Err.Error()) + "."
+	case v.Message != "":
+		problem, color = v.Message, colSky
+	}
+	if problem != t.problemText {
+		t.problemText = problem
+		t.problem.Objects = nil
+		if problem != "" {
+			var extra []fyne.CanvasObject
+			if v.Err != nil {
+				extra = append(extra, container.NewHBox(button("Ver la consola", nil, func() { t.p.open(1) })))
+			}
+			t.problem.Add(notice(problem, color, extra...))
+		}
+		visible(t.problem, problem != "")
+		t.root.Refresh()
+	}
+
+	ips := lan.Addresses()
+	online := v.State == core.Running
+	title, addr, others := "Tus amigos entrarán con", "Sin red", ""
+	if online {
+		title = "Tus amigos entran con"
+	}
+	if len(ips) > 0 {
+		addr = fmt.Sprintf("%s:%d", ips[0], t.port)
+		if len(ips) > 1 {
+			var o []string
+			for _, ip := range ips[1:] {
+				o = append(o, fmt.Sprintf("%s:%d", ip, t.port))
+			}
+			others = "Si no les funciona: " + strings.Join(o, " o ")
+		}
+	} else {
+		title = "Conecta este equipo al WiFi o por cable"
+	}
+	if addr != t.addr.full {
+		t.copyBtn.SetText("Copiar")
+	}
+	t.addrTitle.set(title, colDim)
+	c := colText
+	if online {
+		c = colGreen
+	}
+	t.addr.set(addr, c)
+	t.local.set(fmt.Sprintf("Tú, en este equipo: localhost:%d", t.port), colDim)
+	t.others.set(others, colDim)
+	visible(t.others, others != "")
+	if len(ips) > 0 != !t.copyBtn.Disabled() {
+		if len(ips) > 0 {
+			t.copyBtn.Enable()
+		} else {
+			t.copyBtn.Disable()
+		}
+	}
+
+	t.version.set(providerName(v.Provider)+" "+v.Version, colText)
+	visible(t.change, v.State == core.Stopped)
+	t.playing.set(fmt.Sprintf("Jugando ahora  %d de %d", len(v.Players), t.max), colText)
+	key := fmt.Sprint(v.State, v.Players)
+	if key != t.shown {
+		t.shown = key
+		t.names.Objects = nil
+		for _, n := range v.Players {
+			t.names.Add(container.NewBorder(nil, nil, avatar(n, 24), nil, pad(centerV(newLine(n, 14, colText, false)), 0, 8)))
+		}
+		if len(v.Players) == 0 {
+			text := "Todavía no hay nadie. Pásales la dirección a tus amigos."
+			switch v.State {
+			case core.Stopped:
+				text = "Inicia el servidor para que puedan entrar."
+			case core.Working, core.Starting:
+				text = "En un momento podrán entrar."
+			case core.Stopping:
+				text = "El servidor se está apagando."
+			}
+			t.names.Add(hint(text))
+		}
+		t.names.Refresh()
+	}
+}
+
+// avatar es una cara cuadrada con color propio para cada nombre.
+func avatar(name string, size float32) fyne.CanvasObject {
+	tones := []color.NRGBA{rgb(0x74C850), rgb(0x86C3EC), rgb(0xF0B849), rgb(0xE58FB1), rgb(0xB79CF0), rgb(0x6FD0B9), rgb(0xE8936A)}
+	h := 0
+	for _, r := range name {
+		h = h*31 + int(r)
+	}
+	bg := box(tones[uint(h)%uint(len(tones))], size/6)
+	bg.SetMinSize(fyne.NewSize(size, size))
+	letter := canvas.NewText(strings.ToUpper(string([]rune(name + "?")[:1])), colInk)
+	letter.TextStyle.Bold = true
+	letter.TextSize = size * .55
+	return container.NewCenter(container.NewStack(bg, container.NewCenter(letter)))
+}
+
+func (p *serverPage) changeVersion() {
+	v := p.srv.Snapshot()
+	p.u.pickVersion(v.Version, func(to string) {
+		if to == v.Version {
+			p.u.toast("El servidor ya usa la versión "+to, false)
+			return
+		}
+		text := fmt.Sprintf("Vas a cambiar de %s a %s.", v.Version, to)
+		older := false
+		if p.srv.HasWorld() {
+			text += " Antes se guarda una copia del mundo."
+			if older = provider.IsDowngrade(p.u.versions, v.Version, to); older {
+				text += "\n\nEs una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. " +
+					"Si no abre, vuelve a elegir la " + v.Version + ". Para jugar en la " + to + " es mejor crear otro servidor."
+			}
+		}
+		if isSnapshot(p.u.versions, to) {
+			text += "\n\n" + core.SnapshotWarning
+		}
+		text += "\n\nTus amigos tendrán que usar la misma versión."
+		p.u.ask("Cambiar versión", text, "Cambiar a "+to, older, func() {
+			if err := p.srv.ChangeVersion(to); err != nil {
+				p.u.fail(err)
+			}
+		})
+	})
+}
+
+func isSnapshot(all []provider.Version, id string) bool {
+	for _, x := range all {
+		if x.ID == id {
+			return x.Snapshot
+		}
+	}
+	return false
+}
+
+// delete confirma el borrado; por defecto guarda antes una copia del mundo.
+func (p *serverPage) delete() {
+	u, s := p.u, p.srv
+	name := s.Snapshot().Name
+	keep := s.HasWorld()
+	loss := notice("Sin copia, el mundo se pierde para siempre.", colRed)
+	loss.Hide()
+	body := vbox(12, flush(para("Vas a eliminar «"+name+"»: se borran el servidor y su mundo de este equipo. No se puede deshacer.")))
+	if keep {
+		body.Add(container.NewBorder(nil, nil, nil, centerV(newToggle(true, func(on bool) { keep = on; visible(loss, !on) })),
+			vbox(0, newLine("Guardar antes una copia del mundo", 14, colText, true), newLine("Queda en la carpeta backups de la app", 12, colDim, false))))
+		body.Add(loss)
+	}
+	var m *modal
+	m = u.modal("Eliminar servidor", 500, body, button("Cancelar", nil, func() { m.close() }),
+		danger("Eliminar para siempre", theme.DeleteIcon(), func() {
+			m.close()
+			u.async(func() {
+				path, err := u.app.Delete(s, keep)
+				fyne.Do(func() {
+					u.refresh()
+					switch {
+					case err != nil:
+						u.fail(err)
+					case path != "":
+						u.toast("Servidor eliminado. Copia del mundo: "+path, false)
+					default:
+						u.toast("Servidor eliminado", false)
+					}
+				})
+			})
+		}))
+}

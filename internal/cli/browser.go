@@ -1,15 +1,11 @@
 package cli
 
 import (
-	"cmp"
-	"os"
-	"path/filepath"
-	"runtime"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
 )
 
@@ -22,18 +18,10 @@ type browser struct {
 	done func(*world.World) tea.Cmd
 }
 
-type place struct{ path, label, kind string }
-
-const (
-	kindWorld = "mundo"
-	kindZip   = "archivo .zip"
-	kindDir   = "carpeta"
-)
-
 type (
 	placesMsg struct {
 		b      *browser
-		places []place
+		places []world.Place
 		err    error
 	}
 	worldMsg struct {
@@ -83,14 +71,14 @@ func (b *browser) load() tea.Cmd {
 	return func() tea.Msg { p, err := b.read(); return placesMsg{b, p, err} }
 }
 
-func (b *browser) read() ([]place, error) {
+func (b *browser) read() ([]world.Place, error) {
 	if b.dir() == "" {
-		return startPlaces(), nil
+		return world.Places(), nil
 	}
-	return listDir(b.dir())
+	return world.List(b.dir())
 }
 
-func (b *browser) show(places []place, err error) tea.Cmd {
+func (b *browser) show(places []world.Place, err error) tea.Cmd {
 	b.busy = ""
 	if err != nil {
 		if len(b.dirs) > 0 {
@@ -100,14 +88,14 @@ func (b *browser) show(places []place, err error) tea.Cmd {
 	}
 	items := make([]item, 0, len(places)+1)
 	for _, p := range places {
-		it := item{key: p.path, icon: b.u.th.Dim.Render("›"), label: printable(p.label), value: p.kind, enter: func() tea.Cmd {
-			if p.kind == kindWorld || p.kind == kindZip {
-				return b.open(p.path)
+		it := item{key: p.Path, icon: b.u.th.Dim.Render("›"), label: printable(p.Label), value: p.Kind, enter: func() tea.Cmd {
+			if p.Kind == world.KindWorld || p.Kind == world.KindZip {
+				return b.open(p.Path)
 			}
-			b.dirs = append(b.dirs, p.path)
+			b.dirs = append(b.dirs, p.Path)
 			return b.load()
 		}}
-		if p.kind == kindWorld || p.kind == kindZip {
+		if p.Kind == world.KindWorld || p.Kind == world.KindZip {
 			it.icon = b.u.th.Accent.Render("●")
 		}
 		items = append(items, it)
@@ -175,74 +163,4 @@ func (b *browser) view(w, h int) string {
 }
 
 // printable limpia nombres de archivo antes de mostrarlos.
-func printable(s string) string { return cleanLine(strings.ToValidUTF8(s, "?")) }
-
-func startPlaces() []place {
-	var out []place
-	add := func(path, label string) {
-		if st, err := os.Stat(path); err == nil && st.IsDir() {
-			out = append(out, place{path, label, kindDir})
-		}
-	}
-	home, _ := os.UserHomeDir()
-	switch runtime.GOOS {
-	case "windows":
-		add(filepath.Join(os.Getenv("APPDATA"), ".minecraft", "saves"), "Mis mundos de Minecraft")
-		for c := 'D'; c <= 'Z'; c++ {
-			add(string(c)+`:\`, "Disco o USB "+string(c)+":")
-		}
-	case "darwin":
-		add(filepath.Join(home, "Library", "Application Support", "minecraft", "saves"), "Mis mundos de Minecraft")
-		vols, _ := filepath.Glob("/Volumes/*")
-		for _, v := range vols {
-			add(v, "Disco o USB: "+filepath.Base(v))
-		}
-	default:
-		add(filepath.Join(home, ".minecraft", "saves"), "Mis mundos de Minecraft")
-		user := filepath.Base(home)
-		for _, pattern := range []string{"/run/media/" + user + "/*", "/media/" + user + "/*", "/mnt/*"} {
-			vols, _ := filepath.Glob(pattern)
-			for _, v := range vols {
-				add(v, "Disco o USB: "+filepath.Base(v))
-			}
-		}
-	}
-	for _, d := range []string{"Downloads", "Descargas"} {
-		add(filepath.Join(home, d), "Descargas")
-	}
-	add(home, "Carpeta personal")
-	return out
-}
-
-// listDir enseña solo lo que sirve aqui: mundos, archivos .zip y carpetas.
-func listDir(dir string) ([]place, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var out []place
-	for _, e := range entries {
-		name, path := e.Name(), filepath.Join(dir, e.Name())
-		if strings.HasPrefix(name, ".") && name != ".minecraft" {
-			continue
-		}
-		isDir := e.IsDir()
-		if e.Type()&os.ModeSymlink != 0 {
-			st, err := os.Stat(path)
-			isDir = err == nil && st.IsDir()
-		}
-		switch {
-		case isDir && world.IsWorld(path):
-			out = append(out, place{path, name, kindWorld})
-		case isDir:
-			out = append(out, place{path, name, kindDir})
-		case strings.EqualFold(filepath.Ext(name), ".zip"):
-			out = append(out, place{path, name, kindZip})
-		}
-	}
-	order := map[string]int{kindWorld: 0, kindZip: 1, kindDir: 2}
-	slices.SortStableFunc(out, func(a, b place) int {
-		return cmp.Or(order[a.kind]-order[b.kind], strings.Compare(strings.ToLower(a.label), strings.ToLower(b.label)))
-	})
-	return out, nil
-}
+func printable(s string) string { return logline.Clean(strings.ToValidUTF8(s, "?")) }
