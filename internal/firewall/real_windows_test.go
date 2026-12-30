@@ -29,6 +29,7 @@ func allowForReal(t *testing.T, x Target) {
 	netsh("add", "rule", "name=prueba", "dir=in", "action=block", "protocol=TCP", "program="+java)
 	other := x
 	other.Java = filepath.Join(filepath.Dir(java), "otro.exe")
+	other.Bedrock = 0 // su regla es solo TCP
 	netsh("add", "rule", "name=prueba", "dir=in", "action=allow", "protocol=TCP", "program="+other.Java)
 	if r := Check(x); r.State != Blocked {
 		t.Fatalf("con el bloqueo: %+v", r)
