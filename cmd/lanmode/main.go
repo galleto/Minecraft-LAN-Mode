@@ -8,11 +8,16 @@ import (
 
 	"github.com/galleto/Minecraft-LAN-Mode/internal/cli"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/gui"
 	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
 )
 
 func main() {
+	// En Windows, la app se vuelve a abrir con permiso solo para tocar el firewall.
+	if code, ok := firewall.Helper(os.Args[1:]); ok {
+		os.Exit(code)
+	}
 	def, err := core.DefaultDataDir()
 	if err != nil {
 		fail(err)

@@ -11,6 +11,49 @@ import (
 
 var target = Target{Port: 25565, Java: "/x/java", Subnet: "192.168.1.0/24", Iface: "wlan0"}
 
+// Allow vuelve a abrir este mismo programa con permiso, como hace con la app.
+func TestMain(m *testing.M) {
+	if code, ok := Helper(os.Args[1:]); ok {
+		os.Exit(code)
+	}
+	os.Exit(m.Run())
+}
+
+func TestWindowsRules(t *testing.T) {
+	x := Target{Port: 25565, Java: `C:\Java\java.exe`}
+	on := winPolicy{on: true, profiles: 2}
+	ok := winRule{inbound: true, allow: true, enabled: true, protocol: 6, profiles: allProfiles, program: `c:\java\JAVA.exe`, ports: "25565", remote: "LocalSubnet"}
+	with := func(f func(*winRule)) winRule { r := ok; f(&r); return r }
+	block := with(func(r *winRule) { r.allow, r.ports, r.remote = false, "*", "*" })
+	for i, c := range []struct {
+		p     winPolicy
+		rules []winRule
+		want  State
+	}{
+		{winPolicy{}, []winRule{block}, Open},
+		{on, nil, Blocked},
+		{winPolicy{on: true, open: true, profiles: 2}, nil, Open},
+		{winPolicy{on: true, open: true, profiles: 2}, []winRule{block}, Blocked},
+		{winPolicy{on: true, blockAll: true, profiles: 2}, []winRule{ok}, Blocked},
+		{on, []winRule{ok}, Open},
+		{on, []winRule{ok, block}, Blocked},
+		{on, []winRule{ok, with(func(r *winRule) { r.allow, r.enabled = false, false })}, Open},
+		{on, []winRule{with(func(r *winRule) { r.program, r.ports, r.protocol, r.remote = "", "", 256, "*" })}, Open},
+		{on, []winRule{with(func(r *winRule) { r.ports = "80, 25000-26000" })}, Open},
+		{on, []winRule{with(func(r *winRule) { r.ports = "RPC" })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.profiles = 4 })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.protocol = 17 })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.inbound = false })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.remote = "10.0.0.7" })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.program = `C:\otro.exe` })}, Blocked},
+		{on, []winRule{with(func(r *winRule) { r.service = "x" }), with(func(r *winRule) { r.pkg = "x" })}, Blocked},
+	} {
+		if got := windowsState(c.p, c.rules, x); got != c.want {
+			t.Errorf("caso %d: %d, se esperaba %d", i, got, c.want)
+		}
+	}
+}
+
 func TestUFW(t *testing.T) {
 	const drop = `DEFAULT_INPUT_POLICY="DROP"`
 	rule := func(s string) string { return "### RULES ###\n### tuple ### " + s + "\n-A ufw-user-input ...\n" }
@@ -62,11 +105,6 @@ func TestFirewalld(t *testing.T) {
 }
 
 func TestQuoting(t *testing.T) {
-	x := target
-	x.Java = `C:\Users\O'Hara\java.exe`
-	if s := allowScript(x); !strings.Contains(s, `'C:\Users\O''Hara\java.exe'`) || !strings.Contains(s, "-RemoteAddress LocalSubnet") {
-		t.Error(s)
-	}
 	if got := quote("/a b/it's"); got != `'/a b/it'\''s'` {
 		t.Error(got)
 	}
@@ -95,15 +133,7 @@ func TestAllowForReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if runtime.GOOS == "windows" {
-		// El aviso de Windows bloquea asi un programa al pulsar "Cancelar".
-		run(t, powershell("New-NetFirewallRule -DisplayName prueba -Direction Inbound -Action Block -Protocol TCP -Program "+psQuote(longPath(x.Java))+" | Out-Null"))
-		if r := Check(x); r.State != Blocked {
-			t.Fatalf("con el bloqueo: %+v", r)
-		}
-		run(t, powershell(allowScript(x)))
-		if r := Check(x); r.State != Open {
-			t.Fatalf("después de permitir: %+v", r)
-		}
+		allowForReal(t, x)
 		return
 	}
 	argv, err := Command(x)

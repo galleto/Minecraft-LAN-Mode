@@ -51,6 +51,8 @@ La app no lleva una firma de pago, así que Windows y macOS muestran un aviso. D
 
 Si no aparece esa opción, puede que tu equipo tenga activado el **Control inteligente de aplicaciones**, que bloquea programas sin firma. No te recomiendo desactivarlo solo por esta app: usa otro equipo como servidor.
 
+**Si tu antivirus la marca como amenaza**, no lo desactives ni le des permiso. Comprueba que la descargaste de [Releases](https://github.com/galleto/Minecraft-LAN-Mode/releases/latest), que es la última versión, y [abre un issue](https://github.com/galleto/Minecraft-LAN-Mode/issues) con el nombre de la amenaza. A veces pasa con programas nuevos y sin firma, pero prefiero revisarlo.
+
 </details>
 
 <details>

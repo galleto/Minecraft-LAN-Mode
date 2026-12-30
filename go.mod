@@ -10,6 +10,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
+	github.com/go-ole/go-ole v1.3.0
 	golang.org/x/net v0.35.0
 	golang.org/x/sys v0.47.0
 )

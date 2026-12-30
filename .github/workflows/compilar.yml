@@ -70,11 +70,13 @@ jobs:
             --copyright "Galleto, licencia MIT" --file-version "$n" --product-version "$n")
           mkdir salida
           exe=salida/Minecraft-LAN-Mode-Windows.exe
-          go build -trimpath -ldflags "$LD -H=windowsgui" -o "$exe" ./cmd/lanmode
+          # Sin -s -w: los antivirus desconfian mas de los programas sin simbolos.
+          go build -trimpath -ldflags "${LD#-s -w } -H=windowsgui" -o "$exe" ./cmd/lanmode
           # Las DLL del compilador no existen en el equipo de un amigo.
           objdump -p "$exe" | grep 'DLL Name' > dll.txt
           cat dll.txt
           if grep -iE 'libgcc|libwinpthread|libstdc' dll.txt; then exit 1; fi
+          if grep -aiE 'EncodedCommand|Verb RunAs' "$exe" > /dev/null; then echo "El programa lleva guiones ocultos"; exit 1; fi
           "$exe" -version
 
       - name: Compilar para Linux
@@ -118,6 +120,22 @@ jobs:
           path: salida/
           if-no-files-found: error
           retention-days: 30
+
+      # Si Defender lo marca, el trabajo falla y publicar.yml no publica.
+      - name: Revisar con Microsoft Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          $exe = (Resolve-Path salida\Minecraft-LAN-Mode-Windows.exe).Path
+          $out = (& $mp -Scan -ScanType 3 -File $exe -DisableRemediation) -join "`n"
+          $code = $LASTEXITCODE
+          Write-Host $out
+          if ($out -match 'Threat\s+:|found [1-9]\d* threat') { Write-Host "::error::Microsoft Defender marca el programa"; exit 1 }
+          if ($code -ne 0) { Write-Host "::warning::Defender no pudo revisar el programa (código $code)" }
+          exit 0
 
       # Estas maquinas se borran al terminar: aqui si se puede cambiar el firewall.
       - name: Firewall de verdad

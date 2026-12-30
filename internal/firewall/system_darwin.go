@@ -9,8 +9,6 @@ import (
 
 const socketFilter = "/usr/libexec/ApplicationFirewall/socketfilterfw"
 
-func hide(*exec.Cmd) {}
-
 func check(ctx context.Context, t Target) Report {
 	const name = "firewall de macOS"
 	out, err := exec.CommandContext(ctx, socketFilter, "--getglobalstate").CombinedOutput()

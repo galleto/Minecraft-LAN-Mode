@@ -5,8 +5,6 @@ package firewall
 import (
 	"context"
 	"errors"
-	"os/exec"
-	"strings"
 	"time"
 )
 
@@ -43,23 +41,7 @@ var ErrDenied = errors.New("no se dio permiso, así que el firewall sigue igual"
 
 // Allow abre el puerto. El sistema pide permiso de administrador en su ventana.
 func Allow(t Target) error {
-	argv, err := elevated(t)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	hide(cmd)
-	out, err := cmd.CombinedOutput()
-	if err == nil {
-		return nil
-	}
-	if denied(err, string(out)) {
-		return ErrDenied
-	}
-	if lines := strings.Fields(string(out)); len(lines) > 0 {
-		return errors.New("no se pudo cambiar el firewall: " + strings.Join(lines, " "))
-	}
-	return errors.New("no se pudo cambiar el firewall: " + err.Error())
+	return allow(ctx, t)
 }

@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-func hide(*exec.Cmd) {}
-
 func hasUFW() bool {
 	b, err := os.ReadFile("/etc/ufw/ufw.conf")
 	return err == nil && regexp.MustCompile(`(?mi)^\s*ENABLED\s*=\s*"?yes`).Match(b)
