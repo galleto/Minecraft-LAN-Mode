@@ -31,6 +31,15 @@ func ReadProperties(path string) (map[string]string, error) {
 
 // UpdateProperties cambia solo las claves de set y conserva todo lo demas.
 func UpdateProperties(path string, set map[string]string) error {
+	return updateProperties(path, set, escape)
+}
+
+// UpdateRawProperties es para Bedrock, que no entiende los codigos \uXXXX.
+func UpdateRawProperties(path string, set map[string]string) error {
+	return updateProperties(path, set, func(s string) string { return s })
+}
+
+func updateProperties(path string, set map[string]string, escape func(string) string) error {
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err

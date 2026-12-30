@@ -9,7 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 const DefaultPort = 25565
@@ -48,6 +49,9 @@ type Settings struct {
 	WorldType  string
 	NonPremium bool // online-mode=false
 	Whitelist  bool
+
+	Bedrock     bool // tambien entran celulares y Minecraft para Windows
+	BedrockPort int  // 0: se elige solo
 }
 
 // NonPremiumWarning se muestra siempre que se activa el modo no premium.
@@ -73,6 +77,8 @@ func (s Settings) Validate() error {
 		return errors.New("la memoria debe ser de al menos 1024 MB")
 	case s.Port < 1024 || s.Port > 65535:
 		return errors.New("el puerto debe estar entre 1024 y 65535")
+	case s.Bedrock && s.BedrockPort != 0 && (s.BedrockPort < 1024 || s.BedrockPort > 65535 || s.BedrockPort == s.Port):
+		return errors.New("el puerto para Bedrock no es válido")
 	case !has(Gamemodes, s.Gamemode):
 		return errors.New("modo de juego no válido")
 	case !has(Difficulties, s.Difficulty):
@@ -118,7 +124,7 @@ func readSettings(dir string, p profile) (Settings, error) {
 		return Settings{}, err
 	}
 	s := DefaultSettings()
-	s.Name, s.RAMMB, s.PvP = p.Name, p.RAMMB, p.PvP
+	s.Name, s.RAMMB, s.PvP, s.Bedrock, s.BedrockPort = p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort
 	str := func(k string, dst *string) {
 		if v, ok := props[k]; ok && v != "" {
 			*dst = v
@@ -142,6 +148,10 @@ func readSettings(dir string, p profile) (Settings, error) {
 	if s.WorldType == "default" {
 		s.WorldType = "normal"
 	}
+	if p.Provider == provider.BedrockID {
+		s.NonPremium, s.Whitelist = false, props["allow-list"] == "true"
+		return s, nil
+	}
 	if v, ok := props["online-mode"]; ok {
 		s.NonPremium = v == "false"
 	}
@@ -157,15 +167,21 @@ func pvpIsGamerule(version string) bool {
 	if m := snapshotRE.FindStringSubmatch(version); m != nil {
 		return m[1]+m[2] >= "2535"
 	}
+	return atLeast(version, 1, 21, 9)
+}
+
+// atLeast compara versiones como 1.21.9 o 26.4-rc-1.
+func atLeast(version string, want ...int) bool {
 	base, _, _ := strings.Cut(version, "-")
 	var n [3]int
 	for i, part := range strings.SplitN(base, ".", 3) {
 		n[i], _ = strconv.Atoi(part)
 	}
-	return slices.Compare(n[:], []int{1, 21, 9}) >= 0
+	return slices.Compare(n[:], want) >= 0
 }
 
-var playerRE = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
+// El punto inicial es de los jugadores de Bedrock.
+var playerRE = regexp.MustCompile(`^(?:[A-Za-z0-9_]|\.[A-Za-z0-9_])[A-Za-z0-9_]{0,15}$`)
 
 // CheckPlayerName evita que un nombre inyecte otros argumentos en un comando.
 func CheckPlayerName(name string) error {

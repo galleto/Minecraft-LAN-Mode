@@ -3,7 +3,7 @@ package cli
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 // deleteScreen confirma el borrado; por defecto guarda una copia del mundo.

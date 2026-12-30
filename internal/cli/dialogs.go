@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 // dialog explica algo y ofrece unas pocas opciones.

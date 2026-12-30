@@ -4,21 +4,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/sysinfo"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/sysinfo"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // create reune lo necesario para un servidor nuevo en una sola pantalla.
 type create struct {
 	u       *ui
 	prov    provider.Provider
+	bedrock bool // quien lo crea juega en Bedrock
 	set     core.Settings
 	version string // vacia: la recomendada
 	err     error
@@ -29,17 +31,33 @@ type create struct {
 }
 
 func openCreate(u *ui) tea.Cmd {
+	pick := func(bedrock bool) func() tea.Cmd {
+		return func() tea.Cmd {
+			u.pop()
+			if bedrock { // importar es para mundos de Java
+				return openForm(u, nil, "", true)
+			}
+			return openWorld(u)
+		}
+	}
+	u.push(newDialog(u, "Crear servidor", core.EditionAsk,
+		item{label: "Java", value: core.JavaEdition, enter: pick(false)},
+		item{label: "Bedrock", value: core.BedrockEdition, enter: pick(true)}))
+	return nil
+}
+
+func openWorld(u *ui) tea.Cmd {
 	u.push(newDialog(u, "Crear servidor", "¿Con qué mundo quieres empezar?",
 		item{label: "Mundo nuevo", value: "empezar de cero", enter: func() tea.Cmd {
 			u.pop()
-			return openForm(u, nil, "")
+			return openForm(u, nil, "", false)
 		}},
 		item{label: "Importar mi mundo", value: "una carpeta o un .zip, también desde una USB", enter: func() tea.Cmd {
 			depth := len(u.stack) - 1
 			return openBrowser(u, func(w *world.World) tea.Cmd {
 				if !w.HasOwner {
 					u.popTo(depth)
-					return openForm(u, w, "")
+					return openForm(u, w, "", false)
 				}
 				var p *prompt
 				p = newPrompt(u, "Tu jugador", core.OwnerQuestion, "", func(name string) (tea.Cmd, error) {
@@ -50,7 +68,7 @@ func openCreate(u *ui) tea.Cmd {
 					}
 					p.onClose = nil // el mundo pasa al formulario
 					u.popTo(depth)
-					return openForm(u, w, name), nil
+					return openForm(u, w, name, false), nil
 				})
 				p.onClose = func() { w.Close() }
 				u.push(p)
@@ -60,12 +78,15 @@ func openCreate(u *ui) tea.Cmd {
 	return nil
 }
 
-func openForm(u *ui, w *world.World, owner string) tea.Cmd {
-	c := &create{u: u, prov: provider.All()[0], set: core.DefaultSettings(), world: w, owner: owner}
+func openForm(u *ui, w *world.World, owner string, bedrock bool) tea.Cmd {
+	c := &create{u: u, prov: provider.All()[0], bedrock: bedrock, set: core.DefaultSettings(), world: w, owner: owner}
 	_, c.set.RAMMB = sysinfo.ServerRAM(sysinfo.MemoryMB())
 	c.set.Port = u.app.FreePort()
 	if w != nil {
 		c.set = c.set.ForWorld(w)
+	}
+	if bedrock {
+		c.edition(false)
 	}
 	c.menu.set(c.rows())
 	u.push(c)
@@ -74,6 +95,26 @@ func openForm(u *ui, w *world.World, owner string) tea.Cmd {
 	}
 	return nil
 }
+
+// edition elige, para quien juega en Bedrock, si entran tambien los de Java.
+func (c *create) edition(java bool) {
+	if provider.BedrockSystem() != "" {
+		java = true
+	}
+	c.set.Bedrock, c.set.NonPremium, c.version, c.err = java, java, "", nil
+	if java {
+		c.prov, _ = provider.Get("paper")
+		c.set.Port = c.u.app.FreePort()
+		return
+	}
+	c.prov, _ = provider.Get(provider.BedrockID)
+	c.set.Port = c.u.app.FreeBedrockPort()
+	if c.set.Gamemode == "spectator" {
+		c.set.Gamemode = "survival"
+	}
+}
+
+func (c *create) pure() bool { return c.prov.ID() == provider.BedrockID }
 
 func (c *create) title() string { return "Crear servidor" }
 func (c *create) help() []hint  { return menuHelp }
@@ -140,10 +181,38 @@ func (c *create) rows() []item {
 			return openVersions(c.u, c.prov, c.chosen(), false, func(id string) tea.Cmd { c.version = id; return nil })
 		}},
 	}
-	items = append(items, item{key: "type", label: "Tipo", value: c.prov.Name() + ": " + c.prov.About(), enter: func() tea.Cmd {
-		pickType(c.u, c.prov.ID(), c.setType)
-		return nil
-	}})
+	if c.bedrock {
+		items = append(items, item{key: "also", label: "¿Entran los de Java?", value: yesNo(c.set.Bedrock) + " (se elige ahora, después no cambia)", enter: func() tea.Cmd {
+			if why := provider.BedrockSystem(); why != "" {
+				return c.u.notify(why+": entran los dos", false)
+			}
+			c.edition(!c.set.Bedrock)
+			if c.versions() == nil {
+				return loadVersions(c.prov)
+			}
+			return nil
+		}})
+	} else {
+		items = append(items, item{key: "also", label: "¿Entran los de Bedrock?", value: yesNo(c.set.Bedrock) + " (celular, tablet, Windows)", enter: func() tea.Cmd {
+			c.set.Bedrock = !c.set.Bedrock
+			if !c.set.Bedrock {
+				return nil
+			}
+			paper, _ := provider.Get("paper")
+			return c.setType(paper)
+		}})
+	}
+	if c.pure() {
+		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "version" }) // siempre la ultima
+	} else {
+		items = append(items, item{key: "type", label: "Tipo", value: c.prov.Name() + ": " + c.prov.About(), enter: func() tea.Cmd {
+			if c.set.Bedrock {
+				return c.u.notify(core.BedrockUses, false)
+			}
+			pickType(c.u, c.prov.ID(), c.setType)
+			return nil
+		}}, nonPremiumRow(c.u, &c.set))
+	}
 	if c.world != nil && c.world.HasOwner {
 		owner := c.owner
 		if owner == "" {
@@ -163,10 +232,9 @@ func (c *create) rows() []item {
 		}})
 	}
 	return append(items,
-		nonPremiumRow(c.u, &c.set),
-		item{key: "more", label: "Más ajustes", value: "modo, dificultad, RAM…", enter: func() tea.Cmd {
+		item{key: "more", label: "Más ajustes", value: "modo, dificultad, puerto…", enter: func() tea.Cmd {
 			s := newSettings(c.u, c.set, c.world != nil, func(s core.Settings) tea.Cmd { c.set = s; c.u.pop(); return nil })
-			s.creating = true
+			s.creating, s.pure = true, c.pure()
 			c.u.push(s)
 			return nil
 		}})
@@ -221,6 +289,15 @@ func (c *create) view(w, h int) string {
 	c.menu.set(c.rows())
 	head := "Ya está todo listo. Cambia solo lo que quieras."
 	var notes []string
+	if c.pure() {
+		head = core.BedrockPure
+		if v := c.chosen(); v != "" {
+			head += " Versión " + v + "."
+		} else if c.err != nil {
+			head += " Sin conexión: pulsa Crear para reintentar."
+		}
+		notes = append(notes, core.BedrockAccounts+".")
+	}
 	for _, r := range c.risks() {
 		notes = append(notes, "▲ "+r)
 	}
@@ -266,6 +343,9 @@ func (c *create) confirm() tea.Cmd {
 			return loadVersions(c.prov)
 		}
 		return c.u.notify("Espera un momento: se están buscando las versiones", false)
+	}
+	if why := core.BedrockReason(c.prov.ID(), c.chosen()); c.set.Bedrock && why != "" {
+		return c.u.notify("Bedrock "+why, true)
 	}
 	risks := c.risks()
 	if len(risks) == 0 {

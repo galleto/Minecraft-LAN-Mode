@@ -50,7 +50,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Opciones de compilación
-        run: echo "LD=-s -w -X github.com/galleto/Minecraft-LAN-Mode/internal/version.Version=$VERSION" >> "$GITHUB_ENV"
+        run: echo "LD=-s -w -X github.com/galleto/CraftEnCasa/internal/version.Version=$VERSION" >> "$GITHUB_ENV"
 
       - name: Librerías gráficas
         if: runner.os == 'Linux'
@@ -65,13 +65,13 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           n=${VERSION#v}; n=${n%%-*}; [ "$n" = desarrollo ] && n=0.0.0
-          (cd cmd/lanmode && CGO_ENABLED=0 go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest none \
-            --icon recursos/icono.png --product-name "Minecraft LAN Mode" --file-description "Minecraft LAN Mode" \
+          (cd cmd/craftencasa && CGO_ENABLED=0 go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest none \
+            --icon recursos/icono.png --product-name "CraftEnCasa" --file-description "CraftEnCasa" \
             --copyright "Galleto, licencia MIT" --file-version "$n" --product-version "$n")
           mkdir salida
-          exe=salida/Minecraft-LAN-Mode-Windows.exe
+          exe=salida/CraftEnCasa-Windows.exe
           # Sin -s -w: los antivirus desconfian mas de los programas sin simbolos.
-          go build -trimpath -ldflags "${LD#-s -w } -H=windowsgui" -o "$exe" ./cmd/lanmode
+          go build -trimpath -ldflags "${LD#-s -w } -H=windowsgui" -o "$exe" ./cmd/craftencasa
           # Las DLL del compilador no existen en el equipo de un amigo.
           objdump -p "$exe" | grep 'DLL Name' > dll.txt
           cat dll.txt
@@ -82,14 +82,14 @@ jobs:
       - name: Compilar para Linux
         if: runner.os == 'Linux'
         run: |
-          d=Minecraft-LAN-Mode
+          d=CraftEnCasa
           mkdir "$d" salida
-          go build -trimpath -ldflags "$LD" -o "$d/lanmode" ./cmd/lanmode
-          CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "$d/lanmode-cli" ./cmd/lanmode-cli
+          go build -trimpath -ldflags "$LD" -o "$d/craftencasa" ./cmd/craftencasa
+          CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "$d/craftencasa-cli" ./cmd/craftencasa-cli
           cp start.sh LICENSE "$d/"
           chmod +x "$d/start.sh"
-          "$d/lanmode" -version && "$d/lanmode-cli" -version
-          tar -czf salida/Minecraft-LAN-Mode-Linux.tar.gz "$d" # conserva el permiso de ejecucion
+          "$d/craftencasa" -version && "$d/craftencasa-cli" -version
+          tar -czf salida/CraftEnCasa-Linux.tar.gz "$d" # conserva el permiso de ejecucion
           bash .github/licencias.sh > salida/LICENCIAS-DE-TERCEROS.txt
 
       - name: Compilar para macOS (Apple Silicon e Intel)
@@ -97,13 +97,13 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: "12.0" # sin esto solo abriria en el macOS del runner
         run: |
-          d=Minecraft-LAN-Mode
+          d=CraftEnCasa
           mkdir "$d" salida
           for arch in arm64 amd64; do
-            GOARCH=$arch go build -trimpath -ldflags "$LD" -o "lanmode-$arch" ./cmd/lanmode
-            GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "lanmode-cli-$arch" ./cmd/lanmode-cli
+            GOARCH=$arch go build -trimpath -ldflags "$LD" -o "craftencasa-$arch" ./cmd/craftencasa
+            GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "craftencasa-cli-$arch" ./cmd/craftencasa-cli
           done
-          for x in lanmode lanmode-cli; do
+          for x in craftencasa craftencasa-cli; do
             lipo -create -output "$d/$x" "$x-arm64" "$x-amd64"
             codesign --force --sign - "$d/$x" # firma local: Apple Silicon la exige, pero no quita el aviso
             codesign --verify "$d/$x"
@@ -112,11 +112,11 @@ jobs:
           done
           cp start.command LICENSE "$d/"
           chmod +x "$d/start.command"
-          tar -czf salida/Minecraft-LAN-Mode-macOS.tar.gz "$d"
+          tar -czf salida/CraftEnCasa-macOS.tar.gz "$d"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Minecraft-LAN-Mode-${{ matrix.nombre }}
+          name: CraftEnCasa-${{ matrix.nombre }}
           path: salida/
           if-no-files-found: error
           retention-days: 30
@@ -129,7 +129,7 @@ jobs:
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
           & $mp -SignatureUpdate
           Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
-          $exe = (Resolve-Path salida\Minecraft-LAN-Mode-Windows.exe).Path
+          $exe = (Resolve-Path salida\CraftEnCasa-Windows.exe).Path
           $out = (& $mp -Scan -ScanType 3 -File $exe -DisableRemediation) -join "`n"
           $code = $LASTEXITCODE
           Write-Host $out

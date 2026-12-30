@@ -33,8 +33,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd archivos
-          ls -l Minecraft-LAN-Mode-Windows.exe Minecraft-LAN-Mode-Linux.tar.gz Minecraft-LAN-Mode-macOS.tar.gz LICENCIAS-DE-TERCEROS.txt
-          sha256sum Minecraft-LAN-Mode-* > SHA256SUMS.txt
-          opciones=(--verify-tag --title "Minecraft LAN Mode $TAG" --notes-file ../.github/notas-release.md)
+          ls -l CraftEnCasa-Windows.exe CraftEnCasa-Linux.tar.gz CraftEnCasa-macOS.tar.gz LICENCIAS-DE-TERCEROS.txt
+          sha256sum CraftEnCasa-* > SHA256SUMS.txt
+          opciones=(--verify-tag --title "CraftEnCasa $TAG" --notes-file ../.github/notas-release.md)
           case "$TAG" in *-*) opciones+=(--prerelease) ;; esac
-          gh release create "$TAG" "${opciones[@]}" Minecraft-LAN-Mode-* SHA256SUMS.txt LICENCIAS-DE-TERCEROS.txt
+          gh release create "$TAG" "${opciones[@]}" CraftEnCasa-* SHA256SUMS.txt LICENCIAS-DE-TERCEROS.txt

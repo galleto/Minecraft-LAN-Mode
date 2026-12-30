@@ -10,8 +10,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 type versionsMsg struct {

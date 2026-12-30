@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/backup"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/backup"
+	"github.com/galleto/CraftEnCasa/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // Backup es una copia del mundo guardada en la carpeta de la app.
@@ -88,6 +88,11 @@ func (s *Server) joinDims() error {
 
 // backupWorld copia el mundo, que nadie debe estar modificando.
 func (s *Server) backupWorld(ctx context.Context, reason string) (string, error) {
+	return s.backupFiles(ctx, reason, nil)
+}
+
+// backupFiles copia solo esos archivos; con nil, el mundo entero.
+func (s *Server) backupFiles(ctx context.Context, reason string, files []backup.File) (string, error) {
 	dirs, err := s.worldDirs()
 	if err != nil {
 		return "", err
@@ -105,7 +110,12 @@ func (s *Server) backupWorld(ctx context.Context, reason string) (string, error)
 		}
 		dst = fmt.Sprintf("%s-%d.zip", base, i)
 	}
-	err = backup.Create(ctx, dirs, dst, backup.Meta{Reason: reason, Provider: v.Provider, Version: v.Version, NonPremium: set.NonPremium}, s.copied)
+	meta := backup.Meta{Reason: reason, Provider: v.Provider, Version: v.Version, NonPremium: set.NonPremium}
+	if files != nil {
+		err = backup.CreateFiles(ctx, files, dst, meta, s.copied)
+	} else {
+		err = backup.Create(ctx, dirs, dst, meta, s.copied)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -147,6 +157,10 @@ var savedRE = regexp.MustCompile(logPrefix + `(?:System chat: )?Saved the game$`
 var saveTimeout = 2 * time.Minute
 
 func (s *Server) backupOnline() (path string, err error) {
+	resume := "save-on"
+	if s.pure() {
+		resume = "save resume"
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s.mu.Lock()
@@ -162,12 +176,23 @@ func (s *Server) backupOnline() (path string, err error) {
 		s.saving = nil
 		if s.state == Running {
 			s.done, s.total = 0, 0
-			io.WriteString(s.stdin, "save-on\n") // vuelve a guardar solo
+			io.WriteString(s.stdin, resume+"\n") // vuelve a guardar solo
 		}
 		s.mu.Unlock()
 		s.changed()
 	}()
 
+	canceled := errors.New("la copia se canceló porque el servidor se apagó")
+	if s.pure() {
+		files, err := s.bedrockFiles(ctx)
+		if err == nil {
+			path, err = s.backupFiles(ctx, "", files)
+		}
+		if errors.Is(err, context.Canceled) {
+			err = canceled
+		}
+		return path, err
+	}
 	saved := make(chan struct{}, 1)
 	defer s.app.Subscribe(func(e Event) {
 		if e.Kind == EventLog && e.Server == s && savedRE.MatchString(logline.Clean(e.Line)) {
@@ -183,7 +208,6 @@ func (s *Server) backupOnline() (path string, err error) {
 			return "", err
 		}
 	}
-	canceled := errors.New("la copia se canceló porque el servidor se apagó")
 	select {
 	case <-saved:
 	case <-ctx.Done():
@@ -255,7 +279,7 @@ func (s *Server) RestoreText(b Backup) string {
 	if s.HasWorld() {
 		text += " Lo jugado después se quita, pero antes se guarda una copia del mundo actual."
 	}
-	if b.Provider != "" && (b.Provider != v.Provider || b.Version != v.Version) {
+	if b.Provider != "" && !v.Pure() && (b.Provider != v.Provider || b.Version != v.Version) {
 		name := b.Provider
 		if p, err := provider.Get(b.Provider); err == nil {
 			name = p.Name()
@@ -292,6 +316,9 @@ func (s *Server) DeleteBackup(b Backup) error {
 func (s *Server) Restore(b Backup) error {
 	if err := s.ownBackup(b); err != nil {
 		return err
+	}
+	if s.pure() != (b.Provider == provider.BedrockID) {
+		return errors.New("esa copia es de la otra edición de Minecraft: los mundos de Java y de Bedrock son distintos")
 	}
 	ctx, err := s.begin("Restaurando la copia")
 	if err != nil {
@@ -345,7 +372,7 @@ func (s *Server) restore(ctx context.Context, b Backup) (message string, err err
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
-	if _, err := provider.Get(b.Provider); err == nil && b.Version != "" && (p.Provider != b.Provider || p.Version != b.Version) {
+	if _, err := provider.Get(b.Provider); err == nil && b.Version != "" && b.Provider != provider.BedrockID && (p.Provider != b.Provider || p.Version != b.Version) {
 		if err := os.Remove(filepath.Join(s.dir, jarFile)); err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
@@ -368,6 +395,9 @@ func (s *Server) swapWorld(root *os.Root, target, main string) (err error) {
 		return err
 	}
 	if err := root.Mkdir(oldDir, 0o755); err != nil {
+		return err
+	}
+	if err := root.MkdirAll(filepath.Dir(level), 0o755); err != nil { // Bedrock usa worlds/
 		return err
 	}
 	var undo [][2]string

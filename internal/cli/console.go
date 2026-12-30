@@ -7,8 +7,8 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/logline"
 )
 
 const maxConsole = 2000

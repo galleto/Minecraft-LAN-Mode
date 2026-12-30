@@ -18,7 +18,7 @@ type winPolicy struct {
 
 type winRule struct {
 	inbound, allow, enabled bool
-	protocol                int // 6 es TCP y 256, cualquiera
+	protocol                int // 6 es TCP, 17 UDP y 256, cualquiera
 	profiles                int
 	program                 string // vacio: todos
 	service, pkg            string // solo vale para un servicio o app de la tienda
@@ -27,6 +27,17 @@ type winRule struct {
 
 // windowsState: una regla que bloquea gana siempre a las que permiten.
 func windowsState(p winPolicy, rules []winRule, t Target) State {
+	return t.every(func(h hole) State { return windowsHole(p, rules, t, h) })
+}
+
+func (h hole) number() int {
+	if h.proto == "udp" {
+		return 17
+	}
+	return 6
+}
+
+func windowsHole(p winPolicy, rules []winRule, t Target, h hole) State {
 	if !p.on {
 		return Open
 	}
@@ -35,12 +46,12 @@ func windowsState(p winPolicy, rules []winRule, t Target) State {
 	}
 	allow := p.open
 	for _, r := range rules {
-		if !r.inbound || !r.enabled || r.profiles&p.profiles == 0 || r.protocol != 6 && r.protocol != 256 ||
+		if !r.inbound || !r.enabled || r.profiles&p.profiles == 0 || r.protocol != h.number() && r.protocol != 256 ||
 			r.service != "" || r.pkg != "" || r.program != "" && !strings.EqualFold(r.program, t.Java) {
 			continue
 		}
 		ports := strings.ReplaceAll(r.ports, " ", "")
-		if ports != "" && ports != "*" && !portIn(ports, t.Port) {
+		if ports != "" && ports != "*" && !portIn(ports, h.port) {
 			continue
 		}
 		if !r.allow {

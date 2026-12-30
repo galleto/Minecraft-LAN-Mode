@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/config"
 )
 
 // PlayerAction es un comando que se aplica a un jugador.
@@ -38,12 +38,24 @@ type playerEntry struct {
 // cuenta premium que se llame igual. Quien ya ha entrado se resuelve bien; para
 // los demas la whitelist se escribe aqui y el resto de acciones se rechaza.
 func (s *Server) Player(a PlayerAction, name string) error {
+	if s.pure() {
+		return s.bedrockPlayer(a, name)
+	}
 	if err := CheckPlayerName(name); err != nil {
 		return err
 	}
 	set, err := s.Settings()
 	if err != nil {
 		return err
+	}
+	if strings.HasPrefix(name, ".") { // de Bedrock: su identificador lo da Xbox
+		switch a {
+		case WhitelistAdd, WhitelistRemove, Op, Ban:
+			if !s.hasJoined(name) {
+				return fmt.Errorf("%s tiene que entrar al servidor al menos una vez antes; si la whitelist está activa, apágala un momento", name)
+			}
+		}
+		return s.Command(string(a) + " " + name)
 	}
 	if set.NonPremium {
 		switch a {
@@ -90,6 +102,9 @@ func (s *Server) hasJoined(name string) bool {
 	known, _ := readPlayers(filepath.Join(s.dir, "usercache.json"))
 	// Cuenta la primera entrada con ese nombre, que es la que usa Minecraft.
 	i := slices.IndexFunc(known, func(e playerEntry) bool { return strings.EqualFold(e.Name, name) })
+	if strings.HasPrefix(name, ".") {
+		return i >= 0 && strings.HasPrefix(known[i].UUID, "00000000-0000-0000-")
+	}
 	return i >= 0 && known[i].UUID == offlineUUID(name)
 }
 

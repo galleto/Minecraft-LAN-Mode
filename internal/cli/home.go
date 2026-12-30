@@ -6,8 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 type home struct {
@@ -47,12 +47,12 @@ func (s *home) update(msg tea.Msg) tea.Cmd {
 
 func (s *home) view(w, h int) string {
 	s.menu.set(s.rows())
-	head := s.u.th.Bold.Render("L A N   M O D E") + s.u.th.Dim.Render("   "+version.Author()) + "\n\n"
+	head := s.u.th.Bold.Render("Tu servidor en casa") + s.u.th.Dim.Render("   "+version.Author()) + "\n\n"
 	if len(s.u.app.Servers()) == 0 {
 		head += wrap("Todavía no hay ningún servidor. Pulsa Enter para crear el primero.", w) + "\n\n"
 	}
 	// El logo mas grande que quepa sin tapar el menu.
-	for _, logo := range []string{s.u.th.bigLogo("MINECRAFT"), s.u.th.logo("MINECRAFT", s.u.opts.ASCII)} {
+	for _, logo := range []string{s.u.th.bigLogo("CRAFTENCASA"), s.u.th.logo("CRAFTENCASA", s.u.opts.ASCII)} {
 		if lipgloss.Width(logo) <= w && height(logo)+1+height(head)+len(s.menu.items) <= h {
 			head = logo + "\n\n" + head
 			break

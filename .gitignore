@@ -1,8 +1,8 @@
 # Ejecutables compilados
 /bin/
 /dist/
-/lanmode
-/lanmode-cli
+/craftencasa
+/craftencasa-cli
 *.exe
 *.syso
 .DS_Store

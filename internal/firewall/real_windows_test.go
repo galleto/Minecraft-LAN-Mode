@@ -7,7 +7,7 @@ import (
 )
 
 func TestHelperArguments(t *testing.T) {
-	for _, args := range [][]string{{helperFlag}, {helperFlag, "0", `C:\\x`}, {helperFlag, "25565", `C:\\no\\existe.exe`}, {helperFlag, "25565", "java.exe"}} {
+	for _, args := range [][]string{{helperFlag}, {helperFlag, "0", "0", `C:\\x`}, {helperFlag, "25565", "0", `C:\\no\\existe.exe`}, {helperFlag, "25565", "19132", "java.exe"}} {
 		if code, ok := Helper(args); !ok || code != 2 {
 			t.Error(args, code, ok)
 		}

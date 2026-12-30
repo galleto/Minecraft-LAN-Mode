@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/download"
 )
 
 const adoptiumURL = "https://api.adoptium.net/v3/assets/latest"

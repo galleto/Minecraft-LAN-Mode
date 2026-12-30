@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/download"
 )
 
 type fabric struct{}

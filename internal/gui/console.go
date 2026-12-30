@@ -10,8 +10,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/logline"
 )
 
 const (
@@ -82,6 +82,9 @@ func newConsoleView(u *ui, s *core.Server, detach func()) *consoleView {
 
 	bar := hbox(6)
 	for _, q := range [][2]string{{"Día", "time set day"}, {"Noche", "time set night"}, {"Sin lluvia", "weather clear"}, {"Guardar mundo", "save-all"}} {
+		if q[1] == "save-all" && s.Snapshot().Pure() {
+			continue // Bedrock guarda solo y no tiene ese comando
+		}
 		b := button(q[0], nil, func() { c.command(q[1]) })
 		c.quick = append(c.quick, b)
 		bar.Add(b)

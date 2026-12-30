@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/config"
 )
 
 type nopCloser struct{ *strings.Builder }

@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 // Main abre los servidores de dir y muestra el menu de terminal.

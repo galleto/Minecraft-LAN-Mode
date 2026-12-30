@@ -177,7 +177,7 @@ func readRule(d *ole.IDispatch) (winRule, error) {
 	w.profiles = r.num("Profiles")
 	w.program = program(r.text("ApplicationName"))
 	w.service = r.text("ServiceName")
-	if w.protocol == 6 {
+	if w.protocol == 6 || w.protocol == 17 {
 		w.ports = r.text("LocalPorts")
 	}
 	w.remote = r.text("RemoteAddresses")
@@ -218,35 +218,46 @@ func allowRule(t Target) error {
 		}
 		defer v.Clear()
 		rules := v.ToIDispatch()
-		name := fmt.Sprintf("Minecraft LAN Mode (puerto %d)", t.Port)
-		oleutil.CallMethod(rules, "Remove", name) // si no existe no importa, y sin permiso falla Add
-		rule, err := create("HNetCfg.FWRule")
-		if err != nil {
-			return err
-		}
-		defer rule.Release()
-		for _, p := range []struct {
-			name  string
-			value any
-		}{
-			{"Name", name},
-			{"Description", "Deja entrar a los amigos de la red local al servidor de Minecraft."},
-			{"ApplicationName", t.Java},
-			{"Protocol", int32(6)}, // antes que los puertos
-			{"LocalPorts", strconv.Itoa(t.Port)},
-			{"RemoteAddresses", "LocalSubnet"},
-			{"Direction", int32(1)},
-			{"Action", int32(1)},
-			{"Profiles", int32(allProfiles)},
-			{"Enabled", true},
-		} {
-			if _, err := oleutil.PutProperty(rule, p.name, p.value); err != nil {
-				return fmt.Errorf("%s: %w", p.name, err)
+		// La regla que ponia la app con su nombre anterior; si no existe no importa.
+		oleutil.CallMethod(rules, "Remove", fmt.Sprintf("Minecraft LAN Mode (puerto %d)", t.Port))
+		for _, h := range t.holes() {
+			if err := addRule(rules, t, h); err != nil {
+				return err
 			}
 		}
-		_, err = oleutil.CallMethod(rules, "Add", rule)
-		return err
+		return nil
 	})
+}
+
+func addRule(rules *ole.IDispatch, t Target, h hole) error {
+	name := fmt.Sprintf("CraftEnCasa (puerto %d %s)", h.port, strings.ToUpper(h.proto))
+	oleutil.CallMethod(rules, "Remove", name) // sin permiso falla Add
+	rule, err := create("HNetCfg.FWRule")
+	if err != nil {
+		return err
+	}
+	defer rule.Release()
+	for _, p := range []struct {
+		name  string
+		value any
+	}{
+		{"Name", name},
+		{"Description", "Deja entrar a los amigos de la red local al servidor de Minecraft."},
+		{"ApplicationName", t.Java},
+		{"Protocol", int32(h.number())}, // antes que los puertos
+		{"LocalPorts", strconv.Itoa(h.port)},
+		{"RemoteAddresses", "LocalSubnet"},
+		{"Direction", int32(1)},
+		{"Action", int32(1)},
+		{"Profiles", int32(allProfiles)},
+		{"Enabled", true},
+	} {
+		if _, err := oleutil.PutProperty(rule, p.name, p.value); err != nil {
+			return fmt.Errorf("%s: %w", p.name, err)
+		}
+	}
+	_, err = oleutil.CallMethod(rules, "Add", rule)
+	return err
 }
 
 // Helper atiende a la copia de la app que se abre con permiso de administrador: cambia
@@ -255,15 +266,18 @@ func Helper(args []string) (code int, ok bool) {
 	if len(args) == 0 || args[0] != helperFlag {
 		return 0, false
 	}
-	if len(args) != 3 {
+	if len(args) != 4 {
 		return 2, true
 	}
 	port, err := strconv.Atoi(args[1])
-	info, statErr := os.Stat(args[2])
-	if err != nil || port < 1 || port > 65535 || statErr != nil || info.IsDir() || !filepath.IsAbs(args[2]) {
+	bedrock, err2 := strconv.Atoi(args[2])
+	java := args[3]
+	info, statErr := os.Stat(java)
+	if err != nil || err2 != nil || port < 1 || port > 65535 || bedrock < 0 || bedrock > 65535 ||
+		statErr != nil || info.IsDir() || !filepath.IsAbs(java) {
 		return 2, true
 	}
-	if err := allowRule(Target{Port: port, Java: args[2]}); err != nil {
+	if err := allowRule(Target{Port: port, Bedrock: bedrock, Java: java}); err != nil {
 		var oe *ole.OleError
 		if errors.As(err, &oe) && oe.Code() != 0 {
 			return int(int32(oe.Code())), true
@@ -306,7 +320,7 @@ func allow(ctx context.Context, t Target) error {
 	if err != nil {
 		return err
 	}
-	params := strings.Join([]string{helperFlag, strconv.Itoa(t.Port), syscall.EscapeArg(java)}, " ")
+	params := strings.Join([]string{helperFlag, strconv.Itoa(t.Port), strconv.Itoa(t.Bedrock), syscall.EscapeArg(java)}, " ")
 	code, err := runAs(ctx, exe, params)
 	if errors.Is(err, windows.ERROR_CANCELLED) {
 		return ErrDenied

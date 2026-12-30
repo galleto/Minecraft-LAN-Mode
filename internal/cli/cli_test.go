@@ -10,11 +10,11 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/backup"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/backup"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 var testVersions = []provider.Version{
@@ -71,6 +71,8 @@ func testServer(t *testing.T, u *ui) *core.Server {
 
 func TestPickVersionWithArrows(t *testing.T) {
 	u := newTest(t)
+	u.press("enter")
+	u.see(t, "¿En qué Minecraft juegas tú?", "❯ Java", "Bedrock")
 	u.press("enter", "enter")
 	u.see(t, "Crear e iniciar", "última (26.4.1)")
 	u.press("down", "down", "enter")
@@ -85,7 +87,7 @@ func TestPickVersionWithArrows(t *testing.T) {
 
 func TestSearchVersions(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter", "down", "down", "enter", "1.20.6")
+	u.press("enter", "enter", "enter", "down", "down", "enter", "1.20.6")
 	rows := u.top().(*versionScreen).menu.shown()
 	if len(rows) != 2 || rows[0].label != "1.20.6" || !strings.Contains(rows[1].value, "snapshot") {
 		t.Fatalf("resultados: %+v", rows)
@@ -118,7 +120,7 @@ func TestEscAlwaysGoesBack(t *testing.T) {
 
 func TestNoCreateWithoutEULA(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter", "enter")
+	u.press("enter", "enter", "enter", "enter")
 	u.see(t, "aka.ms/MinecraftEULA", "❯ No acepto, volver")
 	u.press("enter")
 	if n := len(u.app.Servers()); n != 0 {
@@ -248,7 +250,7 @@ func backupsFull(u *ui, s *core.Server) *backupsScreen {
 func TestTypeKeepsVersion(t *testing.T) {
 	u := newTest(t)
 	u.versions["paper"] = []provider.Version{{ID: "26.4.1", Beta: true}, {ID: "26.1"}, {ID: "1.21"}}
-	u.press("enter", "enter")
+	u.press("enter", "enter", "enter")
 	c := u.top().(*create)
 	c.version = "1.20.1"
 	paper, _ := provider.Get("paper")
@@ -293,4 +295,39 @@ func TestBackupsMenu(t *testing.T) {
 	if l, _ := srv.Backups(); len(l) != 1 {
 		t.Fatal("borró sin confirmar")
 	}
+}
+
+func TestCreateForBedrock(t *testing.T) {
+	if why := provider.BedrockSystem(); why != "" {
+		t.Skip(why)
+	}
+	u := newTest(t)
+	u.versions["paper"] = []provider.Version{{ID: "26.4.1"}, {ID: "1.20.1"}}
+	u.versions["bedrock"] = []provider.Version{{ID: "1.26.71.1"}}
+	u.press("enter", "down", "enter")
+	c := u.top().(*create)
+	u.see(t, "¿Entran los de Java?", "no (se elige ahora", "servidor oficial de Bedrock", "1.26.71.1")
+	if !c.pure() || c.set.Bedrock || c.set.NonPremium || c.set.Port < core.DefaultBedrockPort || c.set.Port >= core.DefaultPort {
+		t.Errorf("Bedrock puro: %+v", c.set)
+	}
+	u.press("down", "down", "enter")
+	u.see(t, "¿Entran los de Java?", "Paper: ")
+	if !c.set.Bedrock || c.prov.ID() != "paper" {
+		t.Errorf("%+v", c.set)
+	}
+	c.version = "1.20.1"
+	u.press("up", "up", "up", "enter")
+	u.see(t, "necesita Minecraft 1.20.5")
+	u.press("esc", "enter", "enter", "enter", "down", "down", "down", "enter")
+	if c = u.top().(*create); !c.set.Bedrock || c.prov.ID() != "paper" {
+		t.Errorf("Java con Bedrock: %+v %s", c.set, c.prov.ID())
+	}
+	u.see(t, "¿Entran los de Bedrock?", "sí (celular")
+}
+
+func TestOfferBedrock(t *testing.T) {
+	u := newTest(t)
+	u.push(newServerScreen(u, testServer(t, u)))
+	u.press("down", "down", "enter")
+	u.see(t, "Dejar entrar a Bedrock", "pasará de Vanilla a Paper", "Volver")
 }

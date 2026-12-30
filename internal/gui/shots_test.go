@@ -14,10 +14,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 func shot(t *testing.T, u *ui, name string) {
@@ -140,7 +140,7 @@ func TestReadmeShots(t *testing.T) {
 		t.Skip("solo a mano")
 	}
 	t.Setenv("LANMODE_SHOTS", dir)
-	version.Version = "v1.0.0"
+	version.Version = "v1.1.0"
 	localAddresses = func() []string { return []string{"192.168.1.20"} }
 	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
 	if err != nil {
@@ -186,7 +186,7 @@ func TestReadmeShots(t *testing.T) {
 
 // banner es la portada del README.
 func banner() fyne.CanvasObject {
-	title := vbox(0, tag("Minecraft LAN Mode", 68, colCream, true),
+	title := vbox(0, tag("CraftEnCasa", 68, colCream, true),
 		tag("Tu servidor en casa, en pocos clics", 28, colCreamD, false))
 	return container.NewStack(planks(rgb(0x5A4127)), container.NewCenter(hbox(40,
 		container.NewCenter(logo(224)), container.NewCenter(title))))

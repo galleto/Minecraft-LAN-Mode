@@ -1,4 +1,4 @@
-module github.com/galleto/Minecraft-LAN-Mode
+module github.com/galleto/CraftEnCasa
 
 go 1.26.0
 
@@ -59,5 +59,5 @@ require (
 	golang.org/x/image v0.24.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/text v0.22.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
+	gopkg.in/yaml.v3 v3.0.1
 )

@@ -18,10 +18,41 @@ const (
 
 // Target es lo que hay que dejar pasar.
 type Target struct {
-	Port   int
-	Java   string // programa que escucha
-	Subnet string // red local, como 192.168.1.0/24
-	Iface  string
+	Port    int
+	Bedrock int    // puerto para jugadores de Bedrock, TCP y UDP; 0 si no hay
+	Java    string // programa que escucha
+	Subnet  string // red local, como 192.168.1.0/24
+	Iface   string
+}
+
+type hole struct {
+	port  int
+	proto string
+}
+
+func (t Target) holes() []hole {
+	out := []hole{{t.Port, "tcp"}}
+	if t.Bedrock != 0 && t.Bedrock != t.Port { // iguales en un servidor solo de Bedrock
+		out = append(out, hole{t.Bedrock, "tcp"})
+	}
+	if t.Bedrock != 0 {
+		out = append(out, hole{t.Bedrock, "udp"})
+	}
+	return out
+}
+
+// every da el peor resultado: basta un puerto cerrado para que alguien no entre.
+func (t Target) every(state func(hole) State) State {
+	worst := Open
+	for _, h := range t.holes() {
+		switch s := state(h); {
+		case s == Blocked:
+			return Blocked
+		case s == Unknown:
+			worst = Unknown
+		}
+	}
+	return worst
 }
 
 type Report struct {

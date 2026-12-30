@@ -81,3 +81,13 @@ func PortBusy(port int) bool {
 	c.Close()
 	return true
 }
+
+// UDPBusy usa solo la direccion del propio equipo, que tampoco provoca ese aviso.
+func UDPBusy(port int) bool {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+	if err != nil {
+		return true
+	}
+	c.Close()
+	return false
+}

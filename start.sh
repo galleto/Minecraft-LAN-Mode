@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Abre Minecraft LAN Mode en Linux.
+# Abre CraftEnCasa en Linux.
 #   ./start.sh         ventana si hay escritorio; si no, terminal
 #   ./start.sh --cli   siempre en la terminal
 set -u
@@ -15,22 +15,22 @@ window() { # si no se puede abrir la ventana, queda la terminal
   exit 1
 }
 
-if [ "$mode" = gui ] && [ -x ./lanmode ]; then
-  window ./lanmode "$@"
+if [ "$mode" = gui ] && [ -x ./craftencasa ]; then
+  window ./craftencasa "$@"
 fi
-if [ -x ./lanmode-cli ]; then
-  exec ./lanmode-cli "$@"
+if [ -x ./craftencasa-cli ]; then
+  exec ./craftencasa-cli "$@"
 fi
 if command -v go >/dev/null; then
   echo "Preparando la app (la primera vez puede tardar varios minutos)..."
   mkdir -p bin
   if [ "$mode" = gui ]; then
-    go build -o bin/lanmode ./cmd/lanmode && window ./bin/lanmode "$@"
+    go build -o bin/craftencasa ./cmd/craftencasa && window ./bin/craftencasa "$@"
     echo "No se pudo preparar la ventana (faltan gcc o librerías gráficas). Abriendo la terminal..."
   fi
-  go build -o bin/lanmode-cli ./cmd/lanmode-cli && exec ./bin/lanmode-cli "$@"
+  go build -o bin/craftencasa-cli ./cmd/craftencasa-cli && exec ./bin/craftencasa-cli "$@"
   exit 1
 fi
 echo "Aquí solo está el código fuente. Descarga la app lista para usar en:"
-echo "  https://github.com/galleto/Minecraft-LAN-Mode/releases"
+echo "  https://github.com/galleto/CraftEnCasa/releases"
 exit 1

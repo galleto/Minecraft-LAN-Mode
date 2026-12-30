@@ -12,9 +12,9 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/lan"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 var localAddresses = lan.Addresses // las capturas del README enseñan otra
@@ -205,6 +205,14 @@ type panelTab struct {
 	change, changeType                *widget.Button
 	wall                              *fyne.Container
 	seen                              *line
+	bedrock                           fyne.CanvasObject
+	bedrockAddr                       *line
+	bedrockPort                       int
+	bedrockOn                         bool
+	offer                             *fyne.Container
+	offerBtn                          *widget.Button
+	offerHelp                         *line
+	canOffer                          bool
 	warning                           fyne.CanvasObject
 }
 
@@ -231,6 +239,15 @@ func newPanelTab(p *serverPage) *panelTab {
 	})
 	address := card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.seen, t.local, t.others)))
 
+	t.bedrockAddr = newLine("", 20, colText, true)
+	t.bedrock = card(vbox(6, newLine("Desde celular, tablet o Minecraft para Windows", 13, colDim, false), t.bedrockAddr,
+		flush(para(core.BedrockHow)), hint(core.BedrockConsoles)))
+	t.bedrock.Hide()
+	t.offerBtn = button("Dejarlos entrar", nil, t.letBedrockIn)
+	t.offerHelp = newLine("", 12, colDim, false)
+	t.offer = card(container.NewBorder(nil, nil, nil, centerV(t.offerBtn), centerV(vbox(1, newLine(core.AddBedrock, 14, colText, true), t.offerHelp))))
+	t.offer.Hide()
+
 	t.playing, t.names = newLine("Jugando ahora", 16, colText, true), vbox(6)
 	t.version, t.mode, t.diff = newLine("", 14, colText, false), newLine("", 14, colText, false), newLine("", 14, colText, false)
 	t.ram, t.account = newLine("", 14, colText, false), newLine("", 14, colText, false)
@@ -242,7 +259,7 @@ func newPanelTab(p *serverPage) *panelTab {
 	facts := card(vbox(9, newLine("Detalles", 16, colText, true),
 		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil), hbox(6, t.changeType, t.change)))
 	t.warning = notice(core.NonPremiumWarning, colGold)
-	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address,
+	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address, t.bedrock, t.offer,
 		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
 	t.shown = "-"
 	t.load()
@@ -254,7 +271,11 @@ func (t *panelTab) load() {
 	if err != nil {
 		return
 	}
-	t.max, t.port = set.MaxPlayers, set.Port
+	t.max, t.port, t.bedrockOn, t.bedrockPort = set.MaxPlayers, set.Port, set.Bedrock, set.BedrockPort
+	if t.bedrockPort == 0 {
+		t.bedrockPort = core.DefaultBedrockPort
+	}
+	t.canOffer = t.p.srv.CanOfferBedrock()
 	t.mode.set(core.Label(core.Gamemodes, set.Gamemode), colText)
 	t.diff.set(core.Label(core.Difficulties, set.Difficulty), colText)
 	t.ram.set(gigas(set.RAMMB), colText)
@@ -262,8 +283,20 @@ func (t *panelTab) load() {
 	if set.NonPremium {
 		account = "Premium y no premium"
 	}
+	if t.p.srv.Snapshot().Pure() {
+		account = "De Microsoft, gratuitas"
+		t.ram.set("La que necesite", colText)
+	}
 	t.account.set(account, colText)
 	visible(t.warning, set.NonPremium)
+}
+
+func (t *panelTab) letBedrockIn() {
+	t.p.u.ask(core.AddBedrock, t.p.srv.BedrockAskText(), "Dejarlos entrar", false, func() {
+		if err := t.p.srv.LetBedrockIn(); err != nil {
+			t.p.u.fail(err)
+		}
+	})
 }
 
 func gigas(mb int) string {
@@ -334,12 +367,18 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	if online {
 		title = "Tus amigos entran con"
 	}
+	full := func(ip string) string {
+		if v.Pure() {
+			return ip // el puerto se escribe aparte
+		}
+		return fmt.Sprintf("%s:%d", ip, t.port)
+	}
 	if len(ips) > 0 {
-		addr = fmt.Sprintf("%s:%d", ips[0], t.port)
+		addr = full(ips[0])
 		if len(ips) > 1 {
 			var o []string
 			for _, ip := range ips[1:] {
-				o = append(o, fmt.Sprintf("%s:%d", ip, t.port))
+				o = append(o, full(ip))
 			}
 			others = "Si no les funciona: " + strings.Join(o, " o ")
 		}
@@ -355,7 +394,12 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		c = colGreen
 	}
 	t.addr.set(addr, c)
-	t.local.set(fmt.Sprintf("Tú, en este equipo: localhost:%d", t.port), colDim)
+	if v.Pure() {
+		t.local.set(fmt.Sprintf("Puerto: %d", t.port), colText)
+		t.seen.set(core.BedrockHow, colDim)
+	} else {
+		t.local.set(fmt.Sprintf("Tú, en este equipo: localhost:%d", t.port), colDim)
+	}
 	t.others.set(others, colDim)
 	visible(t.others, others != "")
 	if len(ips) > 0 != !t.copyBtn.Disabled() {
@@ -366,9 +410,29 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		}
 	}
 
+	if len(ips) > 0 {
+		t.bedrockAddr.set(core.BedrockAddress(ips[0], t.bedrockPort), c)
+	}
+	if show := t.canOffer; t.offer.Visible() != show {
+		visible(t.offer, show)
+		t.root.Refresh()
+	}
+	help := core.BedrockShort + ", en el mismo mundo"
+	if v.State != core.Stopped {
+		help = "Detén el servidor para activarlo"
+		t.offerBtn.Disable()
+	} else {
+		t.offerBtn.Enable()
+	}
+	t.offerHelp.set(help, colDim)
+	if show := t.bedrockOn && len(ips) > 0; t.bedrock.Visible() != show {
+		visible(t.bedrock, show)
+		t.root.Refresh()
+	}
+
 	t.version.set(providerName(v.Provider)+" "+v.Version, colText)
-	visible(t.change, v.State == core.Stopped)
-	visible(t.changeType, v.State == core.Stopped)
+	visible(t.change, v.State == core.Stopped && !v.Pure())
+	visible(t.changeType, v.State == core.Stopped && !v.Pure())
 	visible(t.seen, online && len(ips) > 0)
 	t.playing.set(fmt.Sprintf("Jugando ahora  %d de %d", len(v.Players), t.max), colText)
 	key := fmt.Sprint(v.State, v.Players)
@@ -403,7 +467,8 @@ func avatar(name string, size float32) fyne.CanvasObject {
 	}
 	bg := box(tones[uint(h)%uint(len(tones))], size/6)
 	bg.SetMinSize(fyne.NewSize(size, size))
-	letter := canvas.NewText(strings.ToUpper(string([]rune(name + "?")[:1])), colInk)
+	first := []rune(strings.TrimPrefix(name, ".") + "?")[:1] // los de Bedrock llevan un punto
+	letter := canvas.NewText(strings.ToUpper(string(first)), colInk)
 	letter.TextStyle.Bold = true
 	letter.TextSize = size * .55
 	return container.NewCenter(container.NewStack(bg, container.NewCenter(letter)))

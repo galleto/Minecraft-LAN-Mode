@@ -69,3 +69,6 @@ var appIcon = func() fyne.Resource {
 	}
 	return fyne.NewStaticResource("icono.png", b.Bytes())
 }()
+
+// phoneIcon es un dibujo propio: Fyne no trae ninguno de celular.
+var phoneIcon = fyne.NewStaticResource("celular.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M8 1h8a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zM8 4v14h8V4zM11 19.5v1.5h2v-1.5z"/></svg>`))

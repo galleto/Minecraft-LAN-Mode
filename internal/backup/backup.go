@@ -29,16 +29,58 @@ type Progress func(done, total int64)
 
 // Create comprime las carpetas dirs en dst; cada una queda en la raiz con su nombre.
 // Nadie debe estar escribiendo en ellas. Si falla o se cancela no queda nada.
-func Create(ctx context.Context, dirs []string, dst string, m Meta, p Progress) (err error) {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	c := &counter{ctx: ctx, report: p}
+func Create(ctx context.Context, dirs []string, dst string, m Meta, p Progress) error {
+	total := int64(0)
 	for _, dir := range dirs {
-		if err := walk(dir, func(_ string, i fs.FileInfo) error { c.total += i.Size(); return nil }); err != nil {
+		if err := walk(dir, func(_ string, i fs.FileInfo) error { total += i.Size(); return nil }); err != nil {
 			return err
 		}
 	}
+	return create(ctx, dst, m, total, p, func(z *zip.Writer, c *counter) error {
+		for _, dir := range dirs {
+			base := filepath.Dir(dir)
+			err := walk(dir, func(p string, i fs.FileInfo) error {
+				rel, err := filepath.Rel(base, p)
+				if err != nil {
+					return err
+				}
+				return add(z, c, filepath.ToSlash(rel), p, i.ModTime(), -1)
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// File es un archivo del que solo se copian los primeros Size bytes.
+type File struct {
+	Path, Name string // en el disco y dentro de la copia, con "/"
+	Size       int64
+}
+
+// CreateFiles es como Create, para un mundo que se sigue usando.
+func CreateFiles(ctx context.Context, files []File, dst string, m Meta, p Progress) error {
+	total := int64(0)
+	for _, f := range files {
+		total += f.Size
+	}
+	return create(ctx, dst, m, total, p, func(z *zip.Writer, c *counter) error {
+		for _, f := range files {
+			if err := add(z, c, f.Name, f.Path, time.Now(), f.Size); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func create(ctx context.Context, dst string, m Meta, total int64, p Progress, fill func(*zip.Writer, *counter) error) (err error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	c := &counter{ctx: ctx, report: p, total: total}
 	comment, err := json.Marshal(m)
 	if err != nil {
 		return err
@@ -63,11 +105,8 @@ func Create(ctx context.Context, dirs []string, dst string, m Meta, p Progress) 
 	if err := z.SetComment(string(comment)); err != nil {
 		return err
 	}
-	for _, dir := range dirs {
-		base := filepath.Dir(dir)
-		if err := walk(dir, func(p string, i fs.FileInfo) error { return add(z, c, base, p, i) }); err != nil {
-			return err
-		}
+	if err := fill(z, c); err != nil {
+		return err
 	}
 	return z.Close()
 }
@@ -92,16 +131,13 @@ func walk(dir string, fn func(string, fs.FileInfo) error) error {
 	})
 }
 
-func add(z *zip.Writer, c *counter, base, path string, info fs.FileInfo) error {
-	rel, err := filepath.Rel(base, path)
-	if err != nil {
-		return err
-	}
+// add copia el archivo entero o, si limit no es negativo, exactamente ese principio.
+func add(z *zip.Writer, c *counter, name, path string, modified time.Time, limit int64) error {
 	in, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// Al salir un jugador, Minecraft sustituye su archivo: falta un instante.
 		time.Sleep(100 * time.Millisecond)
-		if in, err = os.Open(path); errors.Is(err, fs.ErrNotExist) {
+		if in, err = os.Open(path); errors.Is(err, fs.ErrNotExist) && limit < 0 {
 			return nil
 		}
 	}
@@ -109,8 +145,12 @@ func add(z *zip.Writer, c *counter, base, path string, info fs.FileInfo) error {
 		return err
 	}
 	defer in.Close()
-	w, err := z.CreateHeader(&zip.FileHeader{Name: filepath.ToSlash(rel), Method: zip.Deflate, Modified: info.ModTime()})
+	w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: modified})
 	if err != nil {
+		return err
+	}
+	if limit >= 0 {
+		_, err = io.CopyN(w, io.TeeReader(in, c), limit)
 		return err
 	}
 	_, err = io.Copy(w, io.TeeReader(in, c))

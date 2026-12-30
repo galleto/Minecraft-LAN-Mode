@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 func put(t *testing.T, dir, name, text string) {

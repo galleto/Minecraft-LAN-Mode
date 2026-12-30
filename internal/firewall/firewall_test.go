@@ -104,6 +104,32 @@ func TestFirewalld(t *testing.T) {
 	}
 }
 
+func TestBedrockPort(t *testing.T) {
+	x := target
+	x.Bedrock = 19132
+	on := winPolicy{on: true, profiles: 2}
+	win := func(port string, proto int) winRule {
+		return winRule{inbound: true, allow: true, enabled: true, protocol: proto, profiles: allProfiles, ports: port}
+	}
+	java, tcp, udp := win("25565", 6), win("19132", 6), win("19132", 17)
+	if windowsState(on, []winRule{java, tcp}, x) != Blocked || windowsState(on, []winRule{java, tcp, udp}, x) != Open {
+		t.Error("Windows: hacen falta los tres")
+	}
+	line := func(proto, port string) string {
+		return "### tuple ### allow " + proto + " " + port + " 0.0.0.0/0 any 192.168.1.0/24 in\n"
+	}
+	const drop = "DEFAULT_INPUT_POLICY=DROP"
+	if some := line("tcp", "25565") + line("tcp", "19132"); ufwState(some, drop, x) != Blocked || ufwState(some+line("udp", "19132"), drop, x) != Open {
+		t.Error("ufw: hacen falta los tres")
+	}
+	if got := ufwAllow(x); len(got) != 3 || strings.Count(got[2], "ufw prepend allow from 192.168.1.0/24") != 3 {
+		t.Error(got)
+	}
+	if got := firewalldAllow(x, "")[2]; strings.Count(got, "--permanent") != 3 || !strings.Contains(got, `port="19132" protocol="udp"`) {
+		t.Error(got)
+	}
+}
+
 func TestQuoting(t *testing.T) {
 	if got := quote("/a b/it's"); got != `'/a b/it'\''s'` {
 		t.Error(got)
@@ -127,7 +153,7 @@ func TestAllowForReal(t *testing.T) {
 		t.Skip("cambia el firewall: LANMODE_FIREWALL_TEST=1")
 	}
 	x := target
-	x.Port = 25599
+	x.Port, x.Bedrock = 25599, 25598
 	x.Java = filepath.Join(t.TempDir(), "java.exe")
 	if err := os.WriteFile(x.Java, nil, 0o755); err != nil {
 		t.Fatal(err)
@@ -165,5 +191,12 @@ func TestLongPath(t *testing.T) {
 	}
 	if longPath("/no/existe") != "/no/existe" {
 		t.Error("debe devolver la misma ruta")
+	}
+}
+
+func TestOnlyBedrock(t *testing.T) {
+	h := Target{Port: 19132, Bedrock: 19132}.holes()
+	if len(h) != 2 || h[0] != (hole{19132, "tcp"}) || h[1] != (hole{19132, "udp"}) {
+		t.Error(h)
 	}
 }

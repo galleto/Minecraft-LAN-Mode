@@ -1,14 +1,14 @@
 package core
 
 import (
-	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
+	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/lan"
 )
 
 // FirewallTarget es lo que el firewall tiene que dejar pasar para este servidor.
 func (s *Server) FirewallTarget() firewall.Target {
 	s.mu.Lock()
-	t := firewall.Target{Port: s.port, Java: s.java}
+	t := firewall.Target{Port: s.port, Bedrock: s.bedrock, Java: s.java}
 	s.mu.Unlock()
 	t.Subnet, t.Iface = lan.Main()
 	return t
@@ -21,7 +21,7 @@ func (s *Server) CheckFirewall() firewall.Report {
 	r := firewall.Check(t)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r.State == firewall.Unknown && s.profile.Firewall == t.Port {
+	if r.State == firewall.Unknown && s.profile.Firewall == t.Port && (t.Bedrock == 0 || s.profile.BedrockFirewall == t.Bedrock) {
 		r.State = firewall.Open
 	}
 	return r
@@ -45,7 +45,7 @@ func firewallName(r firewall.Report) string {
 	return r.Name
 }
 
-const FirewallAsk = "Se abrirá solo el puerto de este servidor y solo para tu red local. No se toca el router ni queda nada abierto a internet. El sistema te pedirá permiso de administrador."
+const FirewallAsk = "Se abrirá solo lo que usa este servidor y solo para tu red local. No se toca el router ni queda nada abierto a internet. El sistema te pedirá permiso de administrador."
 
 // AllowFirewall abre el puerto; el sistema pide el permiso en su propia ventana.
 func (s *Server) AllowFirewall() error {
@@ -59,7 +59,7 @@ func (s *Server) AllowFirewall() error {
 func (s *Server) FirewallAllowed() error {
 	s.mu.Lock()
 	p := s.profile
-	p.Firewall = s.port
+	p.Firewall, p.BedrockFirewall = s.port, s.bedrock
 	s.mu.Unlock()
 	return s.saveProfile(p)
 }

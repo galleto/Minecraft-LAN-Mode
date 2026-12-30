@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // CreateFromWorld crea un servidor con una copia del mundo w. Si w trae los datos

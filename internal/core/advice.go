@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // Textos y calculos que la ventana y la terminal muestran igual.
@@ -104,6 +104,9 @@ func (s *Server) DescribeChange(all []provider.Version, to provider.Provider, ve
 		case v.Provider == "fabric" && s.hasFiles("mods", ".jar"):
 			c.Risks = append(c.Risks, "Los mods solo funcionan en Fabric: lo que venga de ellos desaparecerá del mundo.")
 		}
+	}
+	if set, err := s.Settings(); err == nil && set.Bedrock && BedrockReason(to.ID(), version) != "" {
+		c.Risks = append(c.Risks, "Los jugadores de Bedrock dejarán de poder entrar.")
 	}
 	c.Risks = append(c.Risks, VersionRisks(all, to.Name(), version)...)
 	if version != v.Version {

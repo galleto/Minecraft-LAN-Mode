@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // Usa servidores de verdad: LANMODE_REAL es la carpeta de datos (puede traer ya java/)

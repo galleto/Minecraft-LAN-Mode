@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // sampleWorld tiene lo minimo: Data{LevelName:"Isla", hardcore:1}.

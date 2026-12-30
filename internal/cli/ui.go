@@ -17,8 +17,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 const (
@@ -342,7 +342,7 @@ func (u *ui) bar(done, total int64, w int) string {
 func (u *ui) View() tea.View {
 	v := tea.NewView(u.render())
 	v.AltScreen = true
-	v.WindowTitle = "Minecraft LAN Mode"
+	v.WindowTitle = "CraftEnCasa"
 	return v
 }
 
@@ -361,7 +361,7 @@ func (u *ui) draw() string {
 	top, help := u.top(), []hint(nil)
 	var body string
 
-	header := u.th.Selected.Render("Minecraft LAN Mode")
+	header := u.th.Selected.Render("CraftEnCasa")
 	for _, s := range u.stack {
 		if t := s.title(); t != "" {
 			header += u.th.Dim.Render(" › ") + t

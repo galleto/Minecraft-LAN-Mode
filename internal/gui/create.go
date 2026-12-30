@@ -13,12 +13,12 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/sysinfo"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/world"
+	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/sysinfo"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 // createPage reune todo lo necesario para un servidor nuevo.
@@ -27,6 +27,7 @@ type createPage struct {
 	root    *fyne.Container
 	scroll  *container.Scroll
 	prov    provider.Provider
+	bedrock bool // quien lo crea juega en Bedrock
 	set     core.Settings
 	version string // vacia: la recomendada
 	loadErr error
@@ -55,6 +56,7 @@ func (c *createPage) reset() {
 	if c.world != nil {
 		c.world.Close()
 	}
+	c.bedrock, c.prov = false, provider.All()[0]
 	c.world, c.owner, c.version, c.eula, c.more, c.busy, c.scroll = nil, "", "", false, false, false, nil
 	c.set = core.DefaultSettings()
 	_, c.set.RAMMB = sysinfo.ServerRAM(sysinfo.MemoryMB())
@@ -92,6 +94,50 @@ func (c *createPage) setType(p provider.Provider) {
 	c.askVersions()
 }
 
+// setEdition elige Java o Bedrock; both deja entrar tambien a los de la otra.
+func (c *createPage) setEdition(bedrock, both bool) {
+	if bedrock && c.pureReason() != "" {
+		both = true
+	}
+	before := c.pure()
+	c.bedrock, c.set.Bedrock = bedrock, both
+	next := c.prov
+	switch {
+	case both:
+		next, _ = provider.Get("paper")
+	case bedrock:
+		next, _ = provider.Get(provider.BedrockID)
+	case before:
+		next = provider.All()[0]
+	}
+	c.prov = next
+	if pure := c.pure(); pure != before {
+		c.set.NonPremium, c.set.Port = !pure, c.u.app.FreePort()
+		if pure {
+			c.set.Port = c.u.app.FreeBedrockPort()
+			if c.set.Gamemode == "spectator" {
+				c.set.Gamemode = "survival"
+			}
+		}
+	}
+	c.version = ""
+	c.setType(next)
+}
+
+// pure: el servidor oficial de Bedrock, sin nada de Java.
+func (c *createPage) pure() bool { return c.prov.ID() == provider.BedrockID }
+
+// pureReason explica por que no se puede; vacio si se puede.
+func (c *createPage) pureReason() string {
+	if c.world != nil {
+		return "tu mundo es de Java, así que entran los dos"
+	}
+	if why := provider.BedrockSystem(); why != "" {
+		return why + ": se usará uno de Java en el que entran los dos"
+	}
+	return ""
+}
+
 func (c *createPage) chosen() string {
 	switch {
 	case c.version != "" || c.versions() == nil:
@@ -109,7 +155,7 @@ func (c *createPage) build() {
 	if len(c.u.app.Servers()) == 0 {
 		title, sub = "Crea tu primer servidor", "En un par de clics tus amigos podrán entrar desde la misma red."
 	}
-	f := form{set: &c.set, enabled: true, changed: c.changed}
+	f := form{set: &c.set, enabled: true, changed: c.changed, pure: c.pure()}
 
 	fresh := choiceCard("Mundo nuevo", "Empezar de cero", theme.ContentAddIcon(), c.world == nil, func() {
 		if c.world != nil {
@@ -122,24 +168,53 @@ func (c *createPage) build() {
 	}
 	bring := choiceCard("Importar mi mundo", importSub, theme.FolderOpenIcon(), c.world != nil, func() { c.u.pickWorld(c.load) })
 
-	types := make([]fyne.CanvasObject, 0, 3)
-	for _, p := range provider.All() {
-		types = append(types, choiceCard(p.Name(), p.About(), nil, p == c.prov, func() { c.setType(p) }))
+	java := choiceCard("Java", core.JavaEdition, theme.ComputerIcon(), !c.bedrock, func() { c.setEdition(false, false) })
+	bedrock := choiceCard("Bedrock", core.BedrockEdition, phoneIcon, c.bedrock, func() { c.setEdition(true, false) })
+	var also fyne.CanvasObject
+	if c.bedrock {
+		t, help := newToggle(c.set.Bedrock, func(on bool) { c.setEdition(true, on) }), core.AddJavaHelp
+		if why := c.pureReason(); why != "" {
+			t.off, help = true, capital(why)
+		}
+		also = setting(core.AddJava, help, t)
+	} else {
+		also = setting(core.AddBedrock, core.BedrockShort+", en el mismo mundo", newToggle(c.set.Bedrock, func(on bool) { c.setEdition(false, on) }))
 	}
-	basic := []fyne.CanvasObject{f.name(),
-		vbox(8, newLine("Tipo de servidor", 14, colText, true), pad(container.New(columns{8}, types...), 1, 1))}
+	edition := card(vbox(12, newLine(core.EditionAsk, 16, colText, true), pad(container.New(columns{12}, java, bedrock), 1, 1), also))
+
+	basic := []fyne.CanvasObject{f.name()}
+	if c.pure() {
+		basic = append(basic, setting("Servidor oficial de Bedrock", core.BedrockPure, vbox(0)), setting("Cuentas", core.BedrockAccounts, vbox(0)))
+	} else if c.set.Bedrock {
+		basic = append(basic, setting("Tipo de servidor: Paper", core.BedrockUses, vbox(0)))
+	} else {
+		types := make([]fyne.CanvasObject, 0, 3)
+		for _, p := range provider.All() {
+			types = append(types, choiceCard(p.Name(), p.About(), nil, p == c.prov, func() { c.setType(p) }))
+		}
+		basic = append(basic, vbox(8, newLine("Tipo de servidor", 14, colText, true), pad(container.New(columns{8}, types...), 1, 1)))
+	}
 	c.verText, c.verSub = tag("", 14, colText, true), newLine("", 12, colDim, false)
-	basic = append(basic, container.NewBorder(nil, nil, nil, hbox(12, centerV(c.verText), button("Cambiar", nil, func() {
-		c.u.pickVersion(c.prov, c.chosen(), func(id string) { c.version = id; c.changed() })
-	})), centerV(vbox(1, newLine("Versión de Minecraft", 14, colText, true), c.verSub))))
+	pick := hbox(12, centerV(c.verText))
+	if !c.pure() {
+		pick.Add(button("Cambiar", nil, func() {
+			c.u.pickVersion(c.prov, c.chosen(), func(id string) { c.version = id; c.changed() })
+		}))
+	}
+	basic = append(basic, container.NewBorder(nil, nil, nil, pick, centerV(vbox(1, newLine("Versión de Minecraft", 14, colText, true), c.verSub))))
 	if c.world != nil && c.world.HasOwner {
 		basic = append(basic, setting("Tu nombre de jugador", "Para conservar tu inventario y tu posición. Igual que en el juego",
 			f.entry(220, c.owner, "Vacío: no conservar", func(s string) { c.owner = strings.TrimSpace(s) })))
 	}
-	basic = append(basic, f.nonPremium())
+	if !c.pure() {
+		basic = append(basic, f.nonPremium())
+	}
 
 	page := vbox(12, pad(vbox(2, newLine(title, 27, colCream, true), newLine(sub, 14, colCreamD, false)), 4, 2),
-		pad(container.New(columns{12}, fresh, bring), 1, 1))
+		edition)
+	if !c.pure() { // importar es para mundos de Java
+		page.Add(pad(container.New(columns{12}, fresh, bring), 1, 1))
+	}
 	if c.world != nil {
 		v := show(c.world.Version)
 		if v == "" {
@@ -156,7 +231,7 @@ func (c *createPage) build() {
 		icon = theme.MenuDropDownIcon()
 	}
 	more := newPress(pad(container.NewBorder(nil, nil, widget.NewIcon(icon), nil,
-		pad(newLine("Más ajustes: modo, dificultad, memoria, semilla…", 14, colText, true), 0, 8)), 12, 16), func() { c.more = !c.more; c.build() })
+		pad(newLine("Más ajustes: modo, dificultad, semilla, puerto…", 14, colText, true), 0, 8)), 12, 16), func() { c.more = !c.more; c.build() })
 	more.fill, more.radius = colCard, 12
 	page.Add(more)
 	if c.more {
@@ -164,7 +239,7 @@ func (c *createPage) build() {
 		if c.world == nil {
 			page.Add(section("Mundo", f.world()...))
 		}
-		page.Add(section("Equipo y acceso", f.ram(), f.whitelist(), f.port()))
+		page.Add(section("Equipo y acceso", f.access()...))
 	}
 
 	check := widget.NewCheck("He leído y acepto la EULA de Minecraft", func(on bool) { c.eula = on; c.changed() })
@@ -234,6 +309,9 @@ func (c *createPage) changed() {
 	case isSnapshot(c.versions(), v):
 		sub = core.SnapshotWarning
 	}
+	if c.pure() && v != "" {
+		sub = "La última: es la que usan los celulares al día"
+	}
 	c.verText.set(text, colText)
 	c.verSub.set(sub, colDim)
 
@@ -260,6 +338,8 @@ func (c *createPage) changed() {
 		problem, tone = capital(core.CheckPlayerName(c.owner).Error()), colRed
 	} else if v == "" {
 		problem = "Hace falta internet para elegir la versión"
+	} else if why := core.BedrockReason(c.prov.ID(), v); c.set.Bedrock && why != "" {
+		problem, tone = "Bedrock "+why, colRed
 	} else if !c.eula {
 		problem = "Marca la casilla para poder crear el servidor"
 	}

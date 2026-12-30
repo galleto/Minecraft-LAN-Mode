@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/sysinfo"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 )
 
 const ramStep = 512
@@ -21,6 +21,9 @@ type settingsScreen struct {
 	creating bool // el servidor aun no existe: no hay jugadores que perder
 	save     func(core.Settings) tea.Cmd
 	menu     menu
+
+	pure      bool   // servidor solo de Bedrock
+	noBedrock string // por que no pueden entrar los de Bedrock
 }
 
 func newSettings(u *ui, set core.Settings, hasWorld bool, save func(core.Settings) tea.Cmd) *settingsScreen {
@@ -94,18 +97,26 @@ func (s *settingsScreen) rows() []item {
 	})
 	ram.value = fmt.Sprintf("%.1f de %.1f GB  %s", float64(s.set.RAMMB)/1024, float64(most)/1024, s.ramBar(most))
 
+	modes, usual := core.Gamemodes, core.DefaultPort
+	if s.pure {
+		modes, usual = core.BedrockGamemodes, core.DefaultBedrockPort
+	}
 	items := []item{
 		{key: "save", icon: s.u.th.Accent.Render("✓"), label: "Guardar", enter: s.trySave},
 		{key: "name", label: "Nombre", value: s.set.Name, gap: true, enter: func() tea.Cmd { editName(s.u, &s.set); return nil }},
-		s.optionRow("mode", "Modo de juego", core.Gamemodes, &s.set.Gamemode),
+		s.optionRow("mode", "Modo de juego", modes, &s.set.Gamemode),
 		s.optionRow("diff", "Dificultad", core.Difficulties, &s.set.Difficulty),
 		s.numberRow("max", "Máximo de jugadores", "Máximo de jugadores, de 1 a 200:", &s.set.MaxPlayers,
 			func(dir int) { s.set.MaxPlayers = min(max(1, s.set.MaxPlayers+dir), 200) }),
 		toggleRow("pvp", "PvP", &s.set.PvP),
 		nonPremiumRow(s.u, &s.set),
+		s.bedrockRow(),
 		toggleRow("white", "Whitelist", &s.set.Whitelist),
 		ram,
-		s.numberRow("port", "Puerto", "Puerto, de 1024 a 65535 (lo normal es 25565):", &s.set.Port, nil),
+		s.numberRow("port", "Puerto", fmt.Sprintf("Puerto, de 1024 a 65535 (lo normal es %d):", usual), &s.set.Port, nil),
+	}
+	if s.creating {
+		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "bedrock" }) // se elige despues
 	}
 	if !s.hasWorld {
 		seed := s.set.Seed
@@ -122,7 +133,18 @@ func (s *settingsScreen) rows() []item {
 			}},
 			s.optionRow("type", "Tipo de mundo", core.WorldTypes, &s.set.WorldType))
 	}
+	if s.pure {
+		items = slices.DeleteFunc(items, func(i item) bool { return slices.Contains([]string{"premium", "bedrock", "ram", "type"}, i.key) })
+	}
 	return items
+}
+
+func (s *settingsScreen) bedrockRow() item {
+	if s.noBedrock == "" {
+		return toggleRow("bedrock", core.BedrockTitle, &s.set.Bedrock)
+	}
+	return item{key: "bedrock", label: core.BedrockTitle, value: "no",
+		enter: func() tea.Cmd { return s.u.notify("Bedrock "+s.noBedrock, true) }}
 }
 
 func (s *settingsScreen) ramBar(most int) string {
@@ -155,6 +177,10 @@ func (s *settingsScreen) view(w, h int) string {
 	case i >= len(s.menu.items):
 	case s.menu.items[i].key == "premium" && s.set.NonPremium:
 		note = "▲ " + core.NonPremiumWarning
+	case s.menu.items[i].key == "bedrock" && s.noBedrock != "":
+		note = "Para celulares, este servidor " + s.noBedrock + "."
+	case s.menu.items[i].key == "bedrock":
+		note = core.BedrockShort + ". " + core.BedrockAsk
 	case s.menu.items[i].key == "white":
 		note = "Con la whitelist solo entran los jugadores que tú añadas en Jugadores."
 	case s.menu.items[i].key == "mode":

@@ -11,8 +11,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/sysinfo"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 )
 
 // form crea los controles de los ajustes; los comparten Ajustes y Nuevo servidor.
@@ -20,6 +20,7 @@ type form struct {
 	set     *core.Settings
 	enabled bool
 	changed func()
+	pure    bool // servidor solo de Bedrock
 }
 
 // setting es una fila: nombre y explicacion a la izquierda, control a la derecha.
@@ -76,8 +77,12 @@ func (f form) nonPremium() fyne.CanvasObject {
 }
 
 func (f form) game() []fyne.CanvasObject {
+	modes := core.Gamemodes
+	if f.pure {
+		modes = core.BedrockGamemodes
+	}
 	return []fyne.CanvasObject{
-		setting("Modo de juego", "Para quien entra por primera vez", f.options(core.Gamemodes, &f.set.Gamemode)),
+		setting("Modo de juego", "Para quien entra por primera vez", f.options(modes, &f.set.Gamemode)),
 		setting("Dificultad", "", f.options(core.Difficulties, &f.set.Difficulty)),
 		setting("PvP", "Los jugadores pueden atacarse", f.toggle(&f.set.PvP)),
 		setting("Máximo de jugadores", "", f.number(90, &f.set.MaxPlayers)),
@@ -85,10 +90,19 @@ func (f form) game() []fyne.CanvasObject {
 }
 
 func (f form) world() []fyne.CanvasObject {
-	return []fyne.CanvasObject{
-		setting("Semilla", "Vacía para una al azar", f.entry(300, f.set.Seed, "al azar", func(s string) { f.set.Seed = strings.TrimSpace(s) })),
-		setting("Tipo de mundo", "", f.options(core.WorldTypes, &f.set.WorldType)),
+	seed := setting("Semilla", "Vacía para una al azar", f.entry(300, f.set.Seed, "al azar", func(s string) { f.set.Seed = strings.TrimSpace(s) }))
+	if f.pure {
+		return []fyne.CanvasObject{seed}
 	}
+	return []fyne.CanvasObject{seed, setting("Tipo de mundo", "", f.options(core.WorldTypes, &f.set.WorldType))}
+}
+
+// access: el servidor de Bedrock usa la memoria que necesita, sin limite que elegir.
+func (f form) access() []fyne.CanvasObject {
+	if f.pure {
+		return []fyne.CanvasObject{f.whitelist(), f.port()}
+	}
+	return []fyne.CanvasObject{f.ram(), f.whitelist(), f.port()}
 }
 
 func (f form) whitelist() fyne.CanvasObject {
@@ -96,7 +110,11 @@ func (f form) whitelist() fyne.CanvasObject {
 }
 
 func (f form) port() fyne.CanvasObject {
-	return setting("Puerto", "Lo normal es 25565", f.number(110, &f.set.Port))
+	usual := core.DefaultPort
+	if f.pure {
+		usual = core.DefaultBedrockPort
+	}
+	return setting("Puerto", fmt.Sprintf("Lo normal es %d", usual), f.number(110, &f.set.Port))
 }
 
 func (f form) ram() fyne.CanvasObject {
@@ -149,13 +167,18 @@ func (t *settingsTab) load() {
 
 func (t *settingsTab) build() {
 	stopped := t.p.srv.Snapshot().State == core.Stopped
-	f := form{set: &t.now, enabled: stopped, changed: t.changed}
+	f := form{set: &t.now, enabled: stopped, changed: t.changed, pure: t.p.srv.Snapshot().Pure()}
 	list := vbox(12)
 	if !stopped {
 		list.Add(notice("Detén el servidor para cambiar los ajustes.", colSky))
 	}
-	list.Add(section("Servidor", f.name(), f.ram(), f.port()))
-	list.Add(section("Quién puede entrar", f.nonPremium(), f.whitelist()))
+	if f.pure {
+		list.Add(section("Servidor", f.name(), f.port()))
+		list.Add(section("Quién puede entrar", setting("Cuentas", core.BedrockAccounts, vbox(0)), f.whitelist()))
+	} else {
+		list.Add(section("Servidor", f.name(), f.ram(), f.port()))
+		list.Add(section("Quién puede entrar", f.nonPremium(), t.bedrock(f), f.whitelist()))
+	}
 	list.Add(section("Juego", f.game()...))
 	if !t.p.srv.HasWorld() {
 		list.Add(section("Mundo", f.world()...))
@@ -186,6 +209,14 @@ func (t *settingsTab) build() {
 	t.root.Refresh()
 }
 
+func (t *settingsTab) bedrock(f form) fyne.CanvasObject {
+	v, help := t.p.srv.Snapshot(), core.BedrockShort
+	if why := core.BedrockReason(v.Provider, v.Version); why != "" {
+		f.enabled, help = false, capital(why)
+	}
+	return setting(core.BedrockTitle, help, f.toggle(&t.now.Bedrock))
+}
+
 func (t *settingsTab) changed() {
 	visible(t.bar, t.dirty() && t.p.srv.Snapshot().State == core.Stopped)
 	if err := t.now.Validate(); err != nil {
@@ -201,6 +232,10 @@ func (t *settingsTab) trySave() {
 	if t.p.srv.HasWorld() && t.now.NonPremium != t.saved.NonPremium {
 		t.p.u.ask("Cambiar cuentas", "Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo.",
 			"Hacer la copia y guardar", false, t.write)
+		return
+	}
+	if t.now.Bedrock && !t.saved.Bedrock {
+		t.p.u.ask(core.BedrockTitle, core.BedrockAsk, "Activar y guardar", false, t.write)
 		return
 	}
 	t.write()

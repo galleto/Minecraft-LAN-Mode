@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/download"
 )
 
 // paper usa la API Fill v3 de PaperMC, que exige un User-Agent propio.

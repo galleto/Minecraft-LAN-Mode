@@ -8,10 +8,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/lan"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 func wrap(s string, w int) string { return lipgloss.Wrap(s, w, "") }
@@ -47,6 +47,9 @@ func (s *serverScreen) address(port int) string {
 	if len(s.ips) == 0 {
 		return ""
 	}
+	if s.srv.Snapshot().Pure() {
+		return core.BedrockAddress(s.ips[0], port)
+	}
 	return fmt.Sprintf("%s:%d", s.ips[0], port)
 }
 
@@ -75,6 +78,20 @@ func (s *serverScreen) rows() []item {
 	if v.State == core.Running && core.FirewallText(s.wall) != "" {
 		items = append(items, item{key: "wall", label: "Dejar entrar a mis amigos", value: "permitirlo en el firewall", enter: s.openWall})
 	}
+	if v.State == core.Stopped && s.srv.CanOfferBedrock() {
+		items = append(items, item{key: "bedrock", label: core.BedrockTitle, value: "celular, tablet o Windows", enter: func() tea.Cmd {
+			s.u.push(newDialog(s.u, core.BedrockTitle, s.srv.BedrockAskText(),
+				item{label: "Dejarlos entrar", enter: func() tea.Cmd {
+					s.u.pop()
+					if err := s.srv.LetBedrockIn(); err != nil {
+						return s.u.fail(err)
+					}
+					return nil
+				}},
+				item{label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+			return nil
+		}})
+	}
 	if v.State == core.Stopped || v.State == core.Running {
 		items = append(items, item{key: "backups", label: "Copias de seguridad", value: "guardar o restaurar el mundo", enter: func() tea.Cmd {
 			b := &backupsScreen{u: s.u, srv: s.srv}
@@ -84,7 +101,10 @@ func (s *serverScreen) rows() []item {
 	}
 	if v.State == core.Stopped {
 		items = append(items,
-			item{key: "settings", label: "Ajustes", value: "modo, dificultad, RAM, no premium…", enter: s.settings},
+			item{key: "settings", label: "Ajustes", value: "nombre, modo, dificultad, puerto…", enter: s.settings})
+	}
+	if v.State == core.Stopped && !v.Pure() {
+		items = append(items,
 			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion},
 			item{key: "type", label: "Cambiar tipo", value: providerName(v.Provider), enter: s.changeType})
 	}
@@ -171,14 +191,22 @@ func (s *serverScreen) card(w int) string {
 		} else {
 			lines = append(lines, u.th.Gold.Render("▲ Sin red: conecta este equipo al WiFi o por cable"))
 		}
-		lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+		if !v.Pure() {
+			lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+		}
 		playing := "nadie todavía"
 		if len(v.Players) > 0 {
 			playing = strings.Join(v.Players, ", ")
 		}
 		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
-		if s.address(v.Port) != "" {
+		if v.Pure() {
+			lines = append(lines, u.th.Dim.Render(wrap(core.BedrockHow, inner)))
+		} else if s.address(v.Port) != "" {
 			lines = append(lines, u.th.Dim.Render("En Minecraft: Multijugador > Conexión directa"))
+			if v.Bedrock != 0 {
+				lines = append(lines, "", u.th.Dim.Render("Celular o Windows      ")+u.th.Selected.Render(core.BedrockAddress(s.ips[0], v.Bedrock)),
+					u.th.Dim.Render(wrap(core.BedrockHow, inner)))
+			}
 		}
 		if text := core.FirewallText(s.wall); text != "" {
 			lines = append(lines, u.th.Gold.Render(wrap("▲ "+text, inner)))
@@ -205,7 +233,7 @@ func (s *serverScreen) start() tea.Cmd {
 	err := s.srv.Start()
 	var busy *core.PortBusyError
 	if errors.As(err, &busy) {
-		port := s.u.app.FreePort()
+		port := s.srv.FreePort()
 		s.u.push(newDialog(s.u, "Puerto ocupado",
 			fmt.Sprintf("El puerto %d ya lo usa otro programa u otro servidor.", busy.Port),
 			item{label: fmt.Sprintf("Usar el puerto %d, que está libre", port), enter: func() tea.Cmd {
@@ -244,7 +272,8 @@ func (s *serverScreen) settings() tea.Cmd {
 	if err != nil {
 		return s.u.fail(err)
 	}
-	s.u.push(newSettings(s.u, set, s.srv.HasWorld(), func(set core.Settings) tea.Cmd {
+	v := s.srv.Snapshot()
+	screen := newSettings(s.u, set, s.srv.HasWorld(), func(set core.Settings) tea.Cmd {
 		s.u.popTo(len(s.u.stack) - 1)
 		// Puede copiar el mundo, asi que no se hace en el hilo de la pantalla.
 		return func() tea.Msg {
@@ -257,7 +286,10 @@ func (s *serverScreen) settings() tea.Cmd {
 			}
 			return toastMsg{"Ajustes guardados", false}
 		}
-	}))
+	})
+	screen.pure = v.Pure()
+	screen.noBedrock = core.BedrockReason(v.Provider, v.Version)
+	s.u.push(screen)
 	return nil
 }
 
@@ -327,8 +359,8 @@ func (p *players) rows() []item {
 	}
 	return append(items,
 		item{key: "other", label: "Otro jugador…", value: "escribir su nombre", gap: true, enter: func() tea.Cmd {
-			p.u.push(newPrompt(p.u, "Otro jugador", "Nombre del jugador, igual que en el juego (importan las mayúsculas):", "", func(n string) (tea.Cmd, error) {
-				if err := core.CheckPlayerName(n); err != nil {
+			p.u.push(newPrompt(p.u, "Otro jugador", "Nombre del jugador, igual que en el juego:", "", func(n string) (tea.Cmd, error) {
+				if err := p.srv.CheckPlayer(n); err != nil {
 					return nil, err
 				}
 				p.u.pop()
@@ -384,10 +416,12 @@ func (p *players) actions(name string) {
 			return nil
 		}
 	}
-	p.u.push(newDialog(p.u, name, "¿Qué quieres hacer con "+name+"?",
-		op, do("Quitar admin", core.Deop),
-		do("Expulsar", core.Kick), do("Bloquear", core.Ban), do("Desbloquear", core.Pardon),
-		do("Añadir a la whitelist", core.WhitelistAdd), do("Quitar de la whitelist", core.WhitelistRemove)))
+	items := []item{op, do("Quitar admin", core.Deop), do("Expulsar", core.Kick)}
+	if !p.srv.Snapshot().Pure() { // Bedrock no tiene bloqueos
+		items = append(items, do("Bloquear", core.Ban), do("Desbloquear", core.Pardon))
+	}
+	items = append(items, do("Añadir a la whitelist", core.WhitelistAdd), do("Quitar de la whitelist", core.WhitelistRemove))
+	p.u.push(newDialog(p.u, name, "¿Qué quieres hacer con "+name+"?", items...))
 }
 
 func (p *players) runQuiet(done string, send func() error) tea.Cmd {

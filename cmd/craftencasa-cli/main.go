@@ -1,4 +1,4 @@
-// lanmode-cli es la version de terminal: no necesita librerias graficas.
+// craftencasa-cli es la version de terminal: no necesita librerias graficas.
 package main
 
 import (
@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/cli"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
+	"github.com/galleto/CraftEnCasa/internal/cli"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 func main() {
@@ -23,7 +23,7 @@ func main() {
 	show := flag.Bool("version", false, "mostrar la versión")
 	flag.Parse()
 	if *show {
-		fmt.Println("Minecraft LAN Mode", version.Version)
+		fmt.Println("CraftEnCasa", version.Version)
 		return
 	}
 	if err := cli.Main(*dir, cli.Options{ASCII: *ascii, NoColor: *noColor}); err != nil {

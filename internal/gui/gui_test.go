@@ -12,15 +12,15 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/firewall"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/logline"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/logline"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 var testList = []provider.Version{{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1"}, {ID: "1.21.9"}, {ID: "1.20.6"}}
 
-var testVersions = map[string][]provider.Version{"vanilla": testList, "fabric": testList,
+var testVersions = map[string][]provider.Version{"bedrock": {{ID: "1.26.71.1"}}, "vanilla": testList, "fabric": testList,
 	"paper": {{ID: "26.4.1", Beta: true}, {ID: "26.3"}, {ID: "1.21.9"}}}
 
 func newTest(t *testing.T, servers int) *ui {
@@ -334,6 +334,76 @@ func TestFitSize(t *testing.T) {
 	} {
 		if got := fitSize(c.area); got != c.want {
 			t.Errorf("%v: %v, no %v", c.area, got, c.want)
+		}
+	}
+}
+
+func TestCreateForBedrock(t *testing.T) {
+	u := newTest(t, 0)
+	c := u.create
+	see(t, u, "¿En qué Minecraft juegas tú?", "¿Quieres que entren los de Bedrock?", "Vanilla")
+	c.setEdition(false, true)
+	see(t, u, "Tipo de servidor: Paper", "26.3")
+	if !c.set.Bedrock || c.bedrock || c.prov.ID() != "paper" {
+		t.Error("Java con Bedrock")
+	}
+	c.setEdition(true, true)
+	see(t, u, "¿Quieres que entren los de Java?")
+	c.setEdition(false, false)
+	if c.set.Bedrock {
+		t.Error("sigue activado")
+	}
+	c.setEdition(true, true)
+	c.eula = true
+	c.changed()
+	if c.goBtn.btn.off {
+		t.Error("no deja crear")
+	}
+}
+
+func TestPanelOffersBedrock(t *testing.T) {
+	u := newTest(t, 1)
+	see(t, u, "¿Quieres que entren los de Bedrock?", "Dejarlos entrar")
+	u.pages[u.selected].panel.letBedrockIn()
+	see(t, u, "pasará de Vanilla a Paper")
+	tapButton(t, u, "Cancelar")
+}
+
+func TestPureBedrock(t *testing.T) {
+	if why := provider.BedrockSystem(); why != "" {
+		t.Skip(why)
+	}
+	u := newTest(t, 0)
+	c := u.create
+	c.set.Gamemode = "spectator"
+	c.setEdition(true, false)
+	c.more = true
+	c.build()
+	see(t, u, "Servidor oficial de Bedrock", "1.26.71.1", "¿Quieres que entren los de Java?", "Lo normal es 19132")
+	for _, no := range []string{"Importar mi mundo", "Permitir no premium", "Memoria RAM", "Tipo de mundo", "Espectador"} {
+		if strings.Contains(texts(u), no) {
+			t.Errorf("sobra %q", no)
+		}
+	}
+	if c.set.NonPremium || c.set.Bedrock || c.set.Gamemode != "survival" {
+		t.Errorf("%+v", c.set)
+	}
+	c.setEdition(false, false)
+	if c.prov.ID() != "vanilla" || !c.set.NonPremium || c.set.Port < core.DefaultPort {
+		t.Errorf("al volver a Java: %s %+v", c.prov.ID(), c.set)
+	}
+	c.setEdition(true, false)
+	s, err := u.app.Create(core.CreateOptions{Settings: c.set, Provider: "bedrock", Version: "1.26.71.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.open(s)
+	see(t, u, "Puerto: 191", "De Microsoft", "Bedrock 1.26.71.1")
+	u.pages[s].open(3)
+	see(t, u, "Eliminar servidor", "Cuentas")
+	for _, no := range []string{"Permitir no premium", "Dejar entrar a Bedrock", "Memoria RAM"} {
+		if strings.Contains(texts(u), no) {
+			t.Errorf("sobra %q", no)
 		}
 	}
 }

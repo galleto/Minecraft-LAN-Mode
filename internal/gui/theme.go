@@ -9,7 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 func rgb(hex uint32) color.NRGBA {

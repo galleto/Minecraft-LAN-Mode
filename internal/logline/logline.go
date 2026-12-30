@@ -36,9 +36,25 @@ func Clean(l string) string {
 
 var lineRE = regexp.MustCompile(`^(\[[^\]]*\](?: \[[^\]]*\])?): (.*)$`)
 
+// Bedrock escribe "[2026-12-30 14:15:04:708 INFO] Server started."
+var (
+	bedrockRE = regexp.MustCompile(`^\[\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d):\d{3} ([A-Z]+)\] (.*)$`)
+	colorRE   = regexp.MustCompile(`§.`)
+)
+
 // Parse limpia una linea y separa la hora del texto.
 func Parse(raw string) Line {
 	l := Clean(raw)
+	if m := bedrockRE.FindStringSubmatch(l); m != nil {
+		out := Line{Hour: m[1], Text: colorRE.ReplaceAllString(m[3], "")}
+		switch m[2] {
+		case "ERROR":
+			out.Level = Error
+		case "WARN":
+			out.Level = Warn
+		}
+		return out
+	}
 	m := lineRE.FindStringSubmatch(l)
 	if m == nil {
 		return Line{Text: l, Level: Detail}

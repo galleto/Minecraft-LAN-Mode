@@ -10,7 +10,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 const cell = 6 // puntos de pantalla por cada pixel del paisaje

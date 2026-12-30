@@ -17,13 +17,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
+	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 const (
-	appTitle        = "Minecraft LAN Mode"
+	appTitle        = "CraftEnCasa"
 	shutdownTimeout = 90 * time.Second
 )
 
@@ -136,7 +136,7 @@ func (u *ui) watch() {
 func (u *ui) build() {
 	u.side = vbox(4)
 	brand := container.NewBorder(nil, nil, logo(52), nil,
-		pad(centerV(vbox(-1, newLine("Minecraft LAN Mode", 15, colCream, true), newLine(version.Author(), 12, colCreamD, false))), 0, 9))
+		pad(centerV(vbox(-1, newLine("CraftEnCasa", 15, colCream, true), newLine(version.Author(), 12, colCreamD, false))), 0, 9))
 
 	plus := newLine("Nuevo servidor", 14, colGreen, true)
 	u.newRow = newPress(pad(container.NewBorder(nil, nil, container.NewCenter(widget.NewIcon(theme.NewColoredResource(theme.ContentAddIcon(), theme.ColorNamePrimary))), nil, pad(plus, 0, 8)), 12, 12), u.openCreate)
@@ -411,7 +411,7 @@ func (u *ui) start(s *core.Server) {
 		}
 		return
 	}
-	port := u.app.FreePort()
+	port := s.FreePort()
 	u.ask("Puerto ocupado", fmt.Sprintf("El puerto %d ya lo usa otro programa u otro servidor. El %d está libre.", busy.Port, port),
 		fmt.Sprintf("Usar el puerto %d", port), false, func() {
 			set, err := s.Settings()

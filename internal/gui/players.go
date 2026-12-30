@@ -8,7 +8,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/core"
 )
 
 type playersTab struct {
@@ -34,9 +34,13 @@ func newPlayersTab(p *serverPage) *playersTab {
 		}
 		p.reload()
 	})
+	help := "Para añadir a alguien a la whitelist, o desbloquear a quien ya no está dentro. Importan las mayúsculas."
+	if p.srv.Snapshot().Pure() {
+		help = "Para añadir a alguien a la whitelist. Es su nombre de Xbox, el que sale en el juego."
+	}
 	t.root = container.NewVScroll(vbox(12,
 		section("Jugando ahora", t.list),
-		section("Otro jugador", hint("Para añadir a alguien a la whitelist, o desbloquear a quien ya no está dentro. Importan las mayúsculas."),
+		section("Otro jugador", hint(help),
 			container.NewBorder(nil, nil, nil, t.btn, t.other)),
 		card(setting("Whitelist", "Solo entran los jugadores que tú añadas.", t.white))))
 	t.load()
@@ -86,7 +90,7 @@ func (t *playersTab) refresh(v core.Snapshot) {
 
 func (t *playersTab) manageOther() {
 	name := t.other.Text
-	if err := core.CheckPlayerName(name); err != nil {
+	if err := t.p.srv.CheckPlayer(name); err != nil {
 		t.p.u.fail(err)
 		return
 	}
@@ -100,7 +104,10 @@ func (t *playersTab) menu(name string, at fyne.CanvasObject) {
 	m := fyne.NewMenu("",
 		item("Hacer admin", core.Op), item("Quitar admin", core.Deop), fyne.NewMenuItemSeparator(),
 		item("Añadir a la whitelist", core.WhitelistAdd), item("Quitar de la whitelist", core.WhitelistRemove), fyne.NewMenuItemSeparator(),
-		item("Expulsar", core.Kick), item("Bloquear", core.Ban), item("Desbloquear", core.Pardon))
+		item("Expulsar", core.Kick))
+	if !t.p.srv.Snapshot().Pure() { // Bedrock no tiene bloqueos
+		m.Items = append(m.Items, item("Bloquear", core.Ban), item("Desbloquear", core.Pardon))
+	}
 	widget.ShowPopUpMenuAtRelativePosition(m, t.p.u.win.Canvas(), fyne.NewPos(0, at.Size().Height+2), at)
 }
 

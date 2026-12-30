@@ -3,8 +3,11 @@ package download
 
 import (
 	"context"
+	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -16,11 +19,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/version"
+	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 // UserAgent identifica la app; PaperMC exige uno propio con forma de contacto.
-var UserAgent = "Minecraft-LAN-Mode/" + version.Version + " (https://github.com/galleto/Minecraft-LAN-Mode)"
+var UserAgent = "CraftEnCasa/" + version.Version + " (https://github.com/galleto/CraftEnCasa)"
 
 var client = &http.Client{Transport: &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
@@ -36,7 +39,7 @@ var stallTimeout = 30 * time.Second
 type File struct {
 	URL      string
 	Label    string
-	HashAlgo string // "sha1", "sha256" o ""
+	HashAlgo string // "sha1", "sha256", "sha512" o ""
 	Hash     string
 }
 
@@ -59,6 +62,10 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", UserAgent)
+	if strings.HasSuffix(req.URL.Hostname(), ".minecraft.net") {
+		// Esa web corta la conexion si el identificador lleva un enlace.
+		req.Header.Set("User-Agent", "CraftEnCasa/"+version.Version)
+	}
 	r, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -106,6 +113,8 @@ func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 		h = sha1.New()
 	case "sha256":
 		h = sha256.New()
+	case "sha512":
+		h = sha512.New()
 	case "":
 	default:
 		return fmt.Errorf("hash no soportado: %s", f.HashAlgo)
@@ -125,6 +134,10 @@ func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 		return err
 	}
 	defer r.Body.Close()
+	algo, want := f.HashAlgo, f.Hash
+	if sum, err := base64.StdEncoding.DecodeString(r.Header.Get("Content-MD5")); h == nil && err == nil && len(sum) == md5.Size {
+		h, algo, want = md5.New(), "md5", hex.EncodeToString(sum) // al menos, que llegue entero
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -149,8 +162,8 @@ func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 	if r.ContentLength >= 0 && pw.done != r.ContentLength {
 		return fmt.Errorf("la descarga de %s llegó incompleta", f.Label)
 	}
-	if h != nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), f.Hash) {
-		return fmt.Errorf("la descarga de %s no pasó la verificación (%s); inténtalo otra vez", f.Label, f.HashAlgo)
+	if h != nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want) {
+		return fmt.Errorf("la descarga de %s no pasó la verificación (%s); inténtalo otra vez", f.Label, algo)
 	}
 	if err := out.Close(); err != nil {
 		return err

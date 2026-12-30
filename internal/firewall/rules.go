@@ -11,6 +11,10 @@ import (
 
 // ufwState decide segun user.rules: manda la primera regla que coincide.
 func ufwState(rules, defaults string, t Target) State {
+	return t.every(func(h hole) State { return ufwHole(rules, defaults, t, h) })
+}
+
+func ufwHole(rules, defaults string, t Target, h hole) State {
 	subnet, err := netip.ParsePrefix(t.Subnet)
 	if err != nil {
 		return Unknown
@@ -34,7 +38,7 @@ func ufwState(rules, defaults string, t Target) State {
 		if strings.HasPrefix(dir, "out") || strings.HasPrefix(dir, "in_") && dir != "in_"+t.Iface {
 			continue
 		}
-		if f[1] != "tcp" && f[1] != "any" || !portIn(f[2], t.Port) || f[4] != "any" || !anyAddr(f[3]) || !covers(f[5], subnet) {
+		if f[1] != h.proto && f[1] != "any" || !portIn(f[2], h.port) || f[4] != "any" || !anyAddr(f[3]) || !covers(f[5], subnet) {
 			continue
 		}
 		if action == "allow" || action == "limit" {
@@ -84,6 +88,10 @@ func portIn(list string, port int) bool {
 
 // firewalldState lee la salida de firewall-cmd --list-all.
 func firewalldState(out string, t Target) State {
+	return t.every(func(h hole) State { return firewalldHole(out, t, h) })
+}
+
+func firewalldHole(out string, t Target, h hole) State {
 	subnet, err := netip.ParsePrefix(t.Subnet)
 	if err != nil {
 		return Unknown
@@ -95,13 +103,13 @@ func firewalldState(out string, t Target) State {
 		}
 		if v, ok := strings.CutPrefix(l, "ports: "); ok {
 			for _, p := range strings.Fields(v) {
-				if ports, ok := strings.CutSuffix(p, "/tcp"); ok && portIn(ports, t.Port) {
+				if ports, ok := strings.CutSuffix(p, "/"+h.proto); ok && portIn(ports, h.port) {
 					return Open
 				}
 			}
 		}
-		if strings.HasPrefix(l, "rule ") && strings.HasSuffix(l, "accept") && strings.Contains(l, `protocol="tcp"`) &&
-			portIn(attr(l, "port port"), t.Port) && (attr(l, "address") == "" || covers(attr(l, "address"), subnet)) {
+		if strings.HasPrefix(l, "rule ") && strings.HasSuffix(l, "accept") && strings.Contains(l, `protocol="`+h.proto+`"`) &&
+			portIn(attr(l, "port port"), h.port) && (attr(l, "address") == "" || covers(attr(l, "address"), subnet)) {
 			return Open
 		}
 	}
@@ -119,15 +127,26 @@ func attr(rule, name string) string {
 
 // ufwAllow va delante de las demas reglas, por si alguna bloquea el puerto.
 func ufwAllow(t Target) []string {
-	return []string{"ufw", "prepend", "allow", "from", t.Subnet, "to", "any", "port", strconv.Itoa(t.Port), "proto", "tcp", "comment", "Minecraft LAN Mode"}
+	var all []string
+	for _, h := range t.holes() {
+		all = append(all, fmt.Sprintf("ufw prepend allow from %s to any port %d proto %s comment CraftEnCasa", t.Subnet, h.port, h.proto))
+	}
+	if len(all) == 1 {
+		return strings.Fields(all[0])
+	}
+	return []string{"sh", "-c", strings.Join(all, " && ")}
 }
 
 func firewalldAllow(t Target, zone string) []string {
-	rule := fmt.Sprintf(`rule family="ipv4" source address="%s" port port="%d" protocol="tcp" accept`, t.Subnet, t.Port)
 	z := ""
 	if zone != "" {
 		z = " --zone=" + zone
 	}
-	add := "firewall-cmd" + z + " --add-rich-rule='" + rule + "'"
-	return []string{"sh", "-c", add + " && " + add + " --permanent"}
+	var all []string
+	for _, h := range t.holes() {
+		rule := fmt.Sprintf(`rule family="ipv4" source address="%s" port port="%d" protocol="%s" accept`, t.Subnet, h.port, h.proto)
+		add := "firewall-cmd" + z + " --add-rich-rule='" + rule + "'"
+		all = append(all, add, add+" --permanent")
+	}
+	return []string{"sh", "-c", strings.Join(all, " && ")}
 }

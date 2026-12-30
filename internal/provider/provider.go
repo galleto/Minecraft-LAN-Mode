@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/download"
 )
 
 type Version struct {
@@ -37,11 +37,11 @@ type Provider interface {
 	Resolve(ctx context.Context, version string) (Build, error)
 }
 
-// All devuelve los tipos disponibles en el orden en que se muestran.
+// All devuelve los tipos de Java disponibles en el orden en que se muestran.
 func All() []Provider { return []Provider{vanilla{}, paper{}, fabric{}} }
 
 func Get(id string) (Provider, error) {
-	for _, p := range All() {
+	for _, p := range append(All(), bedrock{}) {
 		if p.ID() == id {
 			return p, nil
 		}

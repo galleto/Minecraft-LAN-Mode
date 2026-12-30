@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/galleto/Minecraft-LAN-Mode/internal/config"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/lan"
-	"github.com/galleto/Minecraft-LAN-Mode/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/lan"
+	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 type EventKind int
@@ -53,7 +53,13 @@ func DefaultDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, "MinecraftLANMode"), nil
+	// Hasta la v1.0.2 la app se llamaba Minecraft LAN Mode. Quien ya la usaba sigue con
+	// su carpeta: mover los mundos no aporta nada y podria salir mal.
+	old := filepath.Join(home, "MinecraftLANMode")
+	if info, err := os.Stat(filepath.Join(old, "servers")); err == nil && info.IsDir() {
+		return old, nil
+	}
+	return filepath.Join(home, "CraftEnCasa"), nil
 }
 
 // Open carga los servidores guardados. Los perfiles dañados no impiden abrir
@@ -160,6 +166,21 @@ func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, er
 	if o.Version == "" {
 		return nil, errors.New("falta elegir la versión de Minecraft")
 	}
+	if why := BedrockReason(o.Provider, o.Version); o.Bedrock && why != "" {
+		return nil, errors.New("Bedrock " + why)
+	}
+	if o.Provider == provider.BedrockID {
+		if why := provider.BedrockSystem(); why != "" {
+			return nil, errors.New(why)
+		}
+		if fill != nil {
+			return nil, errors.New("un mundo de Java no se puede abrir en un servidor solo de Bedrock")
+		}
+		if o.Gamemode == "spectator" {
+			return nil, errors.New("Bedrock no permite empezar como espectador")
+		}
+		o.NonPremium = false // siempre con cuenta de Microsoft
+	}
 	id, dir, err := a.newDir(o.Name)
 	if err != nil {
 		return nil, err
@@ -208,12 +229,7 @@ func (a *App) newDir(name string) (id, dir string, err error) {
 
 // FreePort devuelve el primer puerto que no usa otro servidor ni otro programa.
 func (a *App) FreePort() int {
-	used := map[int]bool{}
-	for _, s := range a.Servers() {
-		if set, err := s.Settings(); err == nil {
-			used[set.Port] = true
-		}
-	}
+	used := a.usedPorts(nil)
 	port := DefaultPort
 	for used[port] || lan.PortBusy(port) {
 		port++
