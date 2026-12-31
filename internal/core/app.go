@@ -143,6 +143,10 @@ type CreateOptions struct {
 	Provider   string
 	Version    string
 	AcceptEULA bool // solo true si el usuario marco la casilla
+
+	Addons []Wanted // se instalan al iniciar por primera vez
+	Pack   *Wanted  // modpack; Provider y Version son los suyos
+	Icon   []byte   // server-icon.png, ya preparado con ReadIcon
 }
 
 // Create prepara la carpeta de un servidor nuevo. Las descargas se hacen al iniciarlo.
@@ -185,12 +189,15 @@ func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, er
 	if err != nil {
 		return nil, err
 	}
-	s := newServer(a, id, dir, profile{Provider: o.Provider, Version: o.Version})
+	s := newServer(a, id, dir, profile{Provider: o.Provider, Version: o.Version, Pending: o.Addons, Pack: o.Pack})
 	if fill != nil {
 		err = fill(dir)
 	}
 	if err == nil {
 		err = config.AcceptEULA(dir)
+	}
+	if err == nil && len(o.Icon) > 0 {
+		err = s.SetIcon(o.Icon)
 	}
 	if err == nil {
 		err = s.write(o.Settings)

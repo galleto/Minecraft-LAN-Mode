@@ -9,7 +9,7 @@ import (
 
 func TestBedrockReason(t *testing.T) {
 	for v, ok := range map[[2]string]bool{{"paper", "26.4.1"}: true, {"paper", "1.20.5"}: true, {"paper", "1.20.4"}: false,
-		{"paper", "26.4-rc-2"}: true, {"vanilla", "26.4.1"}: false, {"fabric", "26.4.1"}: false} {
+		{"paper", "26.4-rc-2"}: true, {"vanilla", "26.4.1"}: false, {"fabric", "26.4.1"}: true, {"neoforge", "1.21.1"}: false, {"forge", "26.4.1"}: false, {"purpur", "26.4.1"}: false} {
 		if (BedrockReason(v[0], v[1]) == "") != ok {
 			t.Error(v)
 		}
@@ -58,6 +58,13 @@ func TestConfigureBedrock(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("falta %s en\n%s", want, b)
 		}
+	}
+	s.profile.Provider = "fabric"
+	if err := s.configureBedrock(DefaultSettings(), 19140); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(s.dir, "config/Geyser-Fabric/config.yml"); !strings.Contains(got, "enable-metrics: false") || !strings.Contains(got, "port: 19140") {
+		t.Error(got)
 	}
 	if get(s.dir, "plugins/bStats/config.yml") != "enabled: true\n" {
 		t.Error("cambió la elección del usuario")
@@ -135,7 +142,7 @@ func TestLetBedrockIn(t *testing.T) {
 	}
 	set := DefaultSettings()
 	set.Bedrock = true
-	if _, err := a.Create(CreateOptions{Settings: set, Provider: "fabric", Version: "26.4.1", AcceptEULA: true}); err == nil {
-		t.Error("Fabric no puede")
+	if _, err := a.Create(CreateOptions{Settings: set, Provider: "forge", Version: "26.4.1", AcceptEULA: true}); err == nil {
+		t.Error("Forge no puede")
 	}
 }

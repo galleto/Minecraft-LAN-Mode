@@ -34,7 +34,7 @@ func Clean(l string) string {
 	}, l)
 }
 
-var lineRE = regexp.MustCompile(`^(\[[^\]]*\](?: \[[^\]]*\])?): (.*)$`)
+var lineRE = regexp.MustCompile(`^(\[[^\]]*\](?: \[[^\]]*\]){0,2}): (.*)$`)
 
 // Bedrock escribe "[2026-12-30 14:15:04:708 INFO] Server started."
 var (

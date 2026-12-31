@@ -19,6 +19,8 @@ import (
 
 var localAddresses = lan.Addresses // las capturas del README enseñan otra
 
+const addonsIndex = 5 // pestaña de plugins o mods
+
 // serverPage es todo lo de un servidor: cabecera con el boton grande y pestañas.
 type serverPage struct {
 	u    *ui
@@ -40,6 +42,7 @@ type serverPage struct {
 	players  *playersTab
 	settings *settingsTab
 	backups  *backupsTab
+	addons   *addonsTab
 
 	last core.State
 }
@@ -60,14 +63,16 @@ func newServerPage(u *ui, s *core.Server) *serverPage {
 	p.players = newPlayersTab(p)
 	p.settings = newSettingsTab(p)
 	p.backups = newBackupsTab(p)
+	p.addons = newAddonsTab(p)
 
 	bar := hbox(4)
-	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes", "Copias"} {
+	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes", "Copias", addonsTitle(s.Snapshot().Provider)} {
 		l := tag(t, 14, colDim, true)
 		b := newPress(pad(l, 9, 16), func() { p.open(i) })
 		p.tabs, p.labels = append(p.tabs, b), append(p.labels, l)
 		bar.Add(b)
 	}
+	visible(p.tabs[addonsIndex], !s.Snapshot().Pure())
 	p.content = container.NewStack()
 	p.root = pad(container.NewBorder(vbox(12, header, container.NewHBox(container.NewStack(box(colCard, 12), pad(bar, 4, 4)))), nil, nil, nil, pad(p.content, 12, 0)), 20, 24)
 	p.open(0)
@@ -91,7 +96,7 @@ func (p *serverPage) open(i int) {
 		p.labels[j].set(p.labels[j].full, c)
 		t.Refresh()
 	}
-	roots := []fyne.CanvasObject{p.panel.root, p.console.root, p.players.root, p.settings.root, p.backups.root}
+	roots := []fyne.CanvasObject{p.panel.root, p.console.root, p.players.root, p.settings.root, p.backups.root, p.addons.root}
 	p.content.Objects = []fyne.CanvasObject{roots[i]}
 	p.content.Refresh()
 	p.refresh()
@@ -158,6 +163,10 @@ func (p *serverPage) refresh() {
 	default:
 		p.power.set("red", "Detener", theme.MediaStopIcon())
 	}
+	if title := addonsTitle(v.Provider); p.labels[addonsIndex].full != title {
+		p.labels[addonsIndex].set(title, p.labels[addonsIndex].text.Color)
+		p.root.Refresh()
+	}
 	if v.State != p.last {
 		p.last = v.State
 		p.reload()
@@ -172,6 +181,8 @@ func (p *serverPage) refresh() {
 		p.players.refresh(v)
 	case 4:
 		p.backups.refresh(v)
+	case addonsIndex:
+		p.addons.refresh(v)
 	}
 }
 
@@ -213,6 +224,7 @@ type panelTab struct {
 	offerBtn                          *widget.Button
 	offerHelp                         *line
 	canOffer                          bool
+	modsHint                          fyne.CanvasObject
 	warning                           fyne.CanvasObject
 }
 
@@ -247,6 +259,9 @@ func newPanelTab(p *serverPage) *panelTab {
 	t.offerHelp = newLine("", 12, colDim, false)
 	t.offer = card(container.NewBorder(nil, nil, nil, centerV(t.offerBtn), centerV(vbox(1, newLine(core.AddBedrock, 14, colText, true), t.offerHelp))))
 	t.offer.Hide()
+	t.modsHint = card(container.NewBorder(nil, nil, nil, centerV(button("Ver los mods", nil, func() { t.p.open(addonsIndex) })),
+		centerV(vbox(1, newLine("Tus amigos necesitan los mismos mods", 14, colText, true), newLine("Pásaselos en un archivo antes de que entren", 12, colDim, false)))))
+	t.modsHint.Hide()
 
 	t.playing, t.names = newLine("Jugando ahora", 16, colText, true), vbox(6)
 	t.version, t.mode, t.diff = newLine("", 14, colText, false), newLine("", 14, colText, false), newLine("", 14, colText, false)
@@ -259,7 +274,7 @@ func newPanelTab(p *serverPage) *panelTab {
 	facts := card(vbox(9, newLine("Detalles", 16, colText, true),
 		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil), hbox(6, t.changeType, t.change)))
 	t.warning = notice(core.NonPremiumWarning, colGold)
-	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address, t.bedrock, t.offer,
+	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address, t.modsHint, t.bedrock, t.offer,
 		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
 	t.shown = "-"
 	t.load()
@@ -276,6 +291,8 @@ func (t *panelTab) load() {
 		t.bedrockPort = core.DefaultBedrockPort
 	}
 	t.canOffer = t.p.srv.CanOfferBedrock()
+	_, mods := t.p.srv.FriendMods()
+	visible(t.modsHint, mods)
 	t.mode.set(core.Label(core.Gamemodes, set.Gamemode), colText)
 	t.diff.set(core.Label(core.Difficulties, set.Difficulty), colText)
 	t.ram.set(gigas(set.RAMMB), colText)
@@ -353,7 +370,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		if problem != "" {
 			var extra []fyne.CanvasObject
 			if v.Err != nil {
-				extra = append(extra, container.NewHBox(button("Ver la consola", nil, func() { t.p.open(1) })))
+				extra = append(extra, container.NewHBox(button("Ver la consola", nil, func() { t.p.open(1) }), button("Reportar", nil, func() { t.p.u.report(t.p.srv) })))
 			}
 			t.problem.Add(notice(problem, color, extra...))
 		}
@@ -489,28 +506,49 @@ func (p *serverPage) changeType() {
 	v := p.srv.Snapshot()
 	rows := vbox(8)
 	var m *modal
-	for _, x := range provider.All() {
-		rows.Add(choiceCard(x.Name(), x.About(), nil, x.ID() == v.Provider, func() {
-			m.close()
-			if x.ID() == v.Provider {
-				p.u.toast("El servidor ya es de tipo "+x.Name(), false)
-				return
+	for _, style := range provider.Styles() {
+		rows.Add(vbox(1, newLine(style.Name, 15, colText, true), hint(style.World)))
+		for i, id := range style.Types {
+			x, err := provider.Get(id)
+			if err != nil {
+				continue
 			}
-			wait := p.u.modal("Buscando versiones de "+x.Name(), 380, slim(widget.NewProgressBarInfinite()))
-			p.u.loadVersions(x, func(all []provider.Version, err error) {
-				wait.close()
-				if err != nil {
-					p.u.fail(err)
-				} else if _, ok := provider.Find(all, v.Version); ok {
-					p.confirmChange(x, v.Version)
-				} else {
-					p.u.toast(x.Name()+" no tiene la versión "+v.Version+": elige otra", false)
-					p.u.pickVersion(x, v.Version, func(to string) { p.confirmChange(x, to) })
+			title := x.Name()
+			if i == 0 && len(style.Types) > 1 {
+				title += " · recomendado"
+			}
+			rows.Add(choiceCard(title, x.About(), nil, x.ID() == v.Provider, func() {
+				m.close()
+				if x.ID() == v.Provider {
+					p.u.toast("El servidor ya es de tipo "+x.Name(), false)
+					return
 				}
-			})
-		}))
+				p.toType(x)
+			}))
+		}
 	}
-	m = p.u.modal("Tipo de servidor", 520, vbox(12, flush(para(core.TypesText)), pad(rows, 1, 1)), button("Cancelar", nil, func() { m.close() }))
+	m = p.u.modal("Tipo de servidor", 560, fixedHeight(440, container.NewVScroll(pad(vbox(8, flush(para(core.TypesText)), rows), 1, 6))), button("Cancelar", nil, func() { m.close() }))
+}
+
+// toType propone pasar a otro tipo de servidor, a ser posible en la misma version.
+func (p *serverPage) toType(x provider.Provider) {
+	v := p.srv.Snapshot()
+	if v.State != core.Stopped {
+		p.u.toast("Detén el servidor para cambiar su tipo", true)
+		return
+	}
+	wait := p.u.modal("Buscando versiones de "+x.Name(), 380, slim(widget.NewProgressBarInfinite()))
+	p.u.loadVersions(x, func(all []provider.Version, err error) {
+		wait.close()
+		if err != nil {
+			p.u.fail(err)
+		} else if _, ok := provider.Find(all, v.Version); ok {
+			p.confirmChange(x, v.Version)
+		} else {
+			p.u.toast(x.Name()+" no tiene la versión "+v.Version+": elige otra", false)
+			p.u.pickVersion(x, v.Version, func(to string) { p.confirmChange(x, to) })
+		}
+	})
 }
 
 func (p *serverPage) confirmChange(prov provider.Provider, to string) {

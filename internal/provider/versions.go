@@ -100,7 +100,7 @@ func ForWorld(all []Version, name string) string {
 	return Latest(all)
 }
 
-// oldestDataVersion es el numero interno de la 1.18.1, la mas antigua que se ofrece.
+// oldestDataVersion es el numero interno de la 1.18.1; hasta ahi se ofrecen todas.
 const oldestDataVersion = 2865
 
 // OlderThanWorld indica si id es anterior a la version del mundo. Si no se
@@ -109,5 +109,5 @@ func OlderThanWorld(all []Version, id, name string, dataVersion int) bool {
 	if m := Match(all, name); m != "" {
 		return IsDowngrade(all, m, id)
 	}
-	return dataVersion >= oldestDataVersion
+	return dataVersion >= oldestDataVersion || dataVersion > 0 && IsOld(id)
 }

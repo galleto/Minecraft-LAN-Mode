@@ -88,7 +88,7 @@ func newUI(fy fyne.App, a *core.App, versions map[string][]provider.Version, asy
 	u.win.Resize(fitSize(screenArea()))
 	u.win.SetCloseIntercept(u.quit)
 	u.win.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
-		if len(uris) > 0 && len(u.modals) == 0 {
+		if len(uris) > 0 && len(u.modals) == 0 && !u.dropped(uris[0].Path()) {
 			u.openCreate()
 			u.create.load(uris[0].Path())
 		}
@@ -158,7 +158,9 @@ func (u *ui) build() {
 		p.hover = colRaised
 		links.Add(p)
 	}
-	foot := vbox(8, u.newRow, container.NewCenter(links))
+	help := newPress(pad(tag("Reportar un problema", 12, colCreamD, true), 5, 10), func() { u.report(u.selected) })
+	help.hover = colRaised
+	foot := vbox(4, pad(u.newRow, 0, 0), container.NewCenter(help), container.NewCenter(links))
 
 	side := container.NewStack(canvas.NewRectangle(colSide),
 		pad(container.NewBorder(pad(brand, 4, 4), foot, nil, nil, pad(container.NewVScroll(u.side), 14, 0)), 14, 12))

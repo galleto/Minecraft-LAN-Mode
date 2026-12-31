@@ -38,7 +38,8 @@ func Label(opts []Option, value string) string {
 
 // Settings son los ajustes que el usuario puede cambiar.
 type Settings struct {
-	Name       string // tambien es el MOTD
+	Name       string
+	MOTD       string // mensaje en la lista de servidores; vacio: el nombre
 	RAMMB      int
 	Port       int
 	Gamemode   string
@@ -49,6 +50,8 @@ type Settings struct {
 	WorldType  string
 	NonPremium bool // online-mode=false
 	Whitelist  bool
+	Fly        bool // no expulsar a quien vuela: hace falta con muchos mods
+	View       int  // distancia de vision, en chunks
 
 	Bedrock     bool // tambien entran celulares y Minecraft para Windows
 	BedrockPort int  // 0: se elige solo
@@ -62,7 +65,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Name: "Servidor de la casa", RAMMB: 2048, Port: DefaultPort,
 		Gamemode: "survival", Difficulty: "normal", MaxPlayers: 8,
-		PvP: true, WorldType: "normal", NonPremium: true,
+		PvP: true, WorldType: "normal", NonPremium: true, View: 10,
 	}
 }
 
@@ -73,6 +76,10 @@ func (s Settings) Validate() error {
 	switch {
 	case strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > 50 || strings.ContainsFunc(s.Name, isControl):
 		return errors.New("el nombre debe tener entre 1 y 50 caracteres")
+	case len([]rune(s.MOTD)) > 150 || strings.Count(s.MOTD, "\n") > 1 || strings.ContainsFunc(strings.ReplaceAll(s.MOTD, "\n", ""), isControl):
+		return errors.New("el mensaje puede tener dos líneas y hasta 150 caracteres")
+	case s.View < 3 || s.View > 32:
+		return errors.New("la distancia de visión debe estar entre 3 y 32")
 	case s.RAMMB < 1024 || s.RAMMB > 1<<20:
 		return errors.New("la memoria debe ser de al menos 1024 MB")
 	case s.Port < 1024 || s.Port > 65535:
@@ -97,19 +104,33 @@ func isControl(r rune) bool { return r < 32 || r == 127 }
 
 func (s Settings) properties(version string) map[string]string {
 	worldType := s.WorldType
-	if worldType == "large_biomes" && strings.HasPrefix(version, "1.18") {
+	if worldType == "large_biomes" && (strings.HasPrefix(version, "1.18") || !atLeast(version, 1, 18)) && !snapshotRE.MatchString(version) {
 		worldType = "largebiomes" // nombre anterior a la 1.19
 	}
+	if !atLeast(version, 1, 19) && !snapshotRE.MatchString(version) && worldType == "normal" {
+		worldType = "default"
+	}
+	gamemode, difficulty := s.Gamemode, s.Difficulty
+	if !atLeast(version, 1, 14) && !snapshotRE.MatchString(version) { // antes eran numeros
+		gamemode, difficulty = index(Gamemodes, gamemode), index(Difficulties, difficulty)
+	}
+	motd := s.MOTD
+	if motd == "" {
+		motd = s.Name
+	}
 	p := map[string]string{
-		"motd":        s.Name,
+		"motd":        motd,
 		"server-port": strconv.Itoa(s.Port),
-		"gamemode":    s.Gamemode,
-		"difficulty":  s.Difficulty,
+		"gamemode":    gamemode,
+		"difficulty":  difficulty,
 		"max-players": strconv.Itoa(s.MaxPlayers),
 		"level-seed":  s.Seed,
 		"level-type":  worldType,
 		"online-mode": strconv.FormatBool(!s.NonPremium),
 		"white-list":  strconv.FormatBool(s.Whitelist),
+
+		"allow-flight":  strconv.FormatBool(s.Fly),
+		"view-distance": strconv.Itoa(s.View),
 	}
 	if !pvpIsGamerule(version) {
 		p["pvp"] = strconv.FormatBool(s.PvP)
@@ -137,11 +158,18 @@ func readSettings(dir string, p profile) (Settings, error) {
 	}
 	num("server-port", &s.Port)
 	num("max-players", &s.MaxPlayers)
+	num("view-distance", &s.View)
+	s.Fly = props["allow-flight"] == "true"
 	str("gamemode", &s.Gamemode)
 	str("difficulty", &s.Difficulty)
 	str("level-seed", &s.Seed)
 	str("level-type", &s.WorldType)
 	s.WorldType = strings.TrimPrefix(s.WorldType, "minecraft:")
+	s.Gamemode, s.Difficulty = named(Gamemodes, s.Gamemode), named(Difficulties, s.Difficulty)
+	s.WorldType = strings.ToLower(s.WorldType)
+	if m := props["motd"]; p.Provider != provider.BedrockID && m != s.Name {
+		s.MOTD = m
+	}
 	if s.WorldType == "largebiomes" {
 		s.WorldType = "large_biomes"
 	}
@@ -157,6 +185,18 @@ func readSettings(dir string, p profile) (Settings, error) {
 	}
 	s.Whitelist = props["white-list"] == "true"
 	return s, nil
+}
+
+func index(opts []Option, value string) string {
+	return strconv.Itoa(max(0, slices.IndexFunc(opts, func(o Option) bool { return o.Value == value })))
+}
+
+// named deshace index.
+func named(opts []Option, value string) string {
+	if i, err := strconv.Atoi(value); err == nil && i >= 0 && i < len(opts) {
+		return opts[i].Value
+	}
+	return value
 }
 
 var snapshotRE = regexp.MustCompile(`^(\d\d)w(\d\d)`)

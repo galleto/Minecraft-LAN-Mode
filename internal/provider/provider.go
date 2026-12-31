@@ -4,6 +4,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
 )
@@ -20,6 +21,10 @@ type Build struct {
 	Finish    func(jar string) error // retoque del archivo ya verificado; puede ser nil
 	Extra     []Extra
 	JavaMajor int
+
+	// Install son las opciones con las que Jar, que es un instalador, prepara el servidor
+	// en su carpeta de trabajo. Vacio: Jar es el propio servidor.
+	Install []string
 }
 
 // Extra es otro archivo que el servidor bajaria solo al arrancar. Tenerlo antes
@@ -38,7 +43,36 @@ type Provider interface {
 }
 
 // All devuelve los tipos de Java disponibles en el orden en que se muestran.
-func All() []Provider { return []Provider{vanilla{}, paper{}, fabric{}} }
+func All() []Provider {
+	return []Provider{vanilla{}, paper{}, purpur{}, fabric{}, neoforge{}, forge{}, quilt{}, arclight{}}
+}
+
+// Style agrupa los tipos segun lo que se quiere hacer con el servidor. El primero de
+// cada grupo es el recomendado.
+type Style struct {
+	ID, Name, About string
+	World           string // que pasa con el mundo y con los amigos
+	Types           []string
+}
+
+func Styles() []Style {
+	return []Style{
+		{"normal", "Minecraft normal", "El de siempre, sin nada añadido", "Tus amigos entran con su Minecraft tal cual, y el mundo se puede llevar a cualquier otro tipo.", []string{"vanilla"}},
+		{"plugins", "Con plugins", "Comandos, protecciones, minijuegos…", "Tus amigos entran con su Minecraft tal cual: los plugins solo están en el servidor. Si después los quitas, el mundo sigue abriendo.", []string{"paper", "purpur"}},
+		{"mods", "Con mods", "Criaturas, bloques y máquinas nuevas", "Tus amigos necesitan instalar los mismos mods en su Minecraft, con el mismo tipo. Si después quitas un mod, sus bloques y criaturas desaparecen del mundo.", []string{"fabric", "neoforge", "forge", "quilt"}},
+		{"both", "Plugins y mods", "Las dos cosas. Para quien ya sabe", "Tus amigos necesitan los mismos mods. Mezclar plugins y mods puede dar errores: haz copias del mundo.", []string{"arclight"}},
+	}
+}
+
+// StyleOf devuelve el grupo de un tipo de servidor.
+func StyleOf(serverType string) Style {
+	for _, s := range Styles() {
+		if slices.Contains(s.Types, serverType) {
+			return s
+		}
+	}
+	return Style{}
+}
 
 func Get(id string) (Provider, error) {
 	for _, p := range append(All(), bedrock{}) {

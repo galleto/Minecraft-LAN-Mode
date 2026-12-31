@@ -234,3 +234,86 @@ func planks(tone color.NRGBA) fyne.CanvasObject {
 		img.Refresh()
 	}}, img)
 }
+
+// TestAddonShots enseña la pestaña de plugins con resultados reales de Modrinth:
+//
+//	LANMODE_ADDON_SHOTS=/tmp/x go test ./internal/gui -run AddonShots
+func TestAddonShots(t *testing.T) {
+	dir := os.Getenv("LANMODE_ADDON_SHOTS")
+	if dir == "" {
+		t.Skip("solo a mano")
+	}
+	t.Setenv("LANMODE_SHOTS", dir)
+	searchAddons, searchPacks, resolvePack = provider.SearchAddons, provider.SearchPacks, provider.ResolvePack
+	u := newTest(t, 0)
+	u.win.Resize(fyne.NewSize(1080, 1500))
+	c := u.create
+	shot(t, u, "crear-normal")
+	neo, _ := provider.Get("neoforge")
+	u.versions["neoforge"] = []provider.Version{{ID: "26.3"}, {ID: "1.21.1"}}
+	c.setType(neo)
+	c.version = "1.21.1"
+	kind := provider.AddonsFor("neoforge")[0]
+	c.shop(kind)
+	shot(t, u, "crear-catalogo")
+	u.modals[0].close()
+	c.picks = []core.Wanted{{ID: "MdwFAVRL", Title: "Cobblemon", Dir: "mods"}}
+	c.set.Name, c.set.MOTD = "Casa de Galleto", "§6§lPokémon en casa\n§bEntra con tus §eroomies§b, siempre prendido"
+	icon := filepath.Join(t.TempDir(), "icono.png")
+	os.WriteFile(icon, appIcon.Content(), 0o644)
+	c.icon, _ = core.ReadIcon(icon)
+	c.build()
+	shot(t, u, "crear-mods")
+	u.win.Resize(fyne.NewSize(1080, 1120))
+	shot(t, u, "crear")
+	u.win.Resize(fyne.NewSize(860, 600))
+	c.scroll.ScrollToBottom()
+	shot(t, u, "crear-pequena")
+	u.win.Resize(fyne.NewSize(1080, 1500))
+	c.pickPack()
+	shot(t, u, "modpacks")
+	u.modals[0].close()
+	c.pack = nil
+	c.setEdition(true, true)
+	fabric, _ := provider.Get("fabric")
+	c.setType(fabric)
+	shot(t, u, "crear-bedrock-mods")
+	c.setEdition(false, false)
+	f, err := u.app.Create(core.CreateOptions{Settings: c.set, Provider: "neoforge", Version: "1.21.1", AcceptEULA: true, Icon: c.icon})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mods := filepath.Join(f.Snapshot().Dir, "mods")
+	os.MkdirAll(mods, 0o755)
+	os.MkdirAll(filepath.Join(f.Snapshot().Dir, "libraries/net/neoforged/neoforge/21.1.200"), 0o755)
+	for _, x := range []string{"Cobblemon", "Simple Voice Chat", "JEI"} {
+		os.WriteFile(filepath.Join(mods, x+".jar"), nil, 0o644)
+	}
+	u.win.Resize(fyne.NewSize(1080, 740))
+	u.open(f)
+	shot(t, u, "panel-mods")
+	u.pages[f].open(addonsIndex)
+	shot(t, u, "amigos")
+	u.pages[f].exportMods()
+	shot(t, u, "amigos-archivo")
+	u.modals[0].close()
+	u.win.Resize(fyne.NewSize(1080, 740))
+	s, err := u.app.Create(core.CreateOptions{Settings: c.set, Provider: "paper", Version: "26.3", AcceptEULA: true, Icon: c.icon})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.open(s)
+	p := u.pages[s]
+	p.open(3)
+	shot(t, u, "aspecto")
+	p.open(addonsIndex)
+	shot(t, u, "complementos")
+	u.report(s)
+	shot(t, u, "reporte")
+	u.modals[0].close()
+	p.changeType()
+	shot(t, u, "tipos")
+	u.modals[0].close()
+	u.win.Resize(fyne.NewSize(860, 600))
+	shot(t, u, "complementos-pequena")
+}

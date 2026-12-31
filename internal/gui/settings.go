@@ -81,12 +81,17 @@ func (f form) game() []fyne.CanvasObject {
 	if f.pure {
 		modes = core.BedrockGamemodes
 	}
-	return []fyne.CanvasObject{
+	list := []fyne.CanvasObject{
 		setting("Modo de juego", "Para quien entra por primera vez", f.options(modes, &f.set.Gamemode)),
 		setting("Dificultad", "", f.options(core.Difficulties, &f.set.Difficulty)),
 		setting("PvP", "Los jugadores pueden atacarse", f.toggle(&f.set.PvP)),
 		setting("Máximo de jugadores", "", f.number(90, &f.set.MaxPlayers)),
 	}
+	if !f.pure {
+		list = append(list, setting("Permitir volar", "Actívalo si un mod o plugin hace volar: si no, el servidor expulsa", f.toggle(&f.set.Fly)),
+			setting("Distancia de visión", "En chunks, de 3 a 32. Menos es más fluido; lo normal es 10", f.number(90, &f.set.View)))
+	}
+	return list
 }
 
 func (f form) world() []fyne.CanvasObject {
@@ -141,10 +146,11 @@ type settingsTab struct {
 	bar        *fyne.Container
 	status     *line
 	save       *widget.Button
+	preview    *preview
 }
 
 func newSettingsTab(p *serverPage) *settingsTab {
-	t := &settingsTab{p: p, root: container.NewStack()}
+	t := &settingsTab{p: p, root: container.NewStack(), preview: newPreview()}
 	t.load()
 	return t
 }
@@ -176,6 +182,7 @@ func (t *settingsTab) build() {
 		list.Add(section("Servidor", f.name(), f.port()))
 		list.Add(section("Quién puede entrar", setting("Cuentas", core.BedrockAccounts, vbox(0)), f.whitelist()))
 	} else {
+		list.Add(f.look(t.p.u, t.preview, t.p.srv.Icon(), t.icon))
 		list.Add(section("Servidor", f.name(), f.ram(), f.port()))
 		list.Add(section("Quién puede entrar", f.nonPremium(), t.bedrock(f), f.whitelist()))
 	}
@@ -217,7 +224,18 @@ func (t *settingsTab) bedrock(f form) fyne.CanvasObject {
 	return setting(core.BedrockTitle, help, f.toggle(&t.now.Bedrock))
 }
 
+// icon se guarda al momento; Minecraft lo lee al iniciar.
+func (t *settingsTab) icon(b []byte) {
+	if err := t.p.srv.SetIcon(b); err != nil {
+		t.p.u.fail(err)
+	} else if t.p.srv.Snapshot().State != core.Stopped {
+		t.p.u.toast("Icono guardado: se verá la próxima vez que inicies el servidor", false)
+	}
+	t.build()
+}
+
 func (t *settingsTab) changed() {
+	t.preview.set(t.now, t.p.srv.Icon())
 	visible(t.bar, t.dirty() && t.p.srv.Snapshot().State == core.Stopped)
 	if err := t.now.Validate(); err != nil {
 		t.status.set(capital(err.Error()), colRed)

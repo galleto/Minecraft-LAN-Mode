@@ -96,3 +96,40 @@ func viaVersion(ctx context.Context, version, latest string) (Plugin, error) {
 	}
 	return Plugin{}, errors.New("no hay ViaVersion para la " + version + "; cambia a la última versión de Minecraft para que entren los de Bedrock")
 }
+
+// En Fabric y NeoForge, Geyser y Floodgate son mods.
+const (
+	GeyserMod    = "wKkoqHrH"
+	FloodgateMod = "bWrNNfkb"
+)
+
+// BedrockMods indica si ese tipo de servidor puede juntar mods y jugadores de Bedrock.
+func BedrockMods(serverType string) bool { return serverType == "fabric" || serverType == "neoforge" }
+
+// BedrockModVersion es la version de Minecraft que hay que usar para eso. Solo sirve la
+// del Geyser mas reciente: los celulares se actualizan solos y no entran con uno viejo.
+func BedrockModVersion(ctx context.Context, serverType string) (string, error) {
+	prov, err := Get(serverType)
+	if err != nil {
+		return "", err
+	}
+	var all []struct {
+		Games []string `json:"game_versions"`
+	}
+	if err := download.JSON(ctx, modrinthURL+"/project/"+GeyserMod+"/version?include_changelog=false&loaders=%5B%22"+serverType+"%22%5D", &all); err != nil {
+		return "", err
+	}
+	if len(all) == 0 {
+		return "", errors.New("Geyser no tiene versión para " + prov.Name())
+	}
+	has, err := prov.Versions(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range has { // de la mas nueva a la mas antigua
+		if slices.Contains(all[0].Games, v.ID) {
+			return v.ID, nil
+		}
+	}
+	return "", errors.New(prov.Name() + " todavía no tiene la versión de Minecraft que pide Geyser")
+}

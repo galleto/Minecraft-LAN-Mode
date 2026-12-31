@@ -5,15 +5,17 @@ cd "$(dirname "$0")" || exit 1
 mode=gui
 for a in "$@"; do [ "$a" = "--cli" ] && mode=cli; done
 
+# La app de verdad es CraftEnCasa.app: se abre sin dejar la terminal ocupada.
+if [ "$mode" = gui ] && [ -d ./CraftEnCasa.app ]; then
+  open ./CraftEnCasa.app --args "$@" && exit 0
+fi
+
 window() { # si no se puede abrir la ventana, queda la terminal
   "$1" "${@:2}" && exit 0
   echo "La ventana se cerró con un error. También puedes usar: ./start.command --cli"
   exit 1
 }
 
-if [ "$mode" = gui ] && [ -x ./craftencasa ]; then
-  window ./craftencasa "$@"
-fi
 if [ -x ./craftencasa-cli ]; then
   exec ./craftencasa-cli "$@"
 fi

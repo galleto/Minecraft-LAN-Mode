@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,9 +12,11 @@ import (
 )
 
 const (
-	manifestURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-	// Las versiones anteriores tienen el fallo critico Log4Shell; no se ofrecen.
-	oldestVersion = "1.18.1"
+	manifestURL   = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+	oldestVersion = "1.7.10"
+	// Las anteriores a esta tienen el fallo critico Log4Shell. Solo se ofrecen si hay un
+	// arreglo oficial: en Vanilla, los de Mojang de LogFix.
+	safeVersion = "1.18.1"
 )
 
 type manifestVersion struct{ ID, Type, URL string }
@@ -40,12 +44,41 @@ func manifest(ctx context.Context) ([]manifestVersion, error) {
 }
 
 func supported(all []manifestVersion) []manifestVersion {
-	for i, v := range all {
+	out, old := []manifestVersion{}, false
+	for _, v := range all {
+		if !old || v.Type == "release" { // sin snapshots antiguas: no hay arreglo para cada una
+			out = append(out, v)
+		}
+		old = old || v.ID == safeVersion
 		if v.ID == oldestVersion {
-			return all[:i+1]
+			break
 		}
 	}
-	return all
+	return out
+}
+
+// IsOld indica una version anterior a la que corrigio Log4Shell.
+func IsOld(version string) bool {
+	var n [3]int
+	base, _, _ := strings.Cut(version, "-")
+	for i, p := range strings.SplitN(base, ".", 3) {
+		n[i], _ = strconv.Atoi(p)
+	}
+	return n[0] == 1 && (n[1] < 18 || n[1] == 18 && n[2] < 1)
+}
+
+// LogFix es el arreglo que Mojang publico para los servidores antiguos: un archivo que
+// va en la carpeta. La 1.17 no lo necesita, le basta con una opcion de Java.
+func LogFix(version string) (Extra, bool) {
+	if !IsOld(version) || strings.HasPrefix(version, "1.17") {
+		return Extra{}, false
+	}
+	name, hash := "log4j2_112-116.xml", "02937d122c86ce73319ef9975b58896fc1b491d1"
+	if n, _ := strconv.Atoi(strings.Split(version, ".")[1]); n < 12 {
+		name, hash = "log4j2_17-111.xml", "4bb89a97a66f350bc9f73b3ca8509632682aea2e"
+	}
+	return Extra{download.File{URL: "https://launcher.mojang.com/v1/objects/" + hash + "/" + name, Label: "el arreglo de seguridad de Mojang",
+		HashAlgo: "sha1", Hash: hash}, name}, true
 }
 
 type versionDetail struct {
@@ -71,6 +104,9 @@ func mojangDetail(ctx context.Context, id string) (*versionDetail, error) {
 		if d.JavaVersion.MajorVersion == 0 {
 			return nil, fmt.Errorf("Mojang no indica qué Java necesita la versión %s", id)
 		}
+		if d.JavaVersion.MajorVersion == 16 {
+			d.JavaVersion.MajorVersion = 17 // la 16 ya no se publica y la 1.17 funciona con esta
+		}
 		return &d, nil
 	}
 	return nil, fmt.Errorf("la versión %q no está disponible", id)
@@ -81,7 +117,7 @@ type vanilla struct{}
 func (vanilla) ID() string   { return "vanilla" }
 func (vanilla) Name() string { return "Vanilla" }
 func (vanilla) About() string {
-	return "El Minecraft de siempre, sin mods ni plugins"
+	return "El Minecraft de siempre, tal como lo hace Mojang"
 }
 
 func (vanilla) Versions(ctx context.Context, snapshots bool) ([]Version, error) {
@@ -114,7 +150,11 @@ func (vanilla) Resolve(ctx context.Context, version string) (Build, error) {
 	if d.Downloads.Server == nil {
 		return Build{}, fmt.Errorf("Mojang no publica servidor para la versión %s", version)
 	}
-	return Build{Jar: d.server(version), JavaMajor: d.JavaVersion.MajorVersion}, nil
+	b := Build{Jar: d.server(version), JavaMajor: d.JavaVersion.MajorVersion}
+	if fix, ok := LogFix(version); ok {
+		b.Extra = []Extra{fix}
+	}
+	return b, nil
 }
 
 func (d *versionDetail) server(version string) download.File {

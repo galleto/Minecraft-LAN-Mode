@@ -3,8 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -104,11 +106,26 @@ func (s *settingsScreen) rows() []item {
 	items := []item{
 		{key: "save", icon: s.u.th.Accent.Render("✓"), label: "Guardar", enter: s.trySave},
 		{key: "name", label: "Nombre", value: s.set.Name, gap: true, enter: func() tea.Cmd { editName(s.u, &s.set); return nil }},
+		{key: "motd", label: "Mensaje", value: motdValue(s.set.MOTD), enter: func() tea.Cmd {
+			s.u.push(newPrompt(s.u, "Mensaje", "Lo que se ve bajo el nombre en Multijugador. Colores con &a, &b, &6…; | separa las dos líneas. Vacío: el nombre.",
+				strings.ReplaceAll(strings.ReplaceAll(s.set.MOTD, "§", "&"), "\n", "|"), func(v string) (tea.Cmd, error) {
+					next := s.set
+					next.MOTD = motdCode.ReplaceAllString(strings.ReplaceAll(v, "|", "\n"), "§$1")
+					if err := next.Validate(); err != nil {
+						return nil, err
+					}
+					s.set = next
+					return nil, nil
+				}))
+			return nil
+		}},
 		s.optionRow("mode", "Modo de juego", modes, &s.set.Gamemode),
 		s.optionRow("diff", "Dificultad", core.Difficulties, &s.set.Difficulty),
 		s.numberRow("max", "Máximo de jugadores", "Máximo de jugadores, de 1 a 200:", &s.set.MaxPlayers,
 			func(dir int) { s.set.MaxPlayers = min(max(1, s.set.MaxPlayers+dir), 200) }),
 		toggleRow("pvp", "PvP", &s.set.PvP),
+		toggleRow("fly", "Permitir volar (mods)", &s.set.Fly),
+		s.numberRow("view", "Distancia de visión", "En chunks, de 3 a 32. Lo normal es 10:", &s.set.View, func(dir int) { s.set.View = min(max(3, s.set.View+dir), 32) }),
 		nonPremiumRow(s.u, &s.set),
 		s.bedrockRow(),
 		toggleRow("white", "Whitelist", &s.set.Whitelist),
@@ -134,9 +151,20 @@ func (s *settingsScreen) rows() []item {
 			s.optionRow("type", "Tipo de mundo", core.WorldTypes, &s.set.WorldType))
 	}
 	if s.pure {
-		items = slices.DeleteFunc(items, func(i item) bool { return slices.Contains([]string{"premium", "bedrock", "ram", "type"}, i.key) })
+		items = slices.DeleteFunc(items, func(i item) bool {
+			return slices.Contains([]string{"premium", "bedrock", "ram", "type", "motd", "fly", "view"}, i.key)
+		})
 	}
 	return items
+}
+
+var motdCode = regexp.MustCompile(`&([0-9a-fk-or])`)
+
+func motdValue(m string) string {
+	if m == "" {
+		return "el nombre"
+	}
+	return printable(strings.ReplaceAll(regexp.MustCompile(`§.`).ReplaceAllString(m, ""), "\n", " | "))
 }
 
 func (s *settingsScreen) bedrockRow() item {

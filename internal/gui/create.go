@@ -1,12 +1,15 @@
 package gui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"image/color"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -35,10 +38,18 @@ type createPage struct {
 	owner   string
 	eula    bool
 	more    bool
-	busy    bool // comprobando o copiando un mundo
+	only    string         // unica version que admite mods y Bedrock a la vez
+	busy    bool           // comprobando o copiando un mundo
+	pack    *provider.Pack // modpack elegido: decide el tipo y la version
+	packID  string
+	picks   []core.Wanted // plugins o mods que se instalaran al iniciar
+	icon    []byte
+	preview *preview
 
 	problem  *line
 	goBtn    *bigButton
+	later    *widget.Button
+	wait     bool // solo crear, para revisarlo antes de iniciar
 	notes    *fyne.Container
 	notesKey string
 	verText  *line
@@ -58,6 +69,7 @@ func (c *createPage) reset() {
 	}
 	c.bedrock, c.prov = false, provider.All()[0]
 	c.world, c.owner, c.version, c.eula, c.more, c.busy, c.scroll = nil, "", "", false, false, false, nil
+	c.pack, c.picks, c.icon, c.preview, c.only = nil, nil, nil, newPreview(), ""
 	c.set = core.DefaultSettings()
 	_, c.set.RAMMB = sysinfo.ServerRAM(sysinfo.MemoryMB())
 	c.set.Port = c.u.app.FreePort()
@@ -71,13 +83,27 @@ func (c *createPage) focus() {
 }
 
 func (c *createPage) askVersions() {
-	c.loadErr = nil
+	c.loadErr, c.only = nil, ""
 	prov := c.prov
+	if c.cross() {
+		c.u.async(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			only, err := bedrockModVersion(ctx, prov.ID())
+			fyne.Do(func() {
+				if prov != c.prov || !c.cross() {
+					return
+				}
+				c.only, c.loadErr = only, err
+				c.changed()
+			})
+		})
+	}
 	c.u.loadVersions(prov, func(all []provider.Version, err error) {
 		if prov != c.prov {
 			return
 		}
-		c.loadErr = err
+		c.loadErr = cmp.Or(err, c.loadErr)
 		if _, ok := provider.Find(all, c.version); err == nil && !ok {
 			c.version = ""
 		}
@@ -85,11 +111,19 @@ func (c *createPage) askVersions() {
 	})
 }
 
+// cross: un servidor con mods en el que tambien entran los de Bedrock.
+func (c *createPage) cross() bool { return c.set.Bedrock && provider.BedrockMods(c.prov.ID()) }
+
 func (c *createPage) versions() []provider.Version { return c.u.versions[c.prov.ID()] }
 
 // setType cambia el tipo de servidor y conserva la version si tambien la tiene.
 func (c *createPage) setType(p provider.Provider) {
-	c.prov = p
+	if p != c.prov {
+		c.picks = nil // son para un tipo concreto
+	}
+	c.prov, c.pack = p, nil
+	_, mods := provider.AddonKindIn(p.ID(), "mods")
+	c.set.Fly = mods // muchos mods hacen volar, y el servidor expulsaria al jugador
 	c.build()
 	c.askVersions()
 }
@@ -100,11 +134,13 @@ func (c *createPage) setEdition(bedrock, both bool) {
 		both = true
 	}
 	before := c.pure()
+	c.picks, c.pack = nil, nil
 	c.bedrock, c.set.Bedrock = bedrock, both
 	next := c.prov
 	switch {
-	case both:
+	case both && !provider.BedrockMods(next.ID()):
 		next, _ = provider.Get("paper")
+	case both: // sigue con mods
 	case bedrock:
 		next, _ = provider.Get(provider.BedrockID)
 	case before:
@@ -140,6 +176,8 @@ func (c *createPage) pureReason() string {
 
 func (c *createPage) chosen() string {
 	switch {
+	case c.cross():
+		return c.only
 	case c.version != "" || c.versions() == nil:
 		return c.version
 	case c.world != nil:
@@ -183,22 +221,24 @@ func (c *createPage) build() {
 	edition := card(vbox(12, newLine(core.EditionAsk, 16, colText, true), pad(container.New(columns{12}, java, bedrock), 1, 1), also))
 
 	basic := []fyne.CanvasObject{f.name()}
+	var how fyne.CanvasObject // como quiere jugar
 	if c.pure() {
 		basic = append(basic, setting("Servidor oficial de Bedrock", core.BedrockPure, vbox(0)), setting("Cuentas", core.BedrockAccounts, vbox(0)))
-	} else if c.set.Bedrock {
-		basic = append(basic, setting("Tipo de servidor: Paper", core.BedrockUses, vbox(0)))
 	} else {
-		types := make([]fyne.CanvasObject, 0, 3)
-		for _, p := range provider.All() {
-			types = append(types, choiceCard(p.Name(), p.About(), nil, p == c.prov, func() { c.setType(p) }))
-		}
-		basic = append(basic, vbox(8, newLine("Tipo de servidor", 14, colText, true), pad(container.New(columns{8}, types...), 1, 1)))
+		how = c.howCard()
 	}
 	c.verText, c.verSub = tag("", 14, colText, true), newLine("", 12, colDim, false)
 	pick := hbox(12, centerV(c.verText))
-	if !c.pure() {
+	if !c.pure() && c.pack == nil && !c.cross() {
 		pick.Add(button("Cambiar", nil, func() {
-			c.u.pickVersion(c.prov, c.chosen(), func(id string) { c.version = id; c.changed() })
+			c.u.pickVersion(c.prov, c.chosen(), func(id string) {
+				if len(c.picks) > 0 && id != c.chosen() {
+					c.picks = nil
+					c.u.toast("Elige otra vez los complementos: dependen de la versión", false)
+				}
+				c.version = id
+				c.build()
+			})
 		}))
 	}
 	basic = append(basic, container.NewBorder(nil, nil, nil, pick, centerV(vbox(1, newLine("Versión de Minecraft", 14, colText, true), c.verSub))))
@@ -222,7 +262,16 @@ func (c *createPage) build() {
 		}
 		page.Add(notice("Mundo de la "+v+", "+core.Size(c.world.Size)+". Se copia: el original no se modifica.", colGreen))
 	}
+	if how != nil {
+		page.Add(how)
+	}
 	page.Add(card(vbox(14, basic...)))
+	if extras := c.extrasCard(); extras != nil {
+		page.Add(extras)
+	}
+	if !c.pure() {
+		page.Add(f.look(c.u, c.preview, c.icon, func(b []byte) { c.icon = b; c.build() }))
+	}
 	c.notes, c.notesKey = vbox(8), ""
 	page.Add(c.notes)
 
@@ -245,11 +294,12 @@ func (c *createPage) build() {
 	check := widget.NewCheck("He leído y acepto la EULA de Minecraft", func(on bool) { c.eula = on; c.changed() })
 	check.Checked = c.eula
 	link, _ := url.Parse(config.EULAURL)
-	c.goBtn = newBigButton(210, c.confirm)
+	c.goBtn = newBigButton(210, func() { c.wait = false; c.confirm() })
+	c.later = button("Crear sin iniciar", nil, func() { c.wait = true; c.confirm() })
 	c.goBtn.set("green", "Crear e iniciar", theme.MediaPlayIcon())
 	c.problem = newLine("", 13, colDim, false)
 	foot := container.NewStack(box(colCard, 12), pad(container.NewBorder(nil, nil, nil, centerV(c.goBtn.btn),
-		vbox(0, container.NewHBox(check, widget.NewHyperlink("Leerla", link)), pad(c.problem, 0, 8))), 12, 16))
+		vbox(0, container.NewHBox(check, widget.NewHyperlink("Leerla", link)), container.NewBorder(nil, nil, c.later, nil, pad(c.problem, 0, 8)))), 12, 16))
 
 	scroll := container.NewVScroll(page)
 	if c.scroll != nil {
@@ -259,6 +309,172 @@ func (c *createPage) build() {
 	c.root.Objects = []fyne.CanvasObject{pad(container.NewBorder(nil, pad(foot, 6, 0), nil, nil, scroll), 20, 24)}
 	c.changed()
 	c.root.Refresh()
+}
+
+// howCard pregunta que se quiere hacer, y solo despues que programa usar.
+func (c *createPage) howCard() fyne.CanvasObject {
+	if c.set.Bedrock {
+		return c.howBedrock()
+	}
+	now := provider.StyleOf(c.prov.ID())
+	var cards []fyne.CanvasObject
+	for i, s := range provider.Styles() {
+		about := s.About
+		if i == 0 {
+			about = "Recomendado. " + about
+		}
+		cards = append(cards, choiceCard(s.Name, about, nil, c.pack == nil && s.ID == now.ID, func() {
+			if p, err := provider.Get(s.Types[0]); err == nil && (c.pack != nil || s.ID != now.ID) {
+				c.setType(p)
+			}
+		}))
+	}
+	cards = append(cards, choiceCard("Modpack", "Muchos mods ya preparados para ir juntos", nil, c.pack != nil, c.pickPack))
+	list := vbox(12, newLine("¿Cómo quieres jugar?", 16, colText, true), pad(container.New(columns{10}, cards[:3]...), 1, 1), pad(container.New(columns{10}, cards[3:]...), 1, 1))
+	switch {
+	case c.pack != nil:
+		list.Add(setting(show(c.pack.Title)+" "+show(c.pack.Version), "Para "+c.prov.Name()+" "+c.pack.Game, button("Cambiar", nil, c.pickPack)))
+		list.Add(notice("Cada amigo tiene que instalar este mismo modpack en su launcher. El mundo queda ligado a él: sin sus mods, lo que agregan desaparece.", colSky))
+		return card(list)
+	case len(now.Types) > 1:
+		var types []fyne.CanvasObject
+		for i, id := range now.Types {
+			p, err := provider.Get(id)
+			if err != nil {
+				continue
+			}
+			title := p.Name()
+			if i == 0 {
+				title += " · recomendado"
+			}
+			types = append(types, choiceCard(title, p.About(), nil, p == c.prov, func() { c.setType(p) }))
+		}
+		list.Add(newLine("Programa del servidor", 14, colText, true))
+		for len(types) > 0 { // de dos en dos: los textos son largos
+			n := min(2, len(types))
+			list.Add(pad(container.New(columns{10}, types[:n]...), 1, 1))
+			types = types[n:]
+		}
+	}
+	list.Add(notice(now.World, colSky))
+	return card(list)
+}
+
+// howBedrock: con los de Bedrock dentro hay menos tipos posibles.
+func (c *createPage) howBedrock() fyne.CanvasObject {
+	card2 := func(title, about, id string, on bool) fyne.CanvasObject {
+		return choiceCard(title, about, nil, on, func() {
+			if p, err := provider.Get(id); err == nil && p != c.prov {
+				c.setType(p)
+			}
+		})
+	}
+	id := c.prov.ID()
+	mods := provider.BedrockMods(id)
+	next := id
+	if !mods {
+		next = "fabric"
+	}
+	list := vbox(12, newLine("¿Cómo quieres jugar?", 16, colText, true), pad(container.New(columns{10},
+		card2("Normal o con plugins", "Recomendado. Todos juegan a lo mismo, con Paper", "paper", !mods),
+		card2("Con mods", "Solo mods del servidor, con Fabric o NeoForge", next, mods)), 1, 1))
+	if mods {
+		list.Add(newLine("Programa del servidor", 14, colText, true))
+		list.Add(pad(container.New(columns{10}, card2("Fabric · recomendado", "El más ligero y con más mods de este tipo", "fabric", id == "fabric"),
+			card2("NeoForge", "Para mods que solo están en NeoForge", "neoforge", id == "neoforge")), 1, 1))
+		list.Add(notice(core.BedrockModsHelp, colGold))
+	} else {
+		list.Add(notice(provider.StyleOf("paper").World, colSky))
+	}
+	return card(list)
+}
+
+// extrasCard es la lista de lo que se instalara al iniciar.
+func (c *createPage) extrasCard() fyne.CanvasObject {
+	kinds := provider.AddonsFor(c.prov.ID())
+	if len(kinds) == 0 || c.pack != nil {
+		return nil
+	}
+	list := vbox(8)
+	buttons := hbox(8)
+	for _, k := range kinds {
+		buttons.Add(button("Elegir "+k.Many, theme.ContentAddIcon(), func() { c.shop(k) }))
+	}
+	title := addonsTitle(c.prov.ID())
+	list.Add(container.NewBorder(nil, nil, nil, buttons, centerV(vbox(1, newLine(title+" (opcional)", 16, colText, true),
+		newLine("Se bajan al iniciar, con lo que necesiten", 12, colDim, false)))))
+	for _, w := range c.picks {
+		list.Add(container.NewStack(box(colRaised, 10), pad(container.NewBorder(nil, nil, nil, widget.NewButtonWithIcon("", theme.CancelIcon(), func() { c.toggle(w); c.build() }),
+			centerV(newLine(w.Title, 14, colText, true))), 4, 12)))
+	}
+	list.Add(hint("¿Tienes tu propio archivo .jar? Pulsa \"Crear sin iniciar\" y súbelo en la pestaña " + title + "."))
+	return card(list)
+}
+
+func (c *createPage) picked(id string) bool {
+	return slices.ContainsFunc(c.picks, func(w core.Wanted) bool { return w.ID == id })
+}
+
+func (c *createPage) toggle(w core.Wanted) {
+	if c.picked(w.ID) {
+		c.picks = slices.DeleteFunc(c.picks, func(x core.Wanted) bool { return x.ID == w.ID })
+		return
+	}
+	c.picks = append(c.picks, w)
+}
+
+// shop abre el catalogo para marcar lo que se quiera.
+func (c *createPage) shop(kind provider.AddonKind) {
+	version, prov, only := c.chosen(), c.prov, c.cross()
+	if version == "" {
+		c.u.toast("Espera a que aparezca la versión de Minecraft", true)
+		return
+	}
+	shop := newCatalog(c.u, kind.Name, example(kind.Name))
+	shop.find = func(ctx context.Context, q provider.Query) ([]provider.Addon, error) {
+		q.Dir, q.ServerOnly = kind.Dir, only
+		return searchAddons(ctx, prov.ID(), version, q)
+	}
+	shop.action = func(a provider.Addon) *widget.Button {
+		w := core.Wanted{ID: a.ID, Title: show(a.Title), Dir: kind.Dir}
+		tap := func() { c.toggle(w); shop.show() }
+		if c.picked(a.ID) {
+			return primary("Elegido", theme.ConfirmIcon(), tap)
+		}
+		return button("Agregar", theme.ContentAddIcon(), tap)
+	}
+	m := c.u.openCatalog(shop, "Elegir "+kind.Many, "Marca los que quieras para "+prov.Name()+" "+version+". "+core.AddonWarning, "Listo")
+	m.onClose = func() { shop.stop(); c.build() }
+}
+
+func (c *createPage) pickPack() {
+	shop := newCatalog(c.u, "modpack", example("modpack"))
+	shop.find = searchPacks
+	var m *modal
+	shop.action = func(a provider.Addon) *widget.Button {
+		return button("Usar este", theme.ContentAddIcon(), func() {
+			m.close()
+			wait := c.u.modal("Revisando "+show(a.Title), 420, slim(widget.NewProgressBarInfinite()))
+			wait.canClose = false
+			c.u.async(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				pack, err := resolvePack(ctx, a.ID)
+				fyne.Do(func() {
+					wait.close()
+					prov, err2 := provider.Get(pack.ServerType)
+					if err = cmp.Or(err, err2); err != nil {
+						c.u.fail(err)
+						return
+					}
+					c.setType(prov)
+					c.pack, c.packID, c.version = &pack, a.ID, pack.Game
+					c.build()
+				})
+			})
+		})
+	}
+	m = c.u.openCatalog(shop, "Elegir un modpack", "Son mods ya elegidos para funcionar juntos. Cada amigo tiene que instalar el mismo en su launcher. "+core.AddonWarning, "Cancelar")
 }
 
 func choiceCard(title, sub string, icon fyne.Resource, selected bool, tap func()) *press {
@@ -309,6 +525,9 @@ func (c *createPage) changed() {
 	case isSnapshot(c.versions(), v):
 		sub = core.SnapshotWarning
 	}
+	if c.cross() && v != "" {
+		sub = "La única con la que pueden entrar los de Bedrock si hay mods"
+	}
 	if c.pure() && v != "" {
 		sub = "La última: es la que usan los celulares al día"
 	}
@@ -318,6 +537,9 @@ func (c *createPage) changed() {
 	notes := core.ImportRisks(c.versions(), v, c.prov.Name(), c.world)
 	if c.world == nil && !isSnapshot(c.versions(), v) {
 		notes = append(notes, core.VersionRisks(c.versions(), c.prov.Name(), v)...)
+	}
+	if c.pack != nil && c.set.RAMMB < 4096 {
+		notes = append(notes, "Los modpacks suelen necesitar 4 GB de memoria o más, y este servidor tiene "+gigas(c.set.RAMMB)+". Cámbialo en \"Más ajustes\" si tu equipo puede.")
 	}
 	if c.set.NonPremium {
 		notes = append(notes, core.NonPremiumWarning)
@@ -345,6 +567,12 @@ func (c *createPage) changed() {
 	}
 	c.problem.set(problem, tone)
 	c.goBtn.btn.setEnabled(problem == "")
+	if problem == "" {
+		c.later.Enable()
+	} else {
+		c.later.Disable()
+	}
+	c.preview.set(c.set, c.icon)
 }
 
 // load comprueba el mundo elegido y lo pone en la pagina.
@@ -384,7 +612,10 @@ func (c *createPage) confirm() {
 }
 
 func (c *createPage) run() {
-	o := core.CreateOptions{Settings: c.set, Provider: c.prov.ID(), Version: c.chosen(), AcceptEULA: c.eula}
+	o := core.CreateOptions{Settings: c.set, Provider: c.prov.ID(), Version: c.chosen(), AcceptEULA: c.eula, Addons: c.picks, Icon: c.icon}
+	if c.pack != nil {
+		o.Pack = &core.Wanted{ID: c.packID, Title: c.pack.Title}
+	}
 	if c.world == nil {
 		s, err := c.u.app.Create(o)
 		if err != nil {
@@ -424,13 +655,27 @@ func (c *createPage) run() {
 }
 
 func (c *createPage) created(s *core.Server) {
+	wait := c.wait
 	c.reset()
 	c.u.open(s)
+	if wait {
+		c.u.toast("Servidor creado. Revísalo con calma y pulsa Iniciar cuando quieras.", false)
+		return
+	}
 	c.u.launch(s)
 }
 
 // pickWorld busca un mundo por carpetas o con la ruta.
 func (u *ui) pickWorld(pick func(string)) {
+	u.pickPath("Importar mi mundo", "Elige la carpeta de tu mundo o un .zip. También puedes arrastrarlo a la ventana.", world.KindZip, pick)
+}
+
+// pickPath busca un mundo (KindZip) o un archivo de otra clase.
+func (u *ui) pickPath(title, help, kind string, pick func(string)) {
+	list, files := world.List, kind != world.KindZip
+	if files {
+		list = func(dir string) ([]world.Place, error) { return world.ListFiles(dir, kind) }
+	}
 	var m *modal
 	choose := func(p string) { m.close(); pick(p) }
 	rows := vbox(3)
@@ -457,14 +702,14 @@ func (u *ui) pickWorld(pick func(string)) {
 		turn++
 		mine := turn
 		u.async(func() { // una USB puede tardar
-			list, err := world.List(path)
+			found, err := list(path)
 			fyne.Do(func() {
 				if mine != turn {
 					return
 				}
 				stopSpin(rows)
 				rows.Objects = nil
-				for _, p := range list {
+				for _, p := range found {
 					icon, tone, tap := theme.FolderIcon(), colDim, func() { open(p.Path) }
 					if p.Kind != world.KindDir {
 						icon, tone, tap = theme.NewColoredResource(theme.HomeIcon(), theme.ColorNamePrimary), colGreen, func() { choose(p.Path) }
@@ -475,8 +720,12 @@ func (u *ui) pickWorld(pick func(string)) {
 				switch {
 				case err != nil:
 					rows.Add(notice("No se puede abrir esa carpeta: "+err.Error(), colRed))
-				case len(list) == 0:
-					rows.Add(pad(hint("Aquí no hay carpetas ni archivos .zip."), 8, 8))
+				case len(found) == 0:
+					empty := "Aquí no hay carpetas ni archivos .zip."
+					if files {
+						empty = "Aquí no hay carpetas ni archivos que sirvan."
+					}
+					rows.Add(pad(hint(empty), 8, 8))
 				}
 				rows.Refresh()
 				scroll.ScrollToTop()
@@ -485,7 +734,22 @@ func (u *ui) pickWorld(pick func(string)) {
 	}
 	up = button("Subir", theme.MoveUpIcon(), func() { open(filepath.Dir(dir)) })
 
-	for i, p := range world.Places(world.Place{Path: u.app.BackupsDir(), Label: "Copias de esta app"}) {
+	starts := world.Places(world.Place{Path: u.app.BackupsDir(), Label: "Copias de esta app"})
+	if files {
+		starts = world.Places()
+		slices.SortStableFunc(starts, func(a, b world.Place) int { // suelen estar en Descargas
+			switch {
+			case a.Label == b.Label:
+				return 0
+			case a.Label == "Descargas":
+				return -1
+			case b.Label == "Descargas":
+				return 1
+			}
+			return 0
+		})
+	}
+	for i, p := range starts {
 		t := newPress(pad(newLine(show(p.Label), 14, colText, true), 9, 12), nil)
 		t.tap = func() {
 			for j, x := range tabs {
@@ -503,16 +767,19 @@ func (u *ui) pickWorld(pick func(string)) {
 	}
 	path := widget.NewEntry()
 	path.SetPlaceHolder("O pega aquí la ruta de la carpeta o del .zip")
+	if files {
+		path.SetPlaceHolder("O pega aquí la ruta del archivo")
+	}
 	path.OnSubmitted = func(s string) {
 		if strings.TrimSpace(s) != "" {
 			choose(s)
 		}
 	}
-	body := container.NewBorder(hint("Elige la carpeta de tu mundo o un .zip. También puedes arrastrarlo a la ventana."),
+	body := container.NewBorder(hint(help),
 		container.NewBorder(nil, nil, nil, button("Abrir", nil, func() { path.OnSubmitted(path.Text) }), path),
 		fixedWidth(212, pad(container.NewVScroll(places), 8, 0)), nil,
 		pad(container.NewBorder(container.NewBorder(nil, nil, nil, up, centerV(where)), nil, nil, nil, pad(scroll, 6, 0)), 8, 10))
-	m = u.modal("Importar mi mundo", 720, fixedHeight(430, body), button("Cancelar", nil, func() { m.close() }))
+	m = u.modal(title, 720, fixedHeight(430, body), button("Cancelar", nil, func() { m.close() }))
 	if len(tabs) > 0 {
 		tabs[0].tap()
 	}

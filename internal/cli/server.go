@@ -103,11 +103,22 @@ func (s *serverScreen) rows() []item {
 		items = append(items,
 			item{key: "settings", label: "Ajustes", value: "nombre, modo, dificultad, puerto…", enter: s.settings})
 	}
+	if kinds := s.srv.AddonKinds(); len(kinds) > 0 && v.State == core.Stopped {
+		label := strings.ToUpper(kinds[0].Many[:1]) + kinds[0].Many[1:]
+		if len(kinds) > 1 {
+			label = "Mods y plugins"
+		}
+		items = append(items, item{key: "addons", label: label, value: "buscar, instalar o quitar", enter: func() tea.Cmd {
+			s.u.push(&addonsScreen{u: s.u, srv: s.srv})
+			return nil
+		}})
+	}
 	if v.State == core.Stopped && !v.Pure() {
 		items = append(items,
 			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion},
 			item{key: "type", label: "Cambiar tipo", value: providerName(v.Provider), enter: s.changeType})
 	}
+	items = append(items, item{key: "report", label: "Reportar un problema", value: "prepara el texto para mandarlo", enter: func() tea.Cmd { return s.u.report(s.srv) }})
 	del := item{key: "delete", label: "Eliminar servidor", value: "borra también su mundo", gap: true, enter: func() tea.Cmd {
 		s.u.toast = "" // que no quede "detén el servidor" de un intento anterior
 		s.u.push(&deleteScreen{u: s.u, srv: s.srv, copy: true})
@@ -304,7 +315,7 @@ func (s *serverScreen) changeVersion() tea.Cmd {
 
 func (s *serverScreen) changeType() tea.Cmd {
 	v := s.srv.Snapshot()
-	pickType(s.u, v.Provider, func(p provider.Provider) tea.Cmd {
+	pickType(s.u, v.Provider, false, func(p provider.Provider) tea.Cmd {
 		if p.ID() == v.Provider {
 			return s.u.notify("El servidor ya es de tipo "+p.Name(), false)
 		}

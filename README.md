@@ -27,7 +27,7 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 | **Para premium y no premium** | Tú decides quién puede entrar con un interruptor. |
 | **Entrar es fácil** | La app te da la dirección: la copias, se la pasas a tus amigos y listo. |
 | **También desde el celular** | Haz un servidor solo de Bedrock, o junta en el mismo mundo a los de Java con celulares, tablets y Minecraft para Windows. |
-| **Vanilla, Paper o Fabric** | Desde la 1.18.1 hasta la última versión, y puedes cambiar cuando quieras. |
+| **Normal, con plugins o con mods** | Vanilla, Paper, Purpur, Fabric, NeoForge, Forge, Quilt y Arclight. Puedes cambiar de tipo cuando quieras. |
 | **Trae tu mundo** | Importa tu partida de un jugador con tu inventario y tu posición. |
 | **Tu mundo, a salvo** | Copias de seguridad sin parar el juego, y también antes de cada cambio delicado. |
 | **Todo a mano** | Consola en vivo, jugadores, admins, whitelist y ajustes en una sola ventana. |
@@ -62,9 +62,9 @@ Si no aparece esa opción, puede que tu equipo tenga activado el **Control intel
 <summary><b>macOS</b></summary>
 
 1. Haz doble clic en el `.tar.gz` para descomprimirlo.
-2. Abre la carpeta y haz doble clic en `start.command`. macOS lo bloqueará: cierra el aviso.
+2. Abre la carpeta y haz doble clic en `CraftEnCasa`. macOS lo bloqueará: cierra el aviso.
 3. Ve a **Configuración del Sistema > Privacidad y seguridad**, baja hasta **Seguridad** y pulsa el botón para abrirlo de todos modos.
-4. Confirma y escribe tu contraseña. Si macOS avisa también de `craftencasa`, repite el paso 3.
+4. Confirma y escribe tu contraseña.
 
 Si prefieres la Terminal, este comando quita el aviso solo a esa carpeta (cambia la ruta si la guardaste en otro sitio):
 
@@ -82,6 +82,8 @@ tar -xzf CraftEnCasa-Linux.tar.gz
 cd CraftEnCasa
 ./start.sh
 ```
+
+Puedes cerrar la terminal: la ventana sigue abierta. Para abrirla sin terminal la próxima vez, `./start.sh --menu` la agrega al menú de aplicaciones.
 
 La ventana necesita una distribución de 2022 o posterior. Si no se abre, usa `./start.sh --cli`.
 
@@ -110,6 +112,44 @@ Entran con su cuenta de Microsoft, sin comprar Java. Para juntarlos con los de J
 
 Un mundo solo de Bedrock no se puede pasar después a Java, ni al revés, y todavía no se pueden importar mundos de Bedrock. No pueden usar mods que haya que instalar en el juego. **Xbox, PlayStation y Switch** no dejan escribir una dirección: necesitan [otra app que les muestre el servidor](https://geysermc.org/wiki/geyser/using-geyser-with-consoles/).
 
+## Elige cómo quieres jugar
+
+| Quiero… | Tipo de servidor | Mis amigos |
+|---|---|---|
+| **Minecraft normal** | Vanilla, desde la 1.7.10, y snapshots recientes | Entran con su Minecraft tal cual |
+| **Plugins** | Paper (recomendado) o Purpur | Entran con su Minecraft tal cual |
+| **Mods** | Fabric (recomendado), NeoForge, Forge o Quilt | Suelen necesitar los mismos mods |
+| **Un modpack** | El que pida el modpack | Instalan el mismo modpack |
+| **Plugins y mods** | Arclight, para quien ya sabe | Suelen necesitar los mismos mods |
+
+Solo se descarga lo que elijas. Cada tipo tiene sus propias versiones: la app te enseña las que hay.
+
+Spigot no aparece porque no publica un servidor listo para descargar, pero Paper y Purpur usan sus plugins. Glowstone tampoco: no saca versiones desde 2021.
+
+> Las versiones anteriores a la 1.18.1 ya no tienen mantenimiento. La app usa las que llevan el arreglo de seguridad de Log4j; aun así, juega solo con gente de confianza.
+
+## Plugins, mods y modpacks
+
+![Plugins de un servidor](docs/capturas/plugins.png)
+
+- **Al crear el servidor:** pulsa **Elegir plugins** o **Elegir mods**, marca los que quieras y se instalan al iniciar, con lo que necesiten.
+- **Después:** con el servidor apagado, abre la pestaña **Plugins** o **Mods** para añadir, apagar, actualizar o quitar.
+- **Con tu propio `.jar`:** súbelo en esa pestaña o arrástralo a la ventana. Si estás creando el servidor, usa **Crear sin iniciar**.
+
+**¿Tus amigos necesitan los mismos mods?** La pestaña **Mods** te dice cuáles y los junta en un archivo para pasárselo: un `.mrpack`, que Prism Launcher y Modrinth App instalan solos, y un `.zip` con los pasos para cualquier otro launcher. Si a alguien le falta un mod obligatorio, Minecraft no lo deja entrar.
+
+![Mods del servidor y lo que necesitan los amigos](docs/capturas/mods.png)
+
+**¿Mods y celulares a la vez?** Se puede con Fabric o NeoForge, en la versión de Minecraft que pide Geyser. En Bedrock no se pueden instalar mods de Java, así que ahí la app solo ofrece los que funcionan en el servidor.
+
+El catálogo es [Modrinth](https://modrinth.com) y solo enseña lo que tiene versión para tu servidor. Los plugins y mods los hacen otras personas: instala solo los que conozcas o en los que confíes. Los que solo están en CurseForge hay que bajarlos aparte y subir el `.jar`.
+
+## Cómo se verá tu servidor
+
+Antes de crearlo, o después en **Ajustes**, puedes ponerle un mensaje con colores y un icono, con una vista previa de la lista de Multijugador.
+
+![Vista previa del servidor en Multijugador](docs/capturas/aspecto.png)
+
 ## Más capturas
 
 | Consola en vivo | Copias de seguridad |
@@ -121,6 +161,10 @@ Un mundo solo de Bedrock no se puede pasar después a Java, ni al revés, y toda
 En Linux y macOS puedes manejarlo todo sin ventana, con las flechas y Enter: `./start.sh --cli` o `./start.command --cli`.
 
 ![Menú de la terminal](docs/capturas/terminal.png)
+
+## ¿Algo falló?
+
+Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto con lo necesario para entender el fallo, sin tu usuario, direcciones IP, nombres de jugadores ni chat. **No envía nada sola:** tú lo revisas y lo mandas por GitHub o lo copias.
 
 ## ¿Tus amigos no pueden entrar?
 
@@ -137,7 +181,7 @@ En Linux y macOS puedes manejarlo todo sin ventana, con las flechas y Enter: `./
 ## Seguridad
 
 - **Solo en tu red.** La app no abre puertos del router ni publica el servidor en internet.
-- **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse.
+- **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse. Los plugins y mods del buscador vienen de Modrinth y también se verifican.
 - **Modo no premium.** Viene activado: cualquiera en tu red puede entrar con cualquier nombre, incluso el de un admin. Úsalo solo en casa.
 - **Cambiar entre premium y no premium** cambia la identidad de los jugadores, que pueden perder su inventario en ese mundo. La app avisa y hace una copia antes.
 - **Sin launchers.** No incluye ni descarga el juego.

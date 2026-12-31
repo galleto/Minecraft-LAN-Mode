@@ -40,6 +40,7 @@ func (s State) String() string {
 const (
 	profileFile = "lanmode.json"
 	jarFile     = "server.jar"
+	launchFile  = "arranque.json" // en vez de server.jar, para los que se instalan
 	maxLog      = 2000
 )
 
@@ -56,6 +57,12 @@ type profile struct {
 	Bedrock         bool `json:"bedrock,omitempty"`
 	BedrockPort     int  `json:"bedrockPort,omitempty"`
 	BedrockFirewall int  `json:"bedrockFirewall,omitempty"` // como Firewall
+
+	Addons  []installedAddon `json:"addons,omitempty"`  // los que se bajaron de Modrinth
+	Pending []Wanted         `json:"pending,omitempty"` // elegidos al crear: se bajan al iniciar
+	Pack    *Wanted          `json:"pack,omitempty"`    // modpack que falta instalar
+
+	FromPack *Wanted `json:"fromPack,omitempty"` // modpack ya instalado: los amigos necesitan el mismo
 }
 
 // Snapshot es una foto del servidor para mostrarla en pantalla.
@@ -241,8 +248,11 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
-	jar := filepath.Join(s.dir, jarFile)
+	jar := s.programFile(p.Provider)
 	_, err := os.Stat(jar)
+	if fix, ok := provider.LogFix(p.Version); ok && p.Provider == "vanilla" && err == nil {
+		_, err = os.Stat(filepath.Join(s.dir, fix.Path)) // sin el arreglo de seguridad no se inicia
+	}
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
@@ -260,12 +270,28 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 				return "", err
 			}
 		}
+		s.mu.Lock()
+		p = s.profile
+		s.mu.Unlock()
 		p.JavaMajor = build.JavaMajor
 		if err := s.saveProfile(p); err != nil {
 			return "", err
 		}
 	}
-	return java.Ensure(ctx, s.app.javaDir(), p.JavaMajor, s.progress)
+	program, err := java.Ensure(ctx, s.app.javaDir(), p.JavaMajor, s.progress)
+	if err != nil {
+		return "", err
+	}
+	return program, s.installPending(ctx)
+}
+
+// programFile es lo que se inicia: el .jar o, si hubo que instalarlo, sus opciones.
+func (s *Server) programFile(serverType string) string {
+	switch serverType {
+	case "forge", "neoforge", "quilt":
+		return filepath.Join(s.dir, launchFile)
+	}
+	return filepath.Join(s.dir, jarFile)
 }
 
 // fetch deja el programa del servidor en jar, ya completo.
@@ -283,6 +309,9 @@ func (s *Server) fetch(ctx context.Context, b provider.Build, jar string) error 
 	defer os.Remove(tmp)
 	if err := download.Fetch(ctx, b.Jar, tmp, s.progress); err != nil {
 		return err
+	}
+	if len(b.Install) > 0 {
+		return s.runInstaller(ctx, b, tmp, jar)
 	}
 	if b.Finish != nil {
 		if err := b.Finish(tmp); err != nil {
@@ -319,7 +348,7 @@ func (s *Server) change(ctx context.Context, prov provider.Provider, version str
 	if err != nil {
 		return "", err
 	}
-	jar := filepath.Join(s.dir, jarFile)
+	jar := s.programFile(prov.ID())
 	next := jar + ".new"
 	defer os.Remove(next)
 	if err := s.fetch(ctx, build, next); err != nil {
@@ -342,16 +371,19 @@ func (s *Server) change(ctx context.Context, prov provider.Provider, version str
 	}
 	// Sin server.jar, Start descarga el que diga el perfil: un corte en mitad de
 	// estos pasos nunca deja una version guardada con el programa de otra.
-	if err := os.Remove(jar); err != nil && !os.IsNotExist(err) {
+	if err := s.removeProgram(); err != nil {
 		return "", err
 	}
-	if prov.ID() != "paper" {
+	if !splitsWorld(prov.ID()) {
 		if err := s.joinDims(); err != nil {
 			return "", fmt.Errorf("no se pudo ordenar el mundo: %w", err)
 		}
 	}
+	if p.Provider != prov.ID() {
+		p.FromPack = nil
+	}
 	p.Provider, p.Version, p.JavaMajor = prov.ID(), version, build.JavaMajor
-	if p.Bedrock && BedrockReason(p.Provider, p.Version) != "" {
+	if p.Bedrock && bedrockProblem(ctx, p.Provider, p.Version) != "" {
 		if err := s.parkBedrock(true); err != nil {
 			return "", err
 		}
@@ -389,9 +421,23 @@ func (s *Server) saveProfile(p profile) error {
 
 func (s *Server) launch(program string, set Settings) error {
 	pure := s.pure()
-	cmd := exec.Command(program, fmt.Sprintf("-Xmx%dM", set.RAMMB),
-		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8",
-		"-jar", jarFile, "nogui")
+	v := s.Snapshot()
+	args := []string{fmt.Sprintf("-Xmx%dM", set.RAMMB),
+		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8"}
+	if provider.IsOld(v.Version) {
+		args = append(args, "-Dlog4j2.formatMsgNoLookups=true")
+		if fix, ok := provider.LogFix(v.Version); ok && v.Provider == "vanilla" {
+			args = append(args, "-Dlog4j.configurationFile="+fix.Path)
+		}
+	}
+	if !pure {
+		more, err := s.launchArgs(v.Provider)
+		if err != nil {
+			return err
+		}
+		args = append(args, more...)
+	}
+	cmd := exec.Command(program, append(args, "nogui")...)
 	if pure {
 		cmd = s.bedrockCommand(program)
 	}
@@ -461,11 +507,12 @@ func (s *Server) launch(program string, set Settings) error {
 	return nil
 }
 
-// Los formatos cambian segun version y tipo: "[hora] [hilo/INFO]: ", "[hora INFO]: "
+// Los formatos cambian segun version y tipo: "[hora] [hilo/INFO]: ", "[hora INFO]: ",
+// en Forge "[hora] [hilo/INFO] [clase]: "
 // y, en versiones recientes, "System chat: " delante del aviso. El prefijo
 // obligatorio evita confundirlos con el chat, que lleva <nombre>.
 var (
-	logPrefix = `^\[[^\]]*\](?: \[[^\]]*\])?: `
+	logPrefix = `^\[[^\]]*\](?: \[[^\]]*\]){0,2}: `
 	doneRE    = regexp.MustCompile(logPrefix + `Done \(`)
 	crashRE   = regexp.MustCompile(logPrefix + `This crash report has been saved to`)
 	presentRE = regexp.MustCompile(logPrefix + `(?:System chat: )?(\.?[A-Za-z0-9_]{1,16}) (joined|left) the game$`)
@@ -522,7 +569,7 @@ func (s *Server) addLine(line string, set Settings) {
 
 // pvpPlaces: Paper guarda esta regla por separado en cada dimension.
 func pvpPlaces(provider string) []string {
-	if provider != "paper" {
+	if !splitsWorld(provider) {
 		return []string{""}
 	}
 	return []string{"execute in minecraft:overworld run ", "execute in minecraft:the_nether run ", "execute in minecraft:the_end run "}

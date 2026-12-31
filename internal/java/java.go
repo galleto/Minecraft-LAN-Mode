@@ -48,6 +48,12 @@ func Ensure(ctx context.Context, dir string, major int, p download.Progress) (st
 	if err := download.JSON(ctx, url, &assets); err != nil {
 		return "", fmt.Errorf("buscando Java %d: %w", major, err)
 	}
+	if len(assets) == 0 && goos == "mac" && arch == "aarch64" {
+		// Java 8 no existe para los Mac con Apple Silicon: sirve el de Intel, con Rosetta.
+		if err := download.JSON(ctx, strings.Replace(url, "=aarch64", "=x64", 1), &assets); err != nil {
+			return "", fmt.Errorf("buscando Java %d: %w", major, err)
+		}
+	}
 	if len(assets) == 0 {
 		return "", fmt.Errorf("Adoptium no ofrece Java %d para este equipo", major)
 	}

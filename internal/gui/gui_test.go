@@ -1,7 +1,9 @@
 package gui
 
 import (
+	"archive/zip"
 	"compress/gzip"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,12 +18,28 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/firewall"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
 var testList = []provider.Version{{ID: "26.5-snapshot-1", Snapshot: true}, {ID: "26.4.1"}, {ID: "1.21.9"}, {ID: "1.20.6"}}
 
-var testVersions = map[string][]provider.Version{"bedrock": {{ID: "1.26.71.1"}}, "vanilla": testList, "fabric": testList,
+var testVersions = map[string][]provider.Version{"bedrock": {{ID: "1.26.71.1"}}, "vanilla": testList, "fabric": testList, "neoforge": testList, "forge": testList, "quilt": testList, "purpur": testList, "arclight": testList,
 	"paper": {{ID: "26.4.1", Beta: true}, {ID: "26.3"}, {ID: "1.21.9"}}}
+
+func init() {
+	fake := []provider.Addon{{ID: "x", Title: "Voz", About: "Para hablar", Author: "Ana", Downloads: 1_500_000, ClientSide: "required"}}
+	searchAddons = func(_ context.Context, kind, version string, q provider.Query) ([]provider.Addon, error) {
+		if q.Text == "nada" || q.Dir == "" {
+			return nil, nil
+		}
+		return fake, nil
+	}
+	searchPacks = func(context.Context, provider.Query) ([]provider.Addon, error) { return fake, nil }
+	bedrockModVersion = func(context.Context, string) (string, error) { return "1.21.9", nil }
+	resolvePack = func(context.Context, string) (provider.Pack, error) {
+		return provider.Pack{Title: "Aventura", Version: "2", ServerType: "neoforge", Game: "1.21.9"}, nil
+	}
+}
 
 func newTest(t *testing.T, servers int) *ui {
 	t.Helper()
@@ -270,7 +288,7 @@ func TestCreateType(t *testing.T) {
 	c.version = "1.20.6"
 	paper, _ := provider.Get("paper")
 	c.setType(paper)
-	see(t, u, "26.3", "aún está en pruebas en Paper", "Usa plugins, no mods")
+	see(t, u, "26.3", "aún está en pruebas en Paper", "los plugins solo están en el servidor")
 	c.version = "26.4.1"
 	c.changed()
 	see(t, u, "Paper para la 26.4.1 todavía está en pruebas")
@@ -281,7 +299,7 @@ func TestChangeType(t *testing.T) {
 	p := u.pages[u.selected]
 	paper, _ := provider.Get("paper")
 	p.changeType()
-	see(t, u, "Vanilla", "Paper", "Fabric", "Tus amigos entran igual")
+	see(t, u, "Vanilla", "Paper", "Fabric", "NeoForge", "el mundo se conserva")
 	u.modals[0].close()
 	p.confirmChange(paper, "26.4.1")
 	see(t, u, "Vas a cambiar de Vanilla 26.4.1 a Paper 26.4.1", "todavía está en pruebas", "Cambiar a Paper")
@@ -341,9 +359,9 @@ func TestFitSize(t *testing.T) {
 func TestCreateForBedrock(t *testing.T) {
 	u := newTest(t, 0)
 	c := u.create
-	see(t, u, "¿En qué Minecraft juegas tú?", "¿Quieres que entren los de Bedrock?", "Vanilla")
+	see(t, u, "¿En qué Minecraft juegas tú?", "¿Quieres que entren los de Bedrock?", "Minecraft normal")
 	c.setEdition(false, true)
-	see(t, u, "Tipo de servidor: Paper", "26.3")
+	see(t, u, "Normal o con plugins", "Con mods", "26.3")
 	if !c.set.Bedrock || c.bedrock || c.prov.ID() != "paper" {
 		t.Error("Java con Bedrock")
 	}
@@ -405,5 +423,167 @@ func TestPureBedrock(t *testing.T) {
 		if strings.Contains(texts(u), no) {
 			t.Errorf("sobra %q", no)
 		}
+	}
+}
+
+func TestAddonsTab(t *testing.T) {
+	u := newTest(t, 1)
+	p := u.pages[u.selected]
+	p.open(addonsIndex)
+	see(t, u, "Plugins y mods", "Este servidor es Vanilla", "Con plugins: Paper, recomendado", "Usar mods")
+	fabric, _ := provider.Get("fabric")
+	p.toType(fabric)
+	see(t, u, "Cambiar a Fabric")
+	tapButton(t, u, "Cancelar")
+
+	s, err := u.app.Create(core.CreateOptions{Settings: core.DefaultSettings(), Provider: "fabric", Version: "26.4.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.open(s)
+	p = u.pages[s]
+	p.open(addonsIndex)
+	see(t, u, "Todavía no hay mods", "Voz", "1 M descargas", "tus amigos también tienen que instalarlo", "Instalar")
+	p.addons.shop.entry.SetText("nada")
+	p.addons.shop.search()
+	see(t, u, "No hay resultados")
+
+	path := filepath.Join(t.TempDir(), "cosa.jar")
+	f, _ := os.Create(path)
+	z := zip.NewWriter(f)
+	w, _ := z.Create("fabric.mod.json")
+	w.Write([]byte(`{"id":"cosa","name":"Cosa rara","version":"3"}`))
+	z.Close()
+	f.Close()
+	if !u.dropped(path) || u.dropped("/un/mundo.zip") {
+		t.Error("arrastrar")
+	}
+	see(t, u, "Cosa rara", "puesto a mano")
+	p.addons.remove(p.addons.list[0])
+	see(t, u, "Se borrará Cosa rara")
+	tapButton(t, u, "Cancelar")
+	p.addons.do(s.SwitchAddon(p.addons.list[0], false))
+	see(t, u, "apagado")
+	u.pickPath("Añadir", "Elige el archivo .jar", world.KindJar, nil)
+	see(t, u, "Elige el archivo .jar")
+}
+
+func TestCreateWithCatalog(t *testing.T) {
+	u := newTest(t, 0)
+	c := u.create
+	started := 0
+	u.launch = func(*core.Server) { started++ }
+	see(t, u, "¿Cómo quieres jugar?", "Minecraft normal", "Recomendado. El de siempre", "Con plugins", "Con mods", "Modpack", "Así lo verán tus amigos")
+	neo, _ := provider.Get("neoforge")
+	c.setType(neo)
+	see(t, u, "Programa del servidor", "Fabric · recomendado", "NeoForge", "Quilt", "sus bloques y criaturas desaparecen", "Mods (opcional)", "Elegir mods")
+	if !c.set.Fly {
+		t.Error("con mods hay que permitir volar")
+	}
+	c.shop(provider.AddonsFor("neoforge")[0])
+	see(t, u, "Marca los que quieras", "Criaturas", "Voz", "Agregar")
+	tapButton(t, u, "Agregar")
+	see(t, u, "Elegido")
+	tapButton(t, u, "Listo")
+	if len(c.picks) != 1 || c.picks[0].Dir != "mods" {
+		t.Fatalf("%+v", c.picks)
+	}
+	c.set.MOTD, c.eula, c.wait = "§aHola", true, true
+	c.build()
+	c.confirm()
+	s := u.selected
+	if s == nil || started != 0 {
+		t.Fatal("debe crearlo sin iniciar")
+	}
+	if set, _ := s.Settings(); set.MOTD != "§aHola" || s.Snapshot().Provider != "neoforge" {
+		t.Errorf("%+v", set)
+	}
+	if len(u.create.picks) != 0 {
+		t.Error("la página no quedó limpia")
+	}
+}
+
+func TestCreateModpack(t *testing.T) {
+	u := newTest(t, 0)
+	u.create.pickPack()
+	see(t, u, "Elegir un modpack", "Usar este")
+	tapButton(t, u, "Usar este")
+	see(t, u, "Aventura 2", "Para NeoForge 1.21.9", "instalar este mismo modpack", "necesitar 4 GB")
+	if u.create.chosen() != "1.21.9" {
+		t.Error(u.create.chosen())
+	}
+	paper, _ := provider.Get("paper")
+	u.create.setType(paper)
+	if u.create.pack != nil {
+		t.Error("al cambiar de tipo se quita el modpack")
+	}
+}
+
+func TestSpans(t *testing.T) {
+	got := spans("hola §aver§lde§r gris")
+	if len(got) != 4 || got[1].text != "ver" || got[1].color != rgb(0x55FF55) || !got[2].bold || got[3].color != rgb(0xAAAAAA) {
+		t.Errorf("%+v", got)
+	}
+	if toGame("&aHola & adiós &zz") != "§aHola & adiós &zz" || toTyped("§aHola") != "&aHola" {
+		t.Error("códigos")
+	}
+}
+
+func TestBedrockWithMods(t *testing.T) {
+	u := newTest(t, 0)
+	c := u.create
+	c.setEdition(true, true)
+	see(t, u, "Normal o con plugins", "Con mods")
+	fabric, _ := provider.Get("fabric")
+	c.setType(fabric)
+	see(t, u, "Fabric · recomendado", "NeoForge", "no se pueden instalar mods de Java", "La única con la que pueden entrar", "Elegir mods")
+	if c.chosen() != "1.21.9" {
+		t.Errorf("versión %q", c.chosen())
+	}
+	asked := provider.Query{}
+	old := searchAddons
+	defer func() { searchAddons = old }()
+	searchAddons = func(_ context.Context, _, _ string, q provider.Query) ([]provider.Addon, error) {
+		asked = q
+		return nil, nil
+	}
+	c.shop(provider.AddonsFor("fabric")[0])
+	if !asked.ServerOnly {
+		t.Error("debe ofrecer solo mods del servidor")
+	}
+	u.modals[0].close()
+	c.setEdition(false, true)
+	if c.prov.ID() != "fabric" || !c.set.Bedrock {
+		t.Error("debe seguir con mods")
+	}
+	c.setEdition(false, false)
+	see(t, u, "Modpack")
+}
+
+func TestFriendsCard(t *testing.T) {
+	u := newTest(t, 0)
+	s, err := u.app.Create(core.CreateOptions{Settings: core.DefaultSettings(), Provider: "fabric", Version: "26.4.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := s.Snapshot().Dir
+	os.MkdirAll(filepath.Join(dir, "mods"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "libraries/net/fabricmc/fabric-loader/0.17.0"), 0o755)
+	os.WriteFile(filepath.Join(dir, "mods", "voz.jar"), []byte("x"), 0o644)
+	u.open(s)
+	see(t, u, "Tus amigos necesitan los mismos mods", "Ver los mods")
+	u.pages[s].open(addonsIndex)
+	see(t, u, "Lo que necesitan tus amigos", "este mod: voz", "no lo deja entrar")
+	u.pages[s].exportMods()
+	see(t, u, "Mods para tus amigos", ".mrpack", "Abrir la carpeta")
+}
+
+func TestReport(t *testing.T) {
+	u := newTest(t, 1)
+	u.report(u.selected)
+	see(t, u, "Reportar un problema", "La app no envía nada sola", "**Equipo**", "Abrir en GitHub")
+	tapButton(t, u, "Copiar")
+	if got := u.fy.Clipboard().Content(); !strings.Contains(got, "**Servidor**") {
+		t.Error(got)
 	}
 }

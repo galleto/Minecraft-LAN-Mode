@@ -15,11 +15,24 @@ import (
 
 const SnapshotWarning = "Las snapshots son versiones de prueba: pueden fallar o dañar el mundo."
 
+// OldWarning es para las anteriores a la 1.18.1.
+const OldWarning = "Es una versión antigua, ya sin mantenimiento. La app usa las versiones con el arreglo de seguridad de Log4j, pero juega solo con gente de confianza."
+
+func usesMods(name string) bool {
+	for _, p := range provider.All() {
+		if p.Name() == name {
+			_, ok := provider.AddonKindIn(p.ID(), "mods")
+			return ok
+		}
+	}
+	return false
+}
+
 const OwnerQuestion = "Este mundo guarda el inventario y la posición de su dueño. ¿Cuál es tu nombre de jugador? " +
 	"Escríbelo igual que en el juego, con sus mayúsculas. Déjalo vacío si no quieres conservarlos."
 
 // TypesText ayuda a elegir el tipo de servidor.
-const TypesText = "Tus amigos entran igual a cualquiera de los tres. Puedes cambiarlo más adelante."
+const TypesText = "Puedes cambiarlo más adelante: el mundo se conserva y antes se guarda una copia."
 
 // ImportRisks son los avisos que hay que aceptar antes de crear un servidor con el
 // mundo w en esa version. Con w nil no hay ninguno.
@@ -36,7 +49,9 @@ func ImportRisks(all []provider.Version, version, serverType string, w *world.Wo
 		}
 		out = append(out, fmt.Sprintf("La versión %s es más antigua que tu mundo (%s): lo más probable es que no abra o pierda cosas.", version, from))
 	}
-	if len(w.Mods) > 0 {
+	if len(w.Mods) > 0 && usesMods(serverType) {
+		out = append(out, "Este mundo parece usar mods ("+show(strings.Join(w.Mods, ", "))+"). Pon los mismos en el servidor antes de iniciarlo: lo que venga de los que falten desaparecerá.")
+	} else if len(w.Mods) > 0 {
 		out = append(out, "Este mundo parece usar mods ("+show(strings.Join(w.Mods, ", "))+"). El servidor es "+serverType+
 			", sin mods: lo que venga de ellos puede desaparecer o impedir que abra.")
 	}
@@ -62,6 +77,8 @@ func VersionRisks(all []provider.Version, serverType, version string) []string {
 		return []string{SnapshotWarning}
 	case v.Beta:
 		return []string{BetaWarning(serverType, version)}
+	case provider.IsOld(version):
+		return []string{OldWarning}
 	}
 	return nil
 }
@@ -98,15 +115,28 @@ func (s *Server) DescribeChange(all []provider.Version, to provider.Provider, ve
 		}
 	}
 	if to.ID() != v.Provider {
-		switch {
-		case v.Provider == "paper" && s.hasFiles("plugins", ".jar"):
-			c.Risks = append(c.Risks, "Los plugins solo funcionan en Paper: dejarán de usarse.")
-		case v.Provider == "fabric" && s.hasFiles("mods", ".jar"):
-			c.Risks = append(c.Risks, "Los mods solo funcionan en Fabric: lo que venga de ellos desaparecerá del mundo.")
+		now, next := provider.StyleOf(v.Provider), provider.StyleOf(to.ID())
+		if _, keeps := provider.AddonKindIn(to.ID(), "plugins"); !keeps && s.hasFiles("plugins", ".jar") {
+			c.Risks = append(c.Risks, to.Name()+" no usa plugins: los que tienes dejarán de funcionar.")
 		}
+		if s.hasFiles("mods", ".jar") && !(v.Provider == "fabric" && to.ID() == "quilt") {
+			if _, keeps := provider.AddonKindIn(to.ID(), "mods"); keeps {
+				c.Risks = append(c.Risks, "Los mods de "+from+" no suelen funcionar en "+to.Name()+": tendrás que buscarlos otra vez, y puede que no inicie hasta que quites los de antes.")
+			} else {
+				c.Risks = append(c.Risks, to.Name()+" no usa mods: lo que venga de ellos desaparecerá del mundo.")
+			}
+		}
+		if now.ID != next.ID {
+			c.Text += " " + next.World
+		}
+	}
+	if to.ID() == v.Provider && version != v.Version && len(s.Addons()) > 0 {
+		c.Risks = append(c.Risks, "Tus "+provider.AddonsFor(v.Provider)[0].Many+" pueden no funcionar en la "+version+". Después del cambio, pulsa \"Actualizar todos\" en su pestaña.")
 	}
 	if set, err := s.Settings(); err == nil && set.Bedrock && BedrockReason(to.ID(), version) != "" {
 		c.Risks = append(c.Risks, "Los jugadores de Bedrock dejarán de poder entrar.")
+	} else if err == nil && set.Bedrock && provider.BedrockMods(to.ID()) {
+		c.Risks = append(c.Risks, "En "+to.Name()+", los de Bedrock solo entran con la versión de Minecraft que pide Geyser. Si la "+version+" no lo es, dejarán de poder entrar.")
 	}
 	c.Risks = append(c.Risks, VersionRisks(all, to.Name(), version)...)
 	if version != v.Version {

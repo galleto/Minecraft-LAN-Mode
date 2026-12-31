@@ -13,9 +13,11 @@ import (
 
 type fabric struct{}
 
-func (fabric) ID() string    { return "fabric" }
-func (fabric) Name() string  { return "Fabric" }
-func (fabric) About() string { return "Preparado para usar mods" }
+func (fabric) ID() string   { return "fabric" }
+func (fabric) Name() string { return "Fabric" }
+func (fabric) About() string {
+	return "El más ligero. Lo usan muchos mods modernos y se actualiza rápido"
+}
 
 var fabricURL = "https://meta.fabricmc.net/v2/versions"
 
@@ -28,7 +30,7 @@ func (fabric) Versions(ctx context.Context, snapshots bool) ([]Version, error) {
 	for _, g := range games {
 		has[g.Version] = true
 	}
-	return offered(ctx, snapshots, func(id string) bool { return has[id] })
+	return offered(ctx, snapshots, func(id string) bool { return has[id] && !IsOld(id) })
 }
 
 func (fabric) Resolve(ctx context.Context, version string) (Build, error) {

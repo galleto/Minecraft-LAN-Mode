@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -28,6 +29,8 @@ type create struct {
 
 	world *world.World // nil: mundo nuevo
 	owner string       // jugador que recibe los datos del dueño; vacio: nadie
+	wait  bool         // crear sin iniciar
+	only  string       // unica version que admite mods y Bedrock a la vez
 }
 
 func openCreate(u *ui) tea.Cmd {
@@ -124,12 +127,36 @@ func (c *create) versions() []provider.Version { return c.u.versions[c.prov.ID()
 
 // setType cambia el tipo de servidor y conserva la version si tambien la tiene.
 func (c *create) setType(p provider.Provider) tea.Cmd {
-	c.prov, c.err = p, nil
+	c.prov, c.err, c.only = p, nil, ""
+	_, c.set.Fly = provider.AddonKindIn(p.ID(), "mods")
+	var only tea.Cmd
+	if c.cross() {
+		only = loadOnly(p)
+	}
 	if c.versions() == nil {
-		return loadVersions(p)
+		return tea.Batch(loadVersions(p), only)
 	}
 	c.checkVersion()
-	return nil
+	return only
+}
+
+// cross: un servidor con mods en el que tambien entran los de Bedrock.
+func (c *create) cross() bool { return c.set.Bedrock && provider.BedrockMods(c.prov.ID()) }
+
+var bedrockModVersion = provider.BedrockModVersion // las pruebas lo sustituyen
+
+type onlyMsg struct {
+	prov, version string
+	err           error
+}
+
+func loadOnly(p provider.Provider) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		v, err := bedrockModVersion(ctx, p.ID())
+		return onlyMsg{p.ID(), v, err}
+	}
 }
 
 func (c *create) checkVersion() {
@@ -147,6 +174,8 @@ func (c *create) close() {
 // chosen es la version que se usara; vacia si aun no se conocen.
 func (c *create) chosen() string {
 	switch {
+	case c.cross():
+		return c.only
 	case c.version != "" || c.versions() == nil:
 		return c.version
 	case c.world != nil:
@@ -162,6 +191,8 @@ func (c *create) rows() []item {
 		version = "sin conexión: pulsa Enter para reintentar"
 	case version == "":
 		version = "buscando…"
+	case c.cross():
+		version += " (la única con mods y Bedrock)"
 	case c.world != nil && version == provider.Match(c.versions(), c.world.Version):
 		version += " (la de tu mundo, recomendada)"
 	case c.version == "":
@@ -171,12 +202,19 @@ func (c *create) rows() []item {
 		}
 	}
 	items := []item{
-		{key: "go", icon: c.u.th.Accent.Render("✓"), label: "Crear e iniciar", enter: c.confirm},
+		{key: "go", icon: c.u.th.Accent.Render("✓"), label: "Crear e iniciar", enter: func() tea.Cmd { c.wait = false; return c.confirm() }},
+		{key: "later", icon: c.u.th.Accent.Render("+"), label: "Crear sin iniciar", value: "para poner antes plugins, mods o tu mensaje", enter: func() tea.Cmd { c.wait = true; return c.confirm() }},
 		{key: "name", label: "Nombre", value: c.set.Name, gap: true, enter: func() tea.Cmd {
 			editName(c.u, &c.set)
 			return nil
 		}},
 		{key: "version", label: "Versión", value: version, enter: func() tea.Cmd {
+			if c.cross() && c.only != "" {
+				return c.u.notify("Con mods, los de Bedrock solo pueden entrar en la "+c.only, false)
+			}
+			if c.cross() {
+				return c.setType(c.prov)
+			}
 			c.err = nil
 			return openVersions(c.u, c.prov, c.chosen(), false, func(id string) tea.Cmd { c.version = id; return nil })
 		}},
@@ -198,18 +236,18 @@ func (c *create) rows() []item {
 			if !c.set.Bedrock {
 				return nil
 			}
-			paper, _ := provider.Get("paper")
-			return c.setType(paper)
+			next := c.prov
+			if !provider.BedrockMods(next.ID()) {
+				next, _ = provider.Get("paper")
+			}
+			return c.setType(next)
 		}})
 	}
 	if c.pure() {
 		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "version" }) // siempre la ultima
 	} else {
 		items = append(items, item{key: "type", label: "Tipo", value: c.prov.Name() + ": " + c.prov.About(), enter: func() tea.Cmd {
-			if c.set.Bedrock {
-				return c.u.notify(core.BedrockUses, false)
-			}
-			pickType(c.u, c.prov.ID(), c.setType)
+			pickType(c.u, c.prov.ID(), c.set.Bedrock, c.setType)
 			return nil
 		}}, nonPremiumRow(c.u, &c.set))
 	}
@@ -241,6 +279,15 @@ func (c *create) rows() []item {
 }
 
 func (c *create) update(msg tea.Msg) tea.Cmd {
+	if m, ok := msg.(onlyMsg); ok {
+		if m.prov != c.prov.ID() || !c.cross() {
+			return nil
+		}
+		if c.only, c.err = m.version, m.err; m.err != nil {
+			return c.u.fail(m.err)
+		}
+		return nil
+	}
 	if m, ok := msg.(versionsMsg); ok {
 		if m.prov != c.prov.ID() {
 			return nil
@@ -263,17 +310,29 @@ func (c *create) risks() []string {
 	return core.ImportRisks(c.versions(), c.chosen(), c.prov.Name(), c.world)
 }
 
-// pickType elige Vanilla, Paper o Fabric.
-func pickType(u *ui, current string, pick func(provider.Provider) tea.Cmd) {
+// pickType elige el tipo, agrupados por lo que se quiere hacer.
+func pickType(u *ui, current string, bedrock bool, pick func(provider.Provider) tea.Cmd) {
 	var items []item
+	text := core.TypesText
+	if bedrock {
+		text = "Con los de Bedrock dentro solo se puede usar Paper, Fabric o NeoForge. " + core.BedrockModsHelp
+	}
 	for _, p := range provider.All() {
-		it := item{key: p.ID(), label: p.Name(), value: p.About(), enter: func() tea.Cmd { u.pop(); return pick(p) }}
+		if bedrock && p.ID() != "paper" && !provider.BedrockMods(p.ID()) {
+			continue
+		}
+		style := provider.StyleOf(p.ID())
+		about := style.Name + ". " + p.About()
+		if style.Types[0] == p.ID() && len(style.Types) > 1 {
+			about = style.Name + ", recomendado. " + p.About()
+		}
+		it := item{key: p.ID(), label: p.Name(), value: about, enter: func() tea.Cmd { u.pop(); return pick(p) }}
 		if p.ID() == current {
 			it.icon = u.th.Accent.Render("●")
 		}
 		items = append(items, it)
 	}
-	d := newDialog(u, "Tipo de servidor", core.TypesText, items...)
+	d := newDialog(u, "Tipo de servidor", text, items...)
 	d.menu.selectKey(current)
 	u.push(d)
 }
@@ -300,6 +359,13 @@ func (c *create) view(w, h int) string {
 	}
 	for _, r := range c.risks() {
 		notes = append(notes, "▲ "+r)
+	}
+	if !c.pure() {
+		if c.cross() {
+			notes = append(notes, "▲ "+core.BedrockModsHelp)
+		} else {
+			notes = append(notes, provider.StyleOf(c.prov.ID()).World)
+		}
 	}
 	if c.world == nil {
 		for _, r := range core.VersionRisks(c.versions(), c.prov.Name(), c.chosen()) {
@@ -339,8 +405,7 @@ func (c *create) view(w, h int) string {
 func (c *create) confirm() tea.Cmd {
 	if c.chosen() == "" {
 		if c.err != nil {
-			c.err = nil
-			return loadVersions(c.prov)
+			return c.setType(c.prov)
 		}
 		return c.u.notify("Espera un momento: se están buscando las versiones", false)
 	}
@@ -371,16 +436,19 @@ func (c *create) askEULA() tea.Cmd {
 			if err != nil {
 				return c.u.fail(err)
 			}
-			return c.u.created(srv)
+			return c.u.created(srv, c.wait)
 		}}))
 	return nil
 }
 
 // created abre el servidor recien creado y lo inicia.
-func (u *ui) created(srv *core.Server) tea.Cmd {
+func (u *ui) created(srv *core.Server, wait bool) tea.Cmd {
 	u.popTo(1)
 	s := newServerScreen(u, srv)
 	u.push(s)
+	if wait {
+		return u.notify("Servidor creado. Revísalo y elige Iniciar cuando quieras.", false)
+	}
 	return s.start()
 }
 
@@ -390,6 +458,7 @@ type importing struct {
 	cancel      context.CancelFunc
 	done, total int64
 	canceled    bool
+	wait        bool // no iniciarlo despues
 }
 
 type (
@@ -406,7 +475,7 @@ type (
 
 func startImport(c *create, o core.CreateOptions) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &importing{u: c.u, cancel: cancel, total: c.world.Size}
+	s := &importing{u: c.u, wait: c.wait, cancel: cancel, total: c.world.Size}
 	c.u.push(s)
 	w, owner, app, send := c.world, c.owner, c.u.app, c.u.send
 	return func() tea.Msg {
@@ -434,7 +503,7 @@ func (s *importing) update(msg tea.Msg) tea.Cmd {
 			s.u.pop()
 			return s.u.fail(m.err)
 		}
-		return s.u.created(m.srv)
+		return s.u.created(m.srv, s.wait)
 	}
 	return nil
 }

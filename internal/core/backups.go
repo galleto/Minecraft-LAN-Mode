@@ -373,7 +373,7 @@ func (s *Server) restore(ctx context.Context, b Backup) (message string, err err
 	p := s.profile
 	s.mu.Unlock()
 	if _, err := provider.Get(b.Provider); err == nil && b.Version != "" && b.Provider != provider.BedrockID && (p.Provider != b.Provider || p.Version != b.Version) {
-		if err := os.Remove(filepath.Join(s.dir, jarFile)); err != nil && !os.IsNotExist(err) {
+		if err := s.removeProgram(); err != nil {
 			return "", err
 		}
 		p.Provider, p.Version, p.JavaMajor = b.Provider, b.Version, 0

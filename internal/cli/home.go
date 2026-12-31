@@ -34,6 +34,7 @@ func (s *home) rows() []item {
 	return append(items,
 		item{key: "+", icon: s.u.th.Accent.Render("+"), label: "Crear servidor", gap: true,
 			enter: func() tea.Cmd { return openCreate(s.u) }},
+		item{key: "report", icon: s.u.th.Accent.Render("!"), label: "Reportar un problema", enter: func() tea.Cmd { return s.u.report(nil) }},
 		item{key: "x", icon: s.u.th.Dim.Render("✗"), label: "Salir",
 			enter: func() tea.Cmd { s.u.confirmQuit(); return nil }})
 }

@@ -39,7 +39,7 @@ var stallTimeout = 30 * time.Second
 type File struct {
 	URL      string
 	Label    string
-	HashAlgo string // "sha1", "sha256", "sha512" o ""
+	HashAlgo string // "md5", "sha1", "sha256", "sha512" o ""
 	Hash     string
 }
 
@@ -109,6 +109,8 @@ func Text(ctx context.Context, url string) (string, error) {
 func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 	var h hash.Hash
 	switch f.HashAlgo {
+	case "md5":
+		h = md5.New()
 	case "sha1":
 		h = sha1.New()
 	case "sha256":

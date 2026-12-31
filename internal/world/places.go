@@ -16,6 +16,8 @@ const (
 	KindWorld = "mundo"
 	KindZip   = "archivo .zip"
 	KindDir   = "carpeta"
+	KindJar   = "archivo .jar"
+	KindImage = "imagen"
 )
 
 // Places son los sitios donde suele haber mundos: Minecraft, discos y descargas.
@@ -61,7 +63,17 @@ func Places(extra ...Place) []Place {
 }
 
 // List enseña solo lo que sirve aqui: mundos, archivos .zip y carpetas.
-func List(dir string) ([]Place, error) {
+func List(dir string) ([]Place, error) { return listPlaces(dir, KindZip, ".zip") }
+
+// ListFiles enseña los archivos de una clase: KindJar o KindImage.
+func ListFiles(dir, kind string) ([]Place, error) {
+	if kind == KindImage {
+		return listPlaces(dir, kind, ".png", ".jpg", ".jpeg", ".gif")
+	}
+	return listPlaces(dir, KindJar, ".jar")
+}
+
+func listPlaces(dir, kind string, exts ...string) ([]Place, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -78,15 +90,15 @@ func List(dir string) ([]Place, error) {
 			isDir = err == nil && st.IsDir()
 		}
 		switch {
-		case isDir && IsWorld(path):
+		case isDir && kind == KindZip && IsWorld(path):
 			out = append(out, Place{path, name, KindWorld})
 		case isDir:
 			out = append(out, Place{path, name, KindDir})
-		case strings.EqualFold(filepath.Ext(name), ".zip"):
-			out = append(out, Place{path, name, KindZip})
+		case slices.Contains(exts, strings.ToLower(filepath.Ext(name))):
+			out = append(out, Place{path, name, kind})
 		}
 	}
-	order := map[string]int{KindWorld: 0, KindZip: 1, KindDir: 2}
+	order := map[string]int{KindWorld: 0, KindZip: 1, KindJar: 1, KindImage: 1, KindDir: 2}
 	slices.SortStableFunc(out, func(a, b Place) int {
 		return cmp.Or(order[a.Kind]-order[b.Kind], strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)))
 	})

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,9 +13,11 @@ import (
 // paper usa la API Fill v3 de PaperMC, que exige un User-Agent propio.
 type paper struct{}
 
-func (paper) ID() string    { return "paper" }
-func (paper) Name() string  { return "Paper" }
-func (paper) About() string { return "Más fluido con varios jugadores. Usa plugins, no mods" }
+func (paper) ID() string   { return "paper" }
+func (paper) Name() string { return "Paper" }
+func (paper) About() string {
+	return "Rápido y muy probado. También usa los plugins de Spigot y Bukkit"
+}
 
 var paperURL = "https://fill.papermc.io/v3/projects/paper"
 
@@ -34,6 +37,9 @@ func latestPaper(ctx context.Context, version string) (b paperBuild, err error) 
 	return b, err
 }
 
+// Las antiguas que PaperMC corrigio al salir Log4Shell, en diciembre de 2021.
+var patchedPaper = []string{"1.17.1", "1.16.5", "1.15.2", "1.14.4", "1.13.2", "1.12.2", "1.11.2", "1.10.2", "1.9.4", "1.8.8"}
+
 var paperCache struct {
 	sync.Mutex
 	at       time.Time
@@ -52,7 +58,7 @@ func (paper) Versions(ctx context.Context, snapshots bool) ([]Version, error) {
 		has := map[string]bool{}
 		for _, family := range p.Versions {
 			for _, id := range family {
-				has[id] = true
+				has[id] = !IsOld(id) || slices.Contains(patchedPaper, id)
 			}
 		}
 		all, err := offered(ctx, true, func(id string) bool { return has[id] })

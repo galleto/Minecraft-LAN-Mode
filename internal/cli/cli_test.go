@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,7 @@ func TestPickVersionWithArrows(t *testing.T) {
 	u.see(t, "¿En qué Minecraft juegas tú?", "❯ Java", "Bedrock")
 	u.press("enter", "enter")
 	u.see(t, "Crear e iniciar", "última (26.4.1)")
-	u.press("down", "down", "enter")
+	u.press("down", "down", "down", "enter")
 	u.see(t, "❯ Última versión (recomendada)")
 	u.press("down", "enter")
 	u.see(t, "❯ 26.x", "1.21", "1.20")
@@ -87,7 +88,7 @@ func TestPickVersionWithArrows(t *testing.T) {
 
 func TestSearchVersions(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter", "enter", "down", "down", "enter", "1.20.6")
+	u.press("enter", "enter", "enter", "down", "down", "down", "enter", "1.20.6")
 	rows := u.top().(*versionScreen).menu.shown()
 	if len(rows) != 2 || rows[0].label != "1.20.6" || !strings.Contains(rows[1].value, "snapshot") {
 		t.Fatalf("resultados: %+v", rows)
@@ -134,7 +135,7 @@ func TestSettingsAskBeforeLosingChanges(t *testing.T) {
 	set, _ := u.app.Servers()[0].Settings()
 	saved := core.Settings{}
 	u.push(newSettings(u, set, false, func(s core.Settings) tea.Cmd { saved = s; u.pop(); return nil }))
-	u.press("down", "down", "down", "right") // dificultad: normal -> dificil
+	u.press("down", "down", "down", "down", "right") // dificultad: normal -> dificil
 	u.press("esc")
 	u.see(t, "no los has guardado")
 	u.press("enter")
@@ -170,7 +171,8 @@ func TestFitsAnyWindow(t *testing.T) {
 		&importing{u: u, done: 5, total: 10}, &create{u: u, prov: provider.All()[0], set: set, world: risky, version: "1.20.6"},
 		newHome(u), newServerScreen(u, s), newConsole(u, s), newSettings(u, set, false, nil),
 		&create{u: u, prov: provider.All()[1], set: set}, backupsFull(u, s), &backupsScreen{u: u, srv: s}, newDialog(u, "x", strings.Repeat("texto largo ", 40), item{label: "vale"}),
-		newPrompt(u, "x", "pregunta", "", nil)}
+		newPrompt(u, "x", "pregunta", "", nil), &addonsScreen{u: u, srv: s}, &foundScreen{a: &addonsScreen{u: u, srv: s}},
+		&foundScreen{a: &addonsScreen{u: u, srv: s}, ready: true, list: []provider.Addon{{ID: "a", Title: strings.Repeat("ñ", 90), About: strings.Repeat("largo ", 40)}}}}
 	for _, ascii := range []bool{false, true} {
 		u.opts.ASCII = ascii
 		for _, sc := range screens {
@@ -310,7 +312,7 @@ func TestCreateForBedrock(t *testing.T) {
 	if !c.pure() || c.set.Bedrock || c.set.NonPremium || c.set.Port < core.DefaultBedrockPort || c.set.Port >= core.DefaultPort {
 		t.Errorf("Bedrock puro: %+v", c.set)
 	}
-	u.press("down", "down", "enter")
+	u.press("down", "down", "down", "enter")
 	u.see(t, "¿Entran los de Java?", "Paper: ")
 	if !c.set.Bedrock || c.prov.ID() != "paper" {
 		t.Errorf("%+v", c.set)
@@ -318,7 +320,7 @@ func TestCreateForBedrock(t *testing.T) {
 	c.version = "1.20.1"
 	u.press("up", "up", "up", "enter")
 	u.see(t, "necesita Minecraft 1.20.5")
-	u.press("esc", "enter", "enter", "enter", "down", "down", "down", "enter")
+	u.press("esc", "enter", "enter", "enter", "down", "down", "down", "down", "enter")
 	if c = u.top().(*create); !c.set.Bedrock || c.prov.ID() != "paper" {
 		t.Errorf("Java con Bedrock: %+v %s", c.set, c.prov.ID())
 	}
@@ -330,4 +332,87 @@ func TestOfferBedrock(t *testing.T) {
 	u.push(newServerScreen(u, testServer(t, u)))
 	u.press("down", "down", "enter")
 	u.see(t, "Dejar entrar a Bedrock", "pasará de Vanilla a Paper", "Volver")
+}
+
+func TestAddons(t *testing.T) {
+	old := searchAddons
+	defer func() { searchAddons = old }()
+	searchAddons = func(_ context.Context, kind, version string, q provider.Query) ([]provider.Addon, error) {
+		return []provider.Addon{{ID: "x", Title: "Voz " + q.Text, About: "Para hablar", Downloads: 1_500_000, ClientSide: "required"}}, nil
+	}
+	u := newTest(t)
+	srv, err := u.app.Create(core.CreateOptions{Settings: core.DefaultSettings(), Provider: "fabric", Version: "26.4.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.push(newServerScreen(u, srv))
+	u.see(t, "Mods", "buscar, instalar o quitar")
+	a := &addonsScreen{u: u, srv: srv}
+	u.push(a)
+	u.see(t, "Todavía no hay mods", "Buscar mods", "Añadir un archivo .jar")
+	u.press("enter")
+	u.see(t, "¿Qué mod buscas?")
+	u.pop()
+	u.Update(a.search("mods", "chat")())
+	u.see(t, "Voz chat", "Para hablar")
+	u.press("enter")
+	u.see(t, "1 M descargas", "Tus amigos también tienen que instalarlo", "❯ Instalar")
+	u.press("down", "enter", "esc")
+	dir := filepath.Join(srv.Snapshot().Dir, "mods")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "cosa.jar"), nil, 0o644)
+	a.seen = ""
+	u.see(t, "cosa")
+	u.press("down", "down", "enter")
+	u.see(t, "Lo que necesitan tus amigos", "este mod: cosa", "Crear archivo")
+	u.press("esc", "down", "enter", "enter")
+	if l := srv.Addons(); len(l) != 1 || l[0].On {
+		t.Fatalf("no se apagó: %+v", l)
+	}
+	u.see(t, "apagado")
+}
+
+func TestBedrockWithMods(t *testing.T) {
+	old := bedrockModVersion
+	defer func() { bedrockModVersion = old }()
+	bedrockModVersion = func(context.Context, string) (string, error) { return "26.4.1", nil }
+	u := newTest(t)
+	u.versions["paper"] = []provider.Version{{ID: "26.3"}}
+	u.versions["fabric"] = []provider.Version{{ID: "26.5"}, {ID: "26.4.1"}}
+	c := &create{u: u, set: core.DefaultSettings()}
+	c.set.Bedrock = true
+	paper, _ := provider.Get("paper")
+	c.setType(paper)
+	u.push(c)
+	pickType(u, "paper", true, c.setType)
+	u.see(t, "Paper", "Fabric", "NeoForge", "no se pueden instalar mods")
+	if n := len(u.top().(*dialog).menu.items); n != 3 {
+		t.Errorf("%d tipos", n)
+	}
+	u.pop()
+	fabric, _ := provider.Get("fabric")
+	c.update(c.setType(fabric)())
+	if c.chosen() != "26.4.1" {
+		t.Errorf("versión %q", c.chosen())
+	}
+	u.see(t, "la única con mods y Bedrock", "no se pueden instalar mods de Java")
+}
+
+func TestReport(t *testing.T) {
+	u := newTest(t)
+	u.report(testServer(t, u))
+	u.see(t, "¿Qué hacías y qué pasó?")
+	for _, r := range "falla" {
+		u.press(string(r))
+	}
+	u.press("enter")
+	u.see(t, "Reporte listo", "no envía nada sola", "Copiar el reporte")
+	b, err := os.ReadFile(filepath.Join(u.app.DataDir(), "reporte.txt"))
+	if err != nil || !strings.Contains(string(b), "falla") {
+		t.Error(err, string(b))
+	}
+	u.press("down", "enter")
+	if _, ok := u.top().(*dialog); ok {
+		t.Error("debe volver")
+	}
 }

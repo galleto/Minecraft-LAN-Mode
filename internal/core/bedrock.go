@@ -6,6 +6,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"hash"
 	"io"
 	"os"
@@ -42,10 +43,27 @@ func BedrockReason(serverType, version string) string {
 	switch {
 	case serverType == "vanilla":
 		return "necesita Paper; actívalo en la pantalla principal del servidor y la app lo cambia sola"
+	case provider.BedrockMods(serverType):
+		if !atLeast(version, 26, 1, 0) {
+			return "con mods necesita la versión más reciente de Minecraft"
+		}
+		return ""
 	case serverType != "paper":
-		return "por ahora solo funciona con Paper; puedes usar \"Cambiar tipo\""
+		return "solo funciona con Paper, Fabric o NeoForge; puedes usar \"Cambiar tipo\""
 	case !atLeast(version, 1, 20, 5):
 		return "necesita Minecraft 1.20.5 o más reciente"
+	}
+	return ""
+}
+
+// bedrockProblem comprueba ademas, con internet, la version que pide Geyser con mods.
+func bedrockProblem(ctx context.Context, serverType, version string) string {
+	why := BedrockReason(serverType, version)
+	if why != "" || !provider.BedrockMods(serverType) {
+		return why
+	}
+	if need, err := provider.BedrockModVersion(ctx, serverType); err == nil && need != version {
+		return "con mods necesita Minecraft " + need + ", y este servidor es " + version
 	}
 	return ""
 }
@@ -61,13 +79,15 @@ const (
 	BedrockPure     = "Se usará el servidor oficial de Bedrock, de Mojang. Se actualiza solo al iniciar, igual que los celulares."
 	BedrockAccounts = "Entran con su cuenta de Microsoft, que es gratuita"
 	BedrockUses     = "Se usará Paper, el tipo de servidor que permite juntar a Java y Bedrock."
+	BedrockModsHelp = "En Bedrock no se pueden instalar mods de Java. Por eso aquí solo salen los que funcionan en el servidor: rendimiento, comandos, comodidades… " +
+		"Los que agregan criaturas o bloques, como Cobblemon, solo sirven si todos juegan en Java."
 )
 
 // CanOfferBedrock indica si basta un boton para dejar entrar a los de Bedrock.
 func (s *Server) CanOfferBedrock() bool {
 	set, err := s.Settings()
 	v := s.Snapshot()
-	return err == nil && !set.Bedrock && !v.Pure() && v.Provider != "fabric" && BedrockReason("paper", v.Version) == ""
+	return err == nil && !set.Bedrock && (v.Provider == "vanilla" || v.Provider == "paper") && BedrockReason("paper", v.Version) == ""
 }
 
 // BedrockAskText explica lo que hara LetBedrockIn.
@@ -122,12 +142,20 @@ func (s *Server) letBedrockIn(ctx context.Context) (string, error) {
 	return message, s.write(set)
 }
 
-func (s *Server) pluginsDir() string { return filepath.Join(s.dir, "plugins") }
+// bridgeDir es la carpeta donde van Geyser y Floodgate.
+func (s *Server) bridgeDir() string {
+	if provider.BedrockMods(s.Snapshot().Provider) {
+		return "mods"
+	}
+	return "plugins"
+}
+
+func (s *Server) pluginsDir() string { return filepath.Join(s.dir, s.bridgeDir()) }
 
 // findPlugin busca un plugin instalado, tambien si lo puso el usuario con otro nombre:
 // dos copias del mismo impiden arrancar.
 func (s *Server) findPlugin(name, ext string) string {
-	re := regexp.MustCompile(`(?i)^` + name + `([-_ ]?(spigot|bukkit|paper))?([-_ ]?v?\d.*)?\.jar` + regexp.QuoteMeta(ext) + `$`)
+	re := regexp.MustCompile(`(?i)^(?:geyser-(?:fabric|neoforge)-)?` + name + `([-_ ]?(spigot|bukkit|paper|fabric|neoforge))?([-_ ]?v?\d.*)?\.jar` + regexp.QuoteMeta(ext) + `$`)
 	entries, _ := os.ReadDir(s.pluginsDir())
 	for _, e := range entries {
 		if e.Type().IsRegular() && re.MatchString(e.Name()) {
@@ -162,16 +190,25 @@ func (s *Server) prepareBedrock(ctx context.Context, set Settings) (int, error) 
 	p := s.profile
 	s.mu.Unlock()
 	s.say("Revisando lo necesario para Bedrock")
-	plugins, err := provider.BedrockPlugins(ctx, p.Version)
+	var plugins []provider.Plugin
+	var err error
+	if provider.BedrockMods(p.Provider) {
+		err = s.bedrockMods(ctx, p)
+	} else {
+		plugins, err = provider.BedrockPlugins(ctx, p.Version)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()
 		}
 		// Sin internet sirve lo que ya este instalado.
-		if s.findPlugin("geyser", "") == "" || s.findPlugin("floodgate", "") == "" {
+		if s.findPlugin("geyser", "") == "" || s.findPlugin("floodgate", "") == "" || errors.Is(err, errBedrockVersion) {
 			return 0, err
 		}
 	}
+	s.mu.Lock()
+	p = s.profile // puede haber mods nuevos
+	s.mu.Unlock()
 	for _, x := range plugins {
 		path := s.findPlugin(x.Name, "")
 		if path == "" && x.Optional {
@@ -207,8 +244,47 @@ func (s *Server) prepareBedrock(ctx context.Context, set Settings) (int, error) 
 	return port, s.configureBedrock(set, port)
 }
 
+var errBedrockVersion = errors.New("para que entren los de Bedrock")
+
+// bedrockMods instala o pone al dia Geyser y Floodgate como mods.
+func (s *Server) bedrockMods(ctx context.Context, p profile) error {
+	if why := bedrockProblem(ctx, p.Provider, p.Version); why != "" {
+		return fmt.Errorf("%w, %s. Cambia la versión, o desactiva la entrada de Bedrock en Ajustes", errBedrockVersion, strings.TrimPrefix(why, "con mods "))
+	}
+	have := map[string]bool{}
+	for _, a := range s.Addons() {
+		if a.ID != "" && a.On {
+			have[a.ID] = true
+		}
+	}
+	for _, id := range []string{provider.GeyserMod, provider.FloodgateMod} {
+		files, err := provider.ResolveAddon(ctx, p.Provider, p.Version, "mods", id, have)
+		if err != nil {
+			return err
+		}
+		if _, err := s.fetchNew(ctx, "mods", files, true); err != nil {
+			return err
+		}
+		for _, f := range files {
+			have[f.ID] = true
+		}
+	}
+	return nil
+}
+
 func (s *Server) configureBedrock(set Settings, port int) error {
-	if err := config.UpdateYAML(filepath.Join(s.pluginsDir(), "Geyser-Spigot", "config.yml"),
+	folder, stats := filepath.Join("plugins", "Geyser-Spigot"), filepath.Join("plugins", "bStats")
+	if id := s.Snapshot().Provider; provider.BedrockMods(id) {
+		folder, stats = filepath.Join("config", "Geyser-"+map[string]string{"fabric": "Fabric", "neoforge": "NeoForge"}[id]), filepath.Join("config", "bStats")
+	}
+	geyser := filepath.Join(s.dir, folder, "config.yml")
+	if _, err := os.Stat(geyser); os.IsNotExist(err) && provider.BedrockMods(s.Snapshot().Provider) {
+		// Como mod trae sus propias estadisticas de uso, aparte de bStats.
+		if err := config.UpdateYAML(geyser, config.YAMLValue{Path: "enable-metrics", Value: false}); err != nil {
+			return err
+		}
+	}
+	if err := config.UpdateYAML(geyser,
 		config.YAMLValue{Path: "bedrock.address", Value: "0.0.0.0"},
 		config.YAMLValue{Path: "bedrock.port", Value: port},
 		config.YAMLValue{Path: "bedrock.webrtc-port", Value: 0},
@@ -225,7 +301,7 @@ func (s *Server) configureBedrock(set Settings, port int) error {
 		return err
 	}
 	// Estadisticas de uso de los plugins. Si el usuario las cambio a mano, se respeta.
-	stats := filepath.Join(s.pluginsDir(), "bStats", "config.yml")
+	stats = filepath.Join(s.dir, stats, "config.yml")
 	if _, err := os.Stat(stats); os.IsNotExist(err) {
 		return config.UpdateYAML(stats, config.YAMLValue{Path: "enabled", Value: false})
 	}
