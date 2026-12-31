@@ -14,6 +14,9 @@ func TestFarCard(t *testing.T) {
 	if why := provider.BedrockSystem(); why != "" {
 		t.Skip(why)
 	}
+	old := localAddresses
+	localAddresses = func() []string { return []string{"192.168.1.20"} }
+	defer func() { localAddresses = old }()
 	u := newTest(t, 0)
 	set := core.DefaultSettings()
 	set.Port, set.Remote = 24565, true

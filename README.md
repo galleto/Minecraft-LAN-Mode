@@ -4,7 +4,7 @@
 
 ### ¿Quieres montar un servidor en casa para jugar con tus amigos? Aquí está la solución.
 
-Abre la app, pulsa **Crear e iniciar** y listo: tus amigos entran desde la misma red.<br>
+Abre la app, pulsa **Crear e iniciar** y listo: tus amigos entran desde la misma red o, en pruebas, desde su casa.<br>
 Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 
 <sub>Antes se llamaba Minecraft LAN Mode. Si ya la usabas, tus servidores siguen ahí.</sub>
@@ -13,7 +13,7 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 [![Compilación](https://img.shields.io/github/actions/workflow/status/galleto/CraftEnCasa/compilar.yml?branch=main&label=pruebas&style=for-the-badge)](https://github.com/galleto/CraftEnCasa/actions/workflows/compilar.yml)
 [![Licencia MIT](https://img.shields.io/github/license/galleto/CraftEnCasa?label=licencia&color=c98343&style=for-the-badge)](LICENSE)
 
-[Descargar](#descargar) · [Empezar](#empieza-a-jugar) · [Ayuda](#tus-amigos-no-pueden-entrar) · [Seguridad](#seguridad)
+[Descargar](#descargar) · [Empezar](#empieza-a-jugar) · [A distancia](#jugar-a-distancia-en-pruebas) · [Celular](#jugar-desde-el-celular-bedrock) · [Ayuda](#tus-amigos-no-pueden-entrar) · [Seguridad](#seguridad)
 
 </div>
 
@@ -24,8 +24,10 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 | | |
 |---|---|
 | **Lista en minutos** | Descarga el servidor oficial y el Java que necesita cada versión. |
-| **Para premium y no premium** | Tú decides quién puede entrar con un interruptor. |
+| **Para premium y no premium** | Permite o no las cuentas no premium con un interruptor. |
 | **Entrar es fácil** | La app te da la dirección: la copias, se la pasas a tus amigos y listo. |
+| **También a distancia** *(en pruebas)* | Tus amigos entran desde su casa sin instalar nada: solo abren su Minecraft. |
+| **Tú decides quién entra** | Si alguien quiere entrar, la app te avisa con su nombre y eliges: dejarlo entrar o bloquearlo. |
 | **También desde el celular** | Haz un servidor solo de Bedrock, o junta en el mismo mundo a los de Java con celulares, tablets y Minecraft para Windows. |
 | **Normal, con plugins o con mods** | Vanilla, Paper, Purpur, Fabric, NeoForge, Forge, Quilt y Arclight. Puedes cambiar de tipo cuando quieras. |
 | **Trae tu mundo** | Importa tu partida de un jugador con tu inventario y tu posición. |
@@ -91,14 +93,51 @@ La ventana necesita una distribución de 2022 o posterior. Si no se abre, usa `.
 
 ## Empieza a jugar
 
+Al pulsar **Nuevo servidor**, primero eliges dónde están tus amigos:
+
+| | Tipo | Para jugar con… |
+|:---:|---|---|
+| <img src="docs/iconos/local.png" height="40" alt="Galleta"> | **Servidor local** | quienes están en tu mismo WiFi o router |
+| <img src="docs/iconos/distancia.png" height="40" alt="Galleta junto a un servidor"> | **Servidor a distancia** *(en pruebas)* | amigos que están en su casa |
+
+Ese mismo icono sale después en tu lista de servidores, para distinguirlos.
+
+![Elegir entre servidor local o a distancia](docs/capturas/elegir.png)
+
+### En la misma casa
+
 ![Crear un servidor](docs/capturas/crear.png)
 
-1. **Prepáralo.** Pulsa **Nuevo servidor**, elige **Servidor local** y después si juegas en **Java** o **Bedrock**. Lo demás ya viene elegido; cambia solo lo que quieras.
+1. **Prepáralo.** Elige **Servidor local** y después si juegas en **Java** o **Bedrock**. Lo demás ya viene elegido; cambia solo lo que quieras.
 2. **Créalo.** Lee y acepta la EULA de Minecraft, y pulsa **Crear e iniciar**.
-3. **Avisa a tus amigos.** Pulsa **Copiar** y pásales la dirección. Con la misma versión de Minecraft Java, entran en **Multijugador > Conexión directa** y la pegan. La primera vez que entre cada uno, y también tú, saldrá en **Jugadores** para que lo aceptes.
-4. **Entra tú también**, desde el mismo equipo, con la dirección `localhost` del panel.
+3. **Avisa a tus amigos.** Pulsa **Copiar** y pásales la dirección. En Java, con la misma versión del juego, entran en **Multijugador > Conexión directa** y la pegan. La primera vez que entre cada uno, y también tú, saldrá en **Jugadores** para que lo aceptes.
+4. **Entra tú también**, desde el mismo equipo, con la dirección que sale en el panel.
 
 Al cerrar la app, el mundo se guarda y el servidor se apaga.
+
+### Tú decides quién entra
+
+Los servidores nuevos traen encendida la lista de permitidos. La primera vez que alguien intenta entrar, Minecraft lo rechaza y a ti te llega un aviso con su nombre. En **Jugadores** eliges **Dejar entrar** o **Bloquear**; si lo aceptas, que vuelva a intentarlo y ya está dentro.
+
+![Aviso de alguien que quiere entrar](docs/capturas/jugadores.png)
+
+## Jugar a distancia (en pruebas)
+
+Tus amigos entran desde su casa y **no instalan nada**: la app solo la usas tú.
+
+1. Crea un **Servidor a distancia**, de Java, de Bedrock o de los dos juntos, e inícialo.
+2. En el panel, pulsa **Dejarlos entrar**. Tu sistema puede pedirte permiso.
+3. Pulsa **Copiar invitación** y mándasela a tu amigo: lleva la dirección y los pasos. En Java con cuentas no premium, cada amigo tiene la suya: agrégalo en **Jugadores** y cópiala junto a su nombre.
+4. Cuando intente entrar, acéptalo en **Jugadores**.
+
+![Panel de un servidor a distancia](docs/capturas/distancia.png)
+
+**Antes de invitar a alguien, ten en cuenta:**
+
+- **Todos necesitan IPv6**, tú y tus amigos. Con **Probar mi conexión** revisas la tuya, y ellos la suya en [test-ipv6.com](https://test-ipv6.com). Si alguno no la tiene, por ahora no se puede.
+- **Tu PC tiene que estar encendida.** El servidor vive ahí; no hay que contratar nada.
+- **Esa dirección es la de tu casa.** Mándala solo a gente de confianza y no la publiques.
+- **Sigue en pruebas.** Si no te funciona, [cuéntame](https://github.com/galleto/CraftEnCasa/issues) qué mensaje sale, sin poner tu dirección.
 
 ## Jugar desde el celular (Bedrock)
 
@@ -117,13 +156,13 @@ Un mundo solo de Bedrock no se puede pasar después a Java, ni al revés, y toda
 
 ## Elige cómo quieres jugar
 
-| Quiero… | Tipo de servidor | Mis amigos |
-|---|---|---|
-| **Minecraft normal** | Vanilla, desde la 1.7.10, y snapshots recientes | Entran con su Minecraft tal cual |
-| **Plugins** | Paper (recomendado) o Purpur | Entran con su Minecraft tal cual |
-| **Mods** | Fabric (recomendado), NeoForge, Forge o Quilt | Suelen necesitar los mismos mods |
-| **Un modpack** | El que pida el modpack | Instalan el mismo modpack |
-| **Plugins y mods** | Arclight, para quien ya sabe | Suelen necesitar los mismos mods |
+| | Quiero… | Tipo de servidor | Mis amigos |
+|:---:|---|---|---|
+| <img src="docs/iconos/normal.png" height="40" alt="Galleta con chispas"> | **Minecraft normal** | Vanilla, desde la 1.7.10, y snapshots recientes | Entran con su Minecraft tal cual |
+| <img src="docs/iconos/plugins.png" height="40" alt="Galleta glaseada"> | **Plugins** | Paper (recomendado) o Purpur | Entran con su Minecraft tal cual |
+| <img src="docs/iconos/mods.png" height="40" alt="Galleta de chocolate con gemas"> | **Mods** | Fabric (recomendado), NeoForge, Forge o Quilt | Suelen necesitar los mismos mods |
+| <img src="docs/iconos/both.png" height="40" alt="Galleta mitad y mitad"> | **Plugins y mods** | Arclight, para quien ya sabe | Suelen necesitar los mismos mods |
+| <img src="docs/iconos/pack.png" height="40" alt="Torre de galletas"> | **Un modpack** | El que pida el modpack | Instalan el mismo modpack |
 
 Solo se descarga lo que elijas. Cada tipo tiene sus propias versiones: la app te enseña las que hay.
 
@@ -173,7 +212,8 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 
 | Revisa | Qué hacer |
 |---|---|
-| **La red** | Todos deben estar en el mismo WiFi o router. Las redes de invitados suelen aislar los equipos. |
+| **La red** | En un servidor local, todos deben estar en el mismo WiFi o router. Las redes de invitados suelen aislar los equipos. |
+| **A distancia** | La entrada debe estar abierta en el panel, y tu amigo necesita IPv6: que lo revise en [test-ipv6.com](https://test-ipv6.com). |
 | **Tu lista** | Si le sale que no está en la lista o que no lo han invitado, acéptalo o agrégalo en **Jugadores**. |
 | **La versión** | La del juego debe ser la misma que la del servidor. |
 | **El firewall** | Si la app avisa de que bloquea la entrada, pulsa **Dejar entrar a mis amigos**. Abre solo lo que usa el servidor y solo para tu red local. |

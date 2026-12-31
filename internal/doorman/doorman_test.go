@@ -32,9 +32,14 @@ func server(t *testing.T) int {
 }
 
 func open(t *testing.T, o Options) *Doorman {
+	if l, err := net.Listen("tcp6", "[::1]:0"); err != nil { // como en las maquinas de GitHub
+		t.Skip("sin IPv6 en este equipo: ", err)
+	} else {
+		l.Close()
+	}
 	d, err := Open(o)
 	if err != nil {
-		t.Skip("sin IPv6 en este equipo: ", err)
+		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
 	return d

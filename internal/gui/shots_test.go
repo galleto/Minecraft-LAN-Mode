@@ -320,3 +320,94 @@ func TestAddonShots(t *testing.T) {
 	u.win.Resize(fyne.NewSize(860, 600))
 	shot(t, u, "complementos-pequena")
 }
+
+// TestGuideShots hace las capturas del README que no necesitan un servidor encendido, con
+// jugadores de ejemplo, y los iconos de sus tablas:
+//
+//	LANMODE_GUIDE=$PWD/docs go test ./internal/gui -run GuideShots
+func TestGuideShots(t *testing.T) {
+	dir := os.Getenv("LANMODE_GUIDE")
+	if dir == "" {
+		t.Skip("solo a mano")
+	}
+	t.Setenv("LANMODE_SHOTS", filepath.Join(dir, "capturas"))
+	old := localAddresses
+	localAddresses = func() []string { return []string{"192.168.1.20"} }
+	defer func() { localAddresses = old }()
+
+	icons := map[string]image.Image{"local": drawCookie(flavors[0]), "distancia": drawRemote()}
+	for _, id := range []string{"normal", "plugins", "mods", "both", "pack"} {
+		icons[id] = drawStyle(id)
+	}
+	os.MkdirAll(filepath.Join(dir, "iconos"), 0o755)
+	for name, img := range icons {
+		const zoom = 6 // GitHub difumina los dibujos pequeños al ampliarlos
+		b := img.Bounds()
+		big := image.NewNRGBA(image.Rect(0, 0, b.Dx()*zoom, b.Dy()*zoom))
+		for y := range b.Dy() * zoom {
+			for x := range b.Dx() * zoom {
+				big.Set(x, y, img.At(x/zoom, y/zoom))
+			}
+		}
+		f, err := os.Create(filepath.Join(dir, "iconos", name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, big); err != nil {
+			t.Error(err)
+		}
+		f.Close()
+	}
+
+	u := newTest(t, 0)
+	u.win.Resize(fyne.NewSize(1080, 740))
+	u.create.place(false)
+	shot(t, u, "elegir")
+	u.create.place(true)
+	u.win.Resize(fyne.NewSize(1080, 900))
+	shot(t, u, "crear")
+	u.win.Resize(fyne.NewSize(1080, 740))
+
+	create := func(name, kind, ver string, port int, far bool) *core.Server {
+		set := core.DefaultSettings()
+		set.Name, set.Port, set.Remote = name, port, far
+		s, err := u.app.Create(core.CreateOptions{Settings: set, Provider: kind, Version: ver, AcceptEULA: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(s.Snapshot().Dir, "whitelist.json"), []byte(`[{"uuid":"a","name":"Galletita_01"},{"uuid":"b","name":"Nandu_MX"}]`), 0o644)
+		return s
+	}
+	home := create("Servidor de la casa", "paper", "26.4.1", 25565, false)
+	far := create("Con mis amigos", "paper", "26.4.1", 25566, true)
+	u.refresh()
+	show := func(s *core.Server, tab int, name string, change func(*core.Snapshot)) {
+		u.open(s)
+		u.pages[s].open(tab)
+		v := s.Snapshot()
+		v.State, v.Port, v.Players = core.Running, 25565, []string{"Galletita_01", "Nandu_MX"}
+		change(&v)
+		u.pages[s].paint(v)
+		u.pages[s].panel.showWall(firewall.Report{State: firewall.Open})
+		for _, r := range u.sideRows {
+			c, sub, tone := colDim, "Apagado · 26.4.1", colCreamD
+			if r.srv == s {
+				c, sub = stateColor(v), "En línea · 2 jugando"
+				if text := waiting(v); text != "" {
+					sub, tone = text, colGold
+				}
+			}
+			r.dot.FillColor = c
+			r.dot.Refresh()
+			r.sub.set(sub, tone)
+		}
+		shot(t, u, name)
+	}
+	show(home, 0, "panel", func(*core.Snapshot) {})
+	show(home, playersIndex, "jugadores", func(v *core.Snapshot) {
+		v.Knocks = []core.Knock{{Name: "Leo_77", At: time.Date(2026, 1, 1, 18, 30, 0, 0, time.Local)}}
+	})
+	show(far, 0, "distancia", func(v *core.Snapshot) {
+		v.FarAddress, v.FarPort = "2001-db8-12-34-56-78-9a-bc.sslip.io", 24600
+	})
+}

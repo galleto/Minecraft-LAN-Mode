@@ -147,8 +147,9 @@ func (p *serverPage) reload() {
 	p.players.load()
 }
 
-func (p *serverPage) refresh() {
-	v := p.srv.Snapshot()
+func (p *serverPage) refresh() { p.paint(p.srv.Snapshot()) }
+
+func (p *serverPage) paint(v core.Snapshot) {
 	p.scene.set(moodOf(v))
 	p.name.set(v.Name, rgb(0xFFFFFF))
 	p.state.set(v.State.String()+"  ·  "+providerName(v.Provider)+" "+v.Version, rgb(0xFFFFFF))
