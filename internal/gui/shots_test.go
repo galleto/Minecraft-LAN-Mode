@@ -3,9 +3,11 @@ package gui
 import (
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
 	"github.com/galleto/CraftEnCasa/internal/provider"
-	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
 func shot(t *testing.T, u *ui, name string) {
@@ -133,109 +134,75 @@ func TestIcon(t *testing.T) {
 	}
 }
 
-// TestReadmeShots hace las capturas del README con un servidor de verdad:
-//
-//	LANMODE_README=docs/capturas LANMODE_DATA=/tmp/datos go test ./internal/gui -run Readme
-func TestReadmeShots(t *testing.T) {
-	dir := os.Getenv("LANMODE_README")
-	if dir == "" {
-		t.Skip("solo a mano")
+// banner es la portada del README: el paisaje de la app, de dia, con sus galletas.
+func banner(w, h float32) fyne.CanvasObject {
+	const zoom = 8
+	land := drawScene(int(w)/zoom, int(h)/zoom, 77, day)
+	back := &canvas.Image{Image: land, FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
+	out := container.NewWithoutLayout()
+	words := func(text string, size, x, y, drop float32) { // con sombra dura, como en el juego
+		for _, l := range []struct {
+			c  color.Color
+			by float32
+		}{{rgb(0x14200F), drop}, {colCream, 0}} {
+			o := tag(text, size, l.c, true)
+			o.Move(fyne.NewPos(x+l.by, y+l.by))
+			o.Resize(o.MinSize())
+			out.Add(o)
+		}
 	}
-	t.Setenv("LANMODE_SHOTS", dir)
-	version.Version = "v1.1.0"
-	localAddresses = func() []string { return []string{"192.168.1.20"} }
-	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
-	if err != nil {
-		t.Fatal(err)
+	y := h/2 - 125
+	big := logo(208)
+	big.Move(fyne.NewPos(70, y-20))
+	big.Resize(big.MinSize())
+	out.Add(big)
+	words("CraftEnCasa", 76, 315, y+11, 4)
+	words("Tu servidor en casa, en pocos clics", 28, 317, y+113, 2)
+	for i, id := range []string{"plugins", "mods", "both", "pack"} {
+		c := pixels(drawStyle(id), 80)
+		c.Move(fyne.NewPos(w-430+float32(i)*96, h-112))
+		c.Resize(c.MinSize())
+		out.Add(c)
 	}
-	fy := test.NewTempApp(t)
-	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
-	u.win.Resize(fyne.NewSize(1080, 740))
-	cover := &ui{win: fy.NewWindow("")}
-	cover.win.SetPadded(false)
-	cover.win.SetContent(banner())
-	cover.win.Resize(fyne.NewSize(1280, 400))
-	shot(t, cover, "portada")
-	cover.win.Resize(fyne.NewSize(1280, 640)) // vista previa al compartir el enlace
-	shot(t, cover, "social")
-
-	s := a.Servers()[0]
-	p := u.pages[s]
-	u.openCreate()
-	u.create.place(true)
-	u.create.eula = true
-	u.create.build()
-	shot(t, u, "crear")
-	u.open(s)
-	if err := s.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer a.Shutdown(40 * time.Second)
-	for i := 0; i < 120 && len(s.Snapshot().Players) < 2; i++ {
-		time.Sleep(500 * time.Millisecond)
-	}
-	if _, err := s.Backup(); err != nil {
-		t.Error(err)
-	}
-	u.refresh()
-	p.panel.showWall(firewall.Report{State: firewall.Open})
-	p.open(0)
-	shot(t, u, "panel")
-	p.open(1)
-	shot(t, u, "consola")
-	p.open(4)
-	shot(t, u, "copias")
+	return container.NewStack(back, out)
 }
 
-// banner es la portada del README.
-func banner() fyne.CanvasObject {
-	title := vbox(0, tag("CraftEnCasa", 68, colCream, true),
-		tag("Tu servidor en casa, en pocos clics", 28, colCreamD, false))
-	return container.NewStack(planks(rgb(0x5A4127)), container.NewCenter(hbox(40,
-		container.NewCenter(logo(224)), container.NewCenter(title))))
-}
-
-// drawPlanks dibuja tablones de madera, en pixeles.
-func drawPlanks(w, h int, tone color.NRGBA) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	black, white := rgb(0), rgb(0xFFE2B0)
-	for y := range h {
-		plank := y / 10
-		for x := range w {
-			joint := (x + plank*23) % 46
-			c := mix(tone, black, .10*noise(uint32(plank), (x+plank*23)/46, 3))
-			// La veta son rayas largas: el ruido cambia poco a lo ancho.
-			if n := noise(11, x/7+plank*5, y); n > .74 {
-				c = mix(c, black, .12)
-			} else if n < .16 {
-				c = mix(c, white, .06)
+// turf dibuja tierra con pasto arriba, en pixeles de 4.
+func turf(img *image.NRGBA, skip image.Rectangle) {
+	const zoom = 4
+	p, b := palettes[day], img.Bounds()
+	for y := range b.Dy() {
+		for x := range b.Dx() {
+			if (image.Point{X: x, Y: y}).In(skip) {
+				continue
 			}
-			switch {
-			case y%10 == 9 || joint == 0:
-				c = mix(tone, black, .42)
-			case y%10 == 0:
-				c = mix(c, white, .08)
+			cx, cy := x/zoom, y/zoom
+			c, r := p.dirt, noise(5, cx, cy)
+			switch hang := 3 + int(noise(9, cx, 0)*3); {
+			case cy < hang && r > .6:
+				c = p.grassD
+			case cy < hang:
+				c = p.grass
+			case r > .86:
+				c = mix(p.dirt, rgb(0xFFFFFF), .14)
+			case r > .6:
+				c = p.dirtD
 			}
 			img.SetNRGBA(x, y, c)
 		}
 	}
-	return img
 }
 
-// planks es un fondo de tablones que se redibuja al cambiar de tamaño.
-func planks(tone color.NRGBA) fyne.CanvasObject {
-	const cell = 4
-	img := &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
-	cols, rows := 0, 0
-	return container.New(onResize{func(s fyne.Size) {
-		w, h := int(s.Width/cell+.99), int(s.Height/cell+.99)
-		if w <= 0 || h <= 0 || w == cols && h == rows {
-			return
-		}
-		cols, rows = w, h
-		img.Image = drawPlanks(w, h, tone)
-		img.Refresh()
-	}}, img)
+// framed pone la captura dentro de un marco de bloque de pasto.
+func framed(shot image.Image) image.Image {
+	const side, top, edge = 28, 40, 4
+	b := shot.Bounds()
+	img := image.NewNRGBA(image.Rect(0, 0, b.Dx()+2*side, b.Dy()+top+side))
+	in := image.Rect(side, top, side+b.Dx(), top+b.Dy())
+	turf(img, in)
+	draw.Draw(img, in.Inset(-edge), image.NewUniform(rgb(0x2A1D14)), image.Point{}, draw.Src)
+	draw.Draw(img, in, shot, b.Min, draw.Src)
+	return img
 }
 
 // TestAddonShots enseña la pestaña de plugins con resultados reales de Modrinth:
@@ -321,19 +288,18 @@ func TestAddonShots(t *testing.T) {
 	shot(t, u, "complementos-pequena")
 }
 
-// TestGuideShots hace las capturas del README que no necesitan un servidor encendido, con
-// jugadores de ejemplo, y los iconos de sus tablas:
+// TestGuideShots hace las imagenes del README menos las de la consola, las copias y la terminal, con servidores y
+// jugadores de ejemplo. LANMODE_DATA es una carpeta de pruebas vacia.
 //
-//	LANMODE_GUIDE=$PWD/docs go test ./internal/gui -run GuideShots
+//	LANMODE_GUIDE=$PWD/docs LANMODE_DATA=/tmp/datos go test ./internal/gui -run GuideShots
 func TestGuideShots(t *testing.T) {
 	dir := os.Getenv("LANMODE_GUIDE")
 	if dir == "" {
 		t.Skip("solo a mano")
 	}
-	t.Setenv("LANMODE_SHOTS", filepath.Join(dir, "capturas"))
-	old := localAddresses
 	localAddresses = func() []string { return []string{"192.168.1.20"} }
-	defer func() { localAddresses = old }()
+	searchAddons = provider.SearchAddons
+	save := func(name string, img image.Image) { t.Helper(); savePNG(t, filepath.Join(dir, name+".png"), img) }
 
 	icons := map[string]image.Image{"local": drawCookie(flavors[0]), "distancia": drawRemote()}
 	for _, id := range []string{"normal", "plugins", "mods", "both", "pack"} {
@@ -349,29 +315,47 @@ func TestGuideShots(t *testing.T) {
 				big.Set(x, y, img.At(x/zoom, y/zoom))
 			}
 		}
-		f, err := os.Create(filepath.Join(dir, "iconos", name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := png.Encode(f, big); err != nil {
-			t.Error(err)
-		}
-		f.Close()
+		save("iconos/"+name, big)
+	}
+	strip := image.NewNRGBA(image.Rect(0, 0, 1280, 32)) // separa las partes del README
+	turf(strip, image.Rectangle{})
+	save("iconos/pasto", strip)
+
+	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fy := test.NewTempApp(t)
+	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
+	photo := func(name string) { save("capturas/"+name, framed(u.win.Canvas().Capture())) }
+	size := func(h float32) { u.win.Resize(fyne.NewSize(1080, h)) }
+	cover := &ui{win: fy.NewWindow("")}
+	cover.win.SetPadded(false)
+	for name, h := range map[string]float32{"portada": 400, "social": 640} { // social: al compartir el enlace
+		cover.win.SetContent(banner(1280, h))
+		cover.win.Resize(fyne.NewSize(1280, h))
+		save("capturas/"+name, cover.win.Canvas().Capture())
 	}
 
-	u := newTest(t, 0)
-	u.win.Resize(fyne.NewSize(1080, 740))
+	size(740)
 	u.create.place(false)
-	shot(t, u, "elegir")
+	photo("elegir")
 	u.create.place(true)
-	u.win.Resize(fyne.NewSize(1080, 900))
-	shot(t, u, "crear")
-	u.win.Resize(fyne.NewSize(1080, 740))
+	size(900)
+	photo("crear")
+	size(740)
 
+	icon := filepath.Join(t.TempDir(), "icono.png")
+	os.WriteFile(icon, appIcon.Content(), 0o644)
+	face, err := core.ReadIcon(icon)
+	if err != nil {
+		t.Fatal(err)
+	}
 	create := func(name, kind, ver string, port int, far bool) *core.Server {
 		set := core.DefaultSettings()
-		set.Name, set.Port, set.Remote = name, port, far
-		s, err := u.app.Create(core.CreateOptions{Settings: set, Provider: kind, Version: ver, AcceptEULA: true})
+		set.Name, set.Port, set.Remote, set.RAMMB = name, port, far, 2048
+		set.MOTD = "§6§lNoche de construcción\n§bEntra con tus §eamigos§b, siempre prendido"
+		s, err := a.Create(core.CreateOptions{Settings: set, Provider: kind, Version: ver, AcceptEULA: true, Icon: face})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -380,8 +364,28 @@ func TestGuideShots(t *testing.T) {
 	}
 	home := create("Servidor de la casa", "paper", "26.4.1", 25565, false)
 	far := create("Con mis amigos", "paper", "26.4.1", 25566, true)
+	mods := create("Mundo con mods", "neoforge", "1.21.1", 25567, false)
+	jars := func(s *core.Server, folder string, names ...string) {
+		at := filepath.Join(s.Snapshot().Dir, folder)
+		os.MkdirAll(at, 0o755)
+		for _, x := range names {
+			os.WriteFile(filepath.Join(at, x+".jar"), nil, 0o644)
+		}
+	}
+	jars(home, "plugins", "Chunky", "LuckPerms")
+	jars(mods, "mods", "Cobblemon", "JEI", "Simple Voice Chat")
+	os.MkdirAll(filepath.Join(mods.Snapshot().Dir, "libraries/net/neoforged/neoforge/21.1.200"), 0o755)
 	u.refresh()
-	show := func(s *core.Server, tab int, name string, change func(*core.Snapshot)) {
+
+	off := func(s *core.Server, tab int, name string) {
+		u.open(s)
+		u.pages[s].open(tab)
+		photo(name)
+	}
+	off(home, addonsIndex, "plugins")
+	off(home, 3, "aspecto")
+	off(mods, addonsIndex, "mods")
+	on := func(s *core.Server, tab int, name string, change func(*core.Snapshot)) {
 		u.open(s)
 		u.pages[s].open(tab)
 		v := s.Snapshot()
@@ -390,7 +394,7 @@ func TestGuideShots(t *testing.T) {
 		u.pages[s].paint(v)
 		u.pages[s].panel.showWall(firewall.Report{State: firewall.Open})
 		for _, r := range u.sideRows {
-			c, sub, tone := colDim, "Apagado · 26.4.1", colCreamD
+			c, sub, tone := colDim, "Apagado · "+r.srv.Snapshot().Version, colCreamD
 			if r.srv == s {
 				c, sub = stateColor(v), "En línea · 2 jugando"
 				if text := waiting(v); text != "" {
@@ -401,13 +405,75 @@ func TestGuideShots(t *testing.T) {
 			r.dot.Refresh()
 			r.sub.set(sub, tone)
 		}
-		shot(t, u, name)
+		photo(name)
 	}
-	show(home, 0, "panel", func(*core.Snapshot) {})
-	show(home, playersIndex, "jugadores", func(v *core.Snapshot) {
+	on(home, 0, "panel", func(*core.Snapshot) {})
+	on(home, playersIndex, "jugadores", func(v *core.Snapshot) {
 		v.Knocks = []core.Knock{{Name: "Leo_77", At: time.Date(2026, 1, 1, 18, 30, 0, 0, time.Local)}}
 	})
-	show(far, 0, "distancia", func(v *core.Snapshot) {
+	on(far, 0, "distancia", func(v *core.Snapshot) {
 		v.FarAddress, v.FarPort = "2001-db8-12-34-56-78-9a-bc.sslip.io", 24600
 	})
+
+}
+
+// TestGuideLive hace las de la consola y las copias, con un servidor de los que dejo TestGuideShots
+// encendido de verdad. Hay que repetirla si tarda mas de un minuto en iniciar, como la primera vez:
+// Fyne olvida lo que lleva ese tiempo sin pintarse y la captura sale vacia.
+//
+//	LANMODE_LIVE=$PWD/docs LANMODE_DATA=/tmp/datos go test ./internal/gui -run GuideLive
+func TestGuideLive(t *testing.T) {
+	dir := os.Getenv("LANMODE_LIVE")
+	if dir == "" {
+		t.Skip("solo a mano")
+	}
+	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newUI(test.NewTempApp(t), a, testVersions, func(fn func()) { fn() })
+	u.win.Resize(fyne.NewSize(1080, 740))
+	all := a.Servers()
+	home := all[slices.IndexFunc(all, func(s *core.Server) bool { return s.Snapshot().Name == "Servidor de la casa" })]
+	u.open(home)
+	// Sin los .jar vacios, que Paper no podria abrir.
+	os.RemoveAll(filepath.Join(home.Snapshot().Dir, "plugins"))
+	u.open(home)
+	if err := home.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Shutdown(30 * time.Second)
+	for i := 0; home.Snapshot().State != core.Running; i++ {
+		if v := home.Snapshot(); v.State == core.Stopped || i > 180 {
+			t.Fatal("no inició: ", v.Err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	for range 2 {
+		if _, err := home.Backup(); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(1100 * time.Millisecond) // que no lleven la misma hora
+	}
+	for _, c := range []string{"time set day", "weather clear", "whitelist add Galletita_01", "whitelist add Nandu_MX", "say ¡Hoy toca construir la casa!"} {
+		home.Command(c)
+		time.Sleep(200 * time.Millisecond)
+	}
+	u.refresh()
+	for name, tab := range map[string]int{"consola": 1, "copias": 4} {
+		u.pages[home].open(tab)
+		savePNG(t, filepath.Join(dir, "capturas", name+".png"), framed(u.win.Canvas().Capture()))
+	}
+}
+
+func savePNG(t *testing.T, path string, img image.Image) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
 }

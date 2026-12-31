@@ -19,6 +19,8 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 
 ![Panel de un servidor encendido con dos jugadores](docs/capturas/panel.png)
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## Por qué usarla
 
 | | |
@@ -33,6 +35,8 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 | **Trae tu mundo** | Importa tu partida de un jugador con tu inventario y tu posición. |
 | **Tu mundo, a salvo** | Copias de seguridad sin parar el juego, y también antes de cada cambio delicado. |
 | **Todo a mano** | Consola en vivo, jugadores, admins, whitelist y ajustes en una sola ventana. |
+
+<img src="docs/iconos/pasto.png" width="100%" alt="">
 
 ## Descargar
 
@@ -91,6 +95,8 @@ La ventana necesita una distribución de 2022 o posterior. Si no se abre, usa `.
 
 </details>
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## Empieza a jugar
 
 Al pulsar **Nuevo servidor**, primero eliges dónde están tus amigos:
@@ -121,6 +127,8 @@ Los servidores nuevos traen encendida la lista de permitidos. La primera vez que
 
 ![Aviso de alguien que quiere entrar](docs/capturas/jugadores.png)
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## Jugar a distancia (en pruebas)
 
 Tus amigos entran desde su casa y **no instalan nada**: la app solo la usas tú.
@@ -139,6 +147,8 @@ Tus amigos entran desde su casa y **no instalan nada**: la app solo la usas tú.
 - **Esa dirección es la de tu casa.** Mándala solo a gente de confianza y no la publiques.
 - **Sigue en pruebas.** Si no te funciona, [cuéntame](https://github.com/galleto/CraftEnCasa/issues) qué mensaje sale, sin poner tu dirección.
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## Jugar desde el celular (Bedrock)
 
 1. **Servidor nuevo:** elige según quién va a jugar.
@@ -153,6 +163,8 @@ Tus amigos entran desde su casa y **no instalan nada**: la app solo la usas tú.
 Entran con su cuenta de Microsoft, sin comprar Java. Para juntarlos con los de Java, la app instala [Geyser y Floodgate](https://geysermc.org), dos plugins gratuitos, y los mantiene al día; ahí su nombre lleva un punto delante.
 
 Un mundo solo de Bedrock no se puede pasar después a Java, ni al revés, y todavía no se pueden importar mundos de Bedrock. No pueden usar mods que haya que instalar en el juego. **Xbox, PlayStation y Switch** no dejan escribir una dirección: necesitan [otra app que les muestre el servidor](https://geysermc.org/wiki/geyser/using-geyser-with-consoles/).
+
+<img src="docs/iconos/pasto.png" width="100%" alt="">
 
 ## Elige cómo quieres jugar
 
@@ -169,6 +181,8 @@ Solo se descarga lo que elijas. Cada tipo tiene sus propias versiones: la app te
 Spigot no aparece porque no publica un servidor listo para descargar, pero Paper y Purpur usan sus plugins. Glowstone tampoco: no saca versiones desde 2021.
 
 > Las versiones anteriores a la 1.18.1 ya no tienen mantenimiento. La app usa las que llevan el arreglo de seguridad de Log4j; aun así, juega solo con gente de confianza.
+
+<img src="docs/iconos/pasto.png" width="100%" alt="">
 
 ## Plugins, mods y modpacks
 
@@ -192,6 +206,8 @@ Antes de crearlo, o después en **Ajustes**, puedes ponerle un mensaje con color
 
 ![Vista previa del servidor en Multijugador](docs/capturas/aspecto.png)
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## Más capturas
 
 | Consola en vivo | Copias de seguridad |
@@ -208,6 +224,8 @@ En Linux y macOS puedes manejarlo todo sin ventana, con las flechas y Enter: `./
 
 Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto con lo necesario para entender el fallo, sin tu usuario, direcciones IP, nombres de jugadores ni chat. **No envía nada sola:** tú lo revisas y lo mandas por GitHub o lo copias.
 
+<img src="docs/iconos/pasto.png" width="100%" alt="">
+
 ## ¿Tus amigos no pueden entrar?
 
 | Revisa | Qué hacer |
@@ -221,6 +239,8 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 | **La cuenta** | Si sale "Failed to verify username" o "sesión no válida", activa **Permitir no premium** en Ajustes. |
 
 ¿Sigue sin funcionar? [Abre un issue](https://github.com/galleto/CraftEnCasa/issues) y cuenta qué sistema usas y qué mensaje aparece.
+
+<img src="docs/iconos/pasto.png" width="100%" alt="">
 
 ## Seguridad
 
@@ -236,6 +256,8 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 ## Tus archivos
 
 Servidores, mundos, copias y Java se guardan en la carpeta `CraftEnCasa` de tu usuario, o en `MinecraftLANMode` si ya usabas la app con su nombre anterior. Para desinstalar, borra la app. Borra también esa carpeta **solo si ya no quieres tus mundos**. Si diste permiso en el firewall, esa regla se quita aparte.
+
+<img src="docs/iconos/pasto.png" width="100%" alt="">
 
 ## Para desarrolladores
 
