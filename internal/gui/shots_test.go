@@ -134,37 +134,139 @@ func TestIcon(t *testing.T) {
 	}
 }
 
-// banner es la portada del README: el paisaje de la app, de dia, con sus galletas.
+// banner es la portada del README: tablones, la galleta y los sistemas donde funciona.
 func banner(w, h float32) fyne.CanvasObject {
-	const zoom = 8
-	land := drawScene(int(w)/zoom, int(h)/zoom, 77, day)
-	back := &canvas.Image{Image: land, FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
+	const cell = 4
+	wood := drawPlanks(int(w)/cell, int(h)/cell, rgb(0x5A4127))
+	back := &canvas.Image{Image: wood, FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
+	title := vbox(0, tag("CraftEnCasa", 68, colCream, true),
+		tag("Tu servidor en casa, en pocos clics", 28, colCreamD, false))
 	out := container.NewWithoutLayout()
-	words := func(text string, size, x, y, drop float32) { // con sombra dura, como en el juego
-		for _, l := range []struct {
-			c  color.Color
-			by float32
-		}{{rgb(0x14200F), drop}, {colCream, 0}} {
-			o := tag(text, size, l.c, true)
-			o.Move(fyne.NewPos(x+l.by, y+l.by))
-			o.Resize(o.MinSize())
-			out.Add(o)
+	for i, rows := range [][]string{windowsArt, appleArt, tuxArt} {
+		o := pixels(drawRows(rows), 64)
+		o.Move(fyne.NewPos(w-292+float32(i)*88, h-96))
+		o.Resize(fyne.NewSize(64, 64))
+		out.Add(o)
+	}
+	return container.NewStack(back, container.NewCenter(hbox(40,
+		container.NewCenter(logo(224)), container.NewCenter(title))), out)
+}
+
+// Los tres sistemas, dibujados a mano en 16x16.
+var (
+	windowsArt = []string{
+		"................",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		"................",
+		"................",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		".bbbbbb..bbbbbb.",
+		"................",
+	}
+	appleArt = []string{
+		".........ww.....",
+		"........www.....",
+		"........ww......",
+		"................",
+		"...wwww..wwww...",
+		"..wwwwwwwwwwww..",
+		".wwwwwwwwwwww...",
+		".wwwwwwwwwww....",
+		".wwwwwwwwwww....",
+		".wwwwwwwwwww....",
+		".wwwwwwwwwwww...",
+		".wwwwwwwwwwwww..",
+		"..wwwwwwwwwwww..",
+		"..wwwwwwwwwwww..",
+		"...wwwwwwwwww...",
+		"....www..www....",
+	}
+	tuxArt = []string{
+		"......kkkk......",
+		".....kkkkkk.....",
+		".....kkkkkk.....",
+		".....wwkkww.....",
+		".....wkkkkw.....",
+		".....kyyyyk.....",
+		".....kkyykk.....",
+		"....kkwwwwkk....",
+		"...kkwwwwwwkk...",
+		"...kwwwwwwwwk...",
+		"..kkwwwwwwwwkk..",
+		"..kkwwwwwwwwkk..",
+		"..kkwwwwwwwwkk..",
+		"..yyywwwwwwyyy..",
+		".yyyyywwwwyyyyy.",
+		"..yyyy.kk.yyyy..",
+	}
+)
+
+func drawRows(rows []string) *image.NRGBA {
+	tones := map[rune]color.NRGBA{'b': rgb(0x3FA9F5), 'w': rgb(0xF4F1E8), 'k': rgb(0x15130F), 'y': rgb(0xF5B82E)}
+	img := image.NewNRGBA(image.Rect(0, 0, len(rows[0]), len(rows)))
+	for y, row := range rows {
+		for x, r := range row {
+			if c, ok := tones[r]; ok {
+				img.SetNRGBA(x, y, c)
+			}
 		}
 	}
-	y := h/2 - 125
-	big := logo(208)
-	big.Move(fyne.NewPos(70, y-20))
-	big.Resize(big.MinSize())
-	out.Add(big)
-	words("CraftEnCasa", 76, 315, y+11, 4)
-	words("Tu servidor en casa, en pocos clics", 28, 317, y+113, 2)
-	for i, id := range []string{"plugins", "mods", "both", "pack"} {
-		c := pixels(drawStyle(id), 80)
-		c.Move(fyne.NewPos(w-430+float32(i)*96, h-112))
-		c.Resize(c.MinSize())
-		out.Add(c)
+	return img
+}
+
+// TestCover hace la portada del README y la imagen que sale al compartir el enlace.
+//
+//	LANMODE_COVER=$PWD/docs/capturas go test ./internal/gui -run Cover
+func TestCover(t *testing.T) {
+	dir := os.Getenv("LANMODE_COVER")
+	if dir == "" {
+		t.Skip("solo a mano")
 	}
-	return container.NewStack(back, out)
+	a := test.NewTempApp(t)
+	a.Settings().SetTheme(lanTheme{})
+	w := a.NewWindow("")
+	w.SetPadded(false)
+	for name, h := range map[string]float32{"portada": 400, "social": 640} {
+		w.SetContent(banner(1280, h))
+		w.Resize(fyne.NewSize(1280, h))
+		savePNG(t, filepath.Join(dir, name+".png"), w.Canvas().Capture())
+	}
+}
+
+// drawPlanks dibuja tablones de madera, en pixeles.
+func drawPlanks(w, h int, tone color.NRGBA) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	black, white := rgb(0), rgb(0xFFE2B0)
+	for y := range h {
+		plank := y / 10
+		for x := range w {
+			joint := (x + plank*23) % 46
+			c := mix(tone, black, .10*noise(uint32(plank), (x+plank*23)/46, 3))
+			// La veta son rayas largas: el ruido cambia poco a lo ancho.
+			if n := noise(11, x/7+plank*5, y); n > .74 {
+				c = mix(c, black, .12)
+			} else if n < .16 {
+				c = mix(c, white, .06)
+			}
+			switch {
+			case y%10 == 9 || joint == 0:
+				c = mix(tone, black, .42)
+			case y%10 == 0:
+				c = mix(c, white, .08)
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	return img
 }
 
 // turf dibuja tierra con pasto arriba, en pixeles de 4.
@@ -288,7 +390,7 @@ func TestAddonShots(t *testing.T) {
 	shot(t, u, "complementos-pequena")
 }
 
-// TestGuideShots hace las imagenes del README menos las de la consola, las copias y la terminal, con servidores y
+// TestGuideShots hace las imagenes del README menos la portada, la consola, las copias y la terminal, con servidores y
 // jugadores de ejemplo. LANMODE_DATA es una carpeta de pruebas vacia.
 //
 //	LANMODE_GUIDE=$PWD/docs LANMODE_DATA=/tmp/datos go test ./internal/gui -run GuideShots
@@ -317,9 +419,6 @@ func TestGuideShots(t *testing.T) {
 		}
 		save("iconos/"+name, big)
 	}
-	strip := image.NewNRGBA(image.Rect(0, 0, 1280, 32)) // separa las partes del README
-	turf(strip, image.Rectangle{})
-	save("iconos/pasto", strip)
 
 	a, _, err := core.Open(os.Getenv("LANMODE_DATA"))
 	if err != nil {
@@ -329,14 +428,6 @@ func TestGuideShots(t *testing.T) {
 	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
 	photo := func(name string) { save("capturas/"+name, framed(u.win.Canvas().Capture())) }
 	size := func(h float32) { u.win.Resize(fyne.NewSize(1080, h)) }
-	cover := &ui{win: fy.NewWindow("")}
-	cover.win.SetPadded(false)
-	for name, h := range map[string]float32{"portada": 400, "social": 640} { // social: al compartir el enlace
-		cover.win.SetContent(banner(1280, h))
-		cover.win.Resize(fyne.NewSize(1280, h))
-		save("capturas/"+name, cover.win.Canvas().Capture())
-	}
-
 	size(740)
 	u.create.place(false)
 	photo("elegir")
