@@ -38,7 +38,7 @@ func TestCreateFromWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 	props, _ := os.ReadFile(filepath.Join(s.dir, "server.properties"))
-	if !s.HasWorld() || !strings.Contains(string(props), "hardcore=true") || !strings.Contains(string(props), "white-list=false") {
+	if !s.HasWorld() || !strings.Contains(string(props), "hardcore=true") || !strings.Contains(string(props), "white-list=true") {
 		t.Errorf("mundo %v, ajustes:\n%s", s.HasWorld(), props)
 	}
 

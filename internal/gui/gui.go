@@ -30,10 +30,11 @@ const (
 // ui es la ventana principal. Todo se toca desde el hilo de Fyne; lo que tarda va
 // en async y vuelve con fyne.Do.
 type ui struct {
-	fy    fyne.App
-	app   *core.App
-	win   fyne.Window
-	async func(func())
+	remote remoteTest // prueba de conexion abierta; nil si no hay
+	fy     fyne.App
+	app    *core.App
+	win    fyne.Window
+	async  func(func())
 	// launch inicia un servidor recien creado; las pruebas lo sustituyen.
 	launch func(*core.Server)
 
@@ -47,6 +48,7 @@ type ui struct {
 	pages    map[*core.Server]*serverPage
 	create   *createPage
 	consoles map[*core.Server]*consoleWindow
+	told     map[*core.Server]map[string]bool // de quien ya se aviso
 
 	toastBox  *fyne.Container
 	layers    *fyne.Container
@@ -79,7 +81,7 @@ func newUI(fy fyne.App, a *core.App, versions map[string][]provider.Version, asy
 		versions = map[string][]provider.Version{}
 	}
 	u := &ui{fy: fy, app: a, versions: versions, async: async, stopWatch: func() {},
-		pages: map[*core.Server]*serverPage{}, consoles: map[*core.Server]*consoleWindow{}}
+		pages: map[*core.Server]*serverPage{}, consoles: map[*core.Server]*consoleWindow{}, told: map[*core.Server]map[string]bool{}}
 	u.launch = u.start
 	u.win = fy.NewWindow(appTitle)
 	u.win.SetMaster()
@@ -135,8 +137,10 @@ func (u *ui) watch() {
 
 func (u *ui) build() {
 	u.side = vbox(4)
-	brand := container.NewBorder(nil, nil, logo(52), nil,
-		pad(centerV(vbox(-1, newLine("CraftEnCasa", 15, colCream, true), newLine(version.Author(), 12, colCreamD, false))), 0, 9))
+	author, taste := newLine(version.Author(), 12, colCreamD, false), newLine("", 12, colGold, true)
+	taste.Hide()
+	brand := container.NewBorder(nil, nil, secretLogo(52, taste), nil,
+		pad(centerV(vbox(-1, newLine("CraftEnCasa", 15, colCream, true), author, taste)), 0, 9))
 
 	plus := newLine("Nuevo servidor", 14, colGreen, true)
 	u.newRow = newPress(pad(container.NewBorder(nil, nil, container.NewCenter(widget.NewIcon(theme.NewColoredResource(theme.ContentAddIcon(), theme.ColorNamePrimary))), nil, pad(plus, 0, 8)), 12, 12), u.openCreate)
@@ -145,7 +149,7 @@ func (u *ui) build() {
 	u.newRow.hover = colRaised
 
 	links := hbox(4)
-	for _, l := range version.Links {
+	for _, l := range version.AllLinks() {
 		to, err := url.Parse(l.URL)
 		if err != nil {
 			continue
@@ -185,7 +189,7 @@ func (u *ui) newSideRow(s *core.Server) *sideRow {
 	r := &sideRow{srv: s, name: newLine("", 14, colCream, true), sub: newLine("", 12, colCreamD, false)}
 	d, holder := dot(colDim)
 	r.dot = d
-	r.row = newPress(pad(container.NewBorder(nil, nil, holder, nil, pad(vbox(1, r.name, r.sub), 0, 10)), 9, 12), func() { u.open(s) })
+	r.row = newPress(pad(container.NewBorder(nil, nil, holder, placeMark(s.Snapshot().Remote), pad(vbox(1, r.name, r.sub), 0, 10)), 9, 12), func() { u.open(s) })
 	r.row.radius = 10
 	r.row.hover = alpha(colCard, 150)
 	return r
@@ -219,7 +223,12 @@ func (u *ui) refresh() {
 		if v.State == core.Running && len(v.Players) > 0 {
 			sub = fmt.Sprintf("%s · %d jugando", v.State, len(v.Players))
 		}
-		r.sub.set(sub, colCreamD)
+		tone := colCreamD
+		if text := waiting(v); text != "" {
+			sub, tone = text, colGold
+		}
+		r.sub.set(sub, tone)
+		u.announce(r.srv, v)
 		fill := color.Color(color.Transparent)
 		if r.srv == u.selected {
 			fill = colCard
@@ -252,6 +261,40 @@ func (u *ui) refresh() {
 	if p := u.pages[u.selected]; p != nil {
 		p.refresh()
 	}
+}
+
+// waiting cuenta quien espera a que lo acepten.
+func waiting(v core.Snapshot) string {
+	switch n := len(v.Knocks); {
+	case n == 0:
+		return ""
+	case n == 1 && v.Knocks[0].Name != "":
+		return v.Knocks[0].Name + " quiere entrar"
+	case n == 1:
+		return "Alguien quiere entrar"
+	default:
+		return fmt.Sprintf("%d quieren entrar", n)
+	}
+}
+
+// announce avisa una sola vez de cada persona, tambien fuera de la ventana.
+func (u *ui) announce(s *core.Server, v core.Snapshot) {
+	old := u.told[s]
+	now := map[string]bool{}
+	for _, k := range v.Knocks {
+		now[k.Name] = true
+		if old[k.Name] {
+			continue
+		}
+		who := k.Name
+		if who == "" {
+			who = "Alguien"
+		}
+		text := who + " quiere entrar a " + v.Name + ". Decide en Jugadores."
+		u.toast(text, false)
+		u.fy.SendNotification(fyne.NewNotification("CraftEnCasa", text))
+	}
+	u.told[s] = now
 }
 
 func (u *ui) open(s *core.Server) {
@@ -454,11 +497,15 @@ func (u *ui) quit() {
 
 func (u *ui) shutdown() {
 	u.quitting = true
+	remote := u.remote
 	if u.app.Active() {
 		m := u.modal("Guardando los mundos", 420, vbox(12, flush(para("La app se cerrará sola al terminar.")), slim(widget.NewProgressBarInfinite())))
 		m.canClose = false
 	}
 	u.async(func() {
+		if remote != nil {
+			remote.Close()
+		}
 		err := u.app.Shutdown(shutdownTimeout)
 		if err != nil {
 			fyne.LogError("Al apagar los servidores", err)

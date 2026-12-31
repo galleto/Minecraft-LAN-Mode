@@ -19,7 +19,10 @@ import (
 
 var localAddresses = lan.Addresses // las capturas del README enseñan otra
 
-const addonsIndex = 5 // pestaña de plugins o mods
+const (
+	playersIndex = 2
+	addonsIndex  = 5 // pestaña de plugins o mods
+)
 
 // serverPage es todo lo de un servidor: cabecera con el boton grande y pestañas.
 type serverPage struct {
@@ -167,6 +170,19 @@ func (p *serverPage) refresh() {
 		p.labels[addonsIndex].set(title, p.labels[addonsIndex].text.Color)
 		p.root.Refresh()
 	}
+	players, tone := "Jugadores", colDim
+	if n := len(v.Knocks); n > 0 {
+		players = fmt.Sprintf("Jugadores (%d)", n)
+	}
+	if p.tab == playersIndex {
+		tone = colText
+	} else if len(v.Knocks) > 0 {
+		tone = colGold
+	}
+	if l := p.labels[playersIndex]; l.full != players || l.text.Color != tone {
+		l.set(players, tone)
+		p.root.Refresh()
+	}
 	if v.State != p.last {
 		p.last = v.State
 		p.reload()
@@ -206,6 +222,8 @@ type panelTab struct {
 	problemText    string
 
 	addrTitle, addr, local, others *line
+	address, home                  fyne.CanvasObject // la direccion en grande, o chica si es a distancia
+	homeAddr, homePhone            *line
 	copyBtn                        *widget.Button
 
 	names                             *fyne.Container
@@ -226,6 +244,10 @@ type panelTab struct {
 	canOffer                          bool
 	modsHint                          fyne.CanvasObject
 	warning                           fyne.CanvasObject
+	far                               *farCard
+	door                              *fyne.Container // alguien espera, o la lista esta vacia
+	doorText                          string
+	listOn                            bool
 }
 
 func newPanelTab(p *serverPage) *panelTab {
@@ -249,7 +271,14 @@ func newPanelTab(p *serverPage) *panelTab {
 		t.copyBtn.SetText("¡Copiada!")
 		t.p.u.toast("Dirección copiada: "+t.addr.full+". Pégasela a tus amigos.", false)
 	})
-	address := card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.seen, t.local, t.others)))
+	t.address = card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.seen, t.local, t.others)))
+
+	t.homeAddr, t.homePhone = newLine("", 13, colText, true), newLine("", 12, colDim, false)
+	t.home = card(container.NewBorder(nil, nil, nil, centerV(button("Copiar", theme.ContentCopyIcon(), func() {
+		t.p.u.fy.Clipboard().SetContent(t.addr.full)
+		t.p.u.toast("Copiada. "+core.FarNotIt, false)
+	})), vbox(2, newLine(core.FarMine, 12, colDim, false), t.homeAddr, t.homePhone, newLine(core.FarNotIt, 11, colDim, false))))
+	t.home.Hide()
 
 	t.bedrockAddr = newLine("", 20, colText, true)
 	t.bedrock = card(vbox(6, newLine("Desde celular, tablet o Minecraft para Windows", 13, colDim, false), t.bedrockAddr,
@@ -274,7 +303,10 @@ func newPanelTab(p *serverPage) *panelTab {
 	facts := card(vbox(9, newLine("Detalles", 16, colText, true),
 		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil), hbox(6, t.changeType, t.change)))
 	t.warning = notice(core.NonPremiumWarning, colGold)
-	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.wall, address, t.modsHint, t.bedrock, t.offer,
+	t.far = newFarCard(p)
+	t.door = container.NewStack()
+	t.door.Hide()
+	t.root = container.NewVScroll(vbox(12, t.activity, t.problem, t.door, t.wall, t.far.root, t.address, t.home, t.modsHint, t.bedrock, t.offer,
 		container.New(columns{12}, card(vbox(10, t.playing, t.names)), facts), t.warning))
 	t.shown = "-"
 	t.load()
@@ -290,7 +322,7 @@ func (t *panelTab) load() {
 	if t.bedrockPort == 0 {
 		t.bedrockPort = core.DefaultBedrockPort
 	}
-	t.canOffer = t.p.srv.CanOfferBedrock()
+	t.canOffer, t.listOn = t.p.srv.CanOfferBedrock(), set.Whitelist
 	_, mods := t.p.srv.FriendMods()
 	visible(t.modsHint, mods)
 	t.mode.set(core.Label(core.Gamemodes, set.Gamemode), colText)
@@ -305,7 +337,7 @@ func (t *panelTab) load() {
 		t.ram.set("La que necesite", colText)
 	}
 	t.account.set(account, colText)
-	visible(t.warning, set.NonPremium)
+	visible(t.warning, set.NonPremium && !set.Remote) // a distancia lo cuida el portero
 }
 
 func (t *panelTab) letBedrockIn() {
@@ -378,6 +410,27 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		t.root.Refresh()
 	}
 
+	door := ""
+	if text := waiting(v); text != "" {
+		door = text + "."
+	} else if v.State == core.Running && t.listOn {
+		if names, err := t.p.srv.Allowed(); err == nil && len(names) == 0 {
+			door = core.ListEmpty
+		}
+	}
+	if door != t.doorText {
+		t.doorText = door
+		t.door.Objects = nil
+		if door != "" {
+			t.door.Add(notice(door, colGold, container.NewHBox(primary("Ir a Jugadores", nil, func() { t.p.open(playersIndex) }))))
+		}
+		visible(t.door, door != "")
+		t.root.Refresh()
+	}
+
+	if t.far.refresh(v) {
+		t.root.Refresh()
+	}
 	ips := localAddresses()
 	online := v.State == core.Running
 	title, addr, others := "Tus amigos entrarán con", "Sin red", ""
@@ -419,6 +472,22 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	}
 	t.others.set(others, colDim)
 	visible(t.others, others != "")
+	if show := v.Remote && len(ips) > 0; t.home.Visible() != show || t.address.Visible() == v.Remote {
+		visible(t.home, show)
+		visible(t.address, !v.Remote)
+		t.root.Refresh()
+	}
+	if v.Remote && len(ips) > 0 {
+		mine, phone := addr, ""
+		if v.Pure() {
+			mine = core.BedrockAddress(ips[0], t.port)
+		} else if t.bedrockOn {
+			phone = "Desde tu celular: " + core.BedrockAddress(ips[0], t.bedrockPort)
+		}
+		t.homeAddr.set(mine, colText)
+		t.homePhone.set(phone, colDim)
+		visible(t.homePhone, phone != "")
+	}
 	if len(ips) > 0 != !t.copyBtn.Disabled() {
 		if len(ips) > 0 {
 			t.copyBtn.Enable()
@@ -442,7 +511,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		t.offerBtn.Enable()
 	}
 	t.offerHelp.set(help, colDim)
-	if show := t.bedrockOn && len(ips) > 0; t.bedrock.Visible() != show {
+	if show := t.bedrockOn && len(ips) > 0 && !v.Remote; t.bedrock.Visible() != show {
 		visible(t.bedrock, show)
 		t.root.Refresh()
 	}
@@ -450,7 +519,10 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	t.version.set(providerName(v.Provider)+" "+v.Version, colText)
 	visible(t.change, v.State == core.Stopped && !v.Pure())
 	visible(t.changeType, v.State == core.Stopped && !v.Pure())
-	visible(t.seen, online && len(ips) > 0)
+	if show := online && len(ips) > 0; t.seen.Visible() != show {
+		visible(t.seen, show)
+		t.root.Refresh()
+	}
 	t.playing.set(fmt.Sprintf("Jugando ahora  %d de %d", len(v.Players), t.max), colText)
 	key := fmt.Sprint(v.State, v.Players)
 	if key != t.shown {
@@ -461,6 +533,9 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		}
 		if len(v.Players) == 0 {
 			text := "Todavía no hay nadie. Pásales la dirección a tus amigos."
+			if v.Remote {
+				text = "Todavía no hay nadie. Mándales la invitación a tus amigos."
+			}
 			switch v.State {
 			case core.Stopped:
 				text = "Inicia el servidor para que puedan entrar."

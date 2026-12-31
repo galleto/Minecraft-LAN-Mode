@@ -24,6 +24,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/backup"
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/doorman"
 	"github.com/galleto/CraftEnCasa/internal/download"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/logline"
@@ -73,7 +74,7 @@ func (s Settings) bedrockProperties() map[string]string {
 		"max-players": strconv.Itoa(s.MaxPlayers),
 		"level-seed":  s.Seed,
 		"online-mode": "true",
-		"allow-list":  strconv.FormatBool(s.Whitelist),
+		"allow-list":  strconv.FormatBool(s.Whitelist || s.Remote),
 	}
 }
 
@@ -276,6 +277,49 @@ func (s *Server) identity() error {
 	return os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600)
 }
 
+// openHome pone al portero en el puerto de siempre y manda al servidor detras: es la unica
+// forma de saber a quien rechaza, porque no lo dice.
+func (s *Server) openHome(set Settings) error {
+	used := s.app.usedPorts(s)
+	s.mu.Lock()
+	inner := s.profile.Inner
+	s.mu.Unlock()
+	// Uno distinto cada vez: el sistema tarda un minuto en soltar el anterior, y BDS no espera.
+	for range innerPorts {
+		if inner++; inner <= innerFirst || inner >= innerFirst+innerPorts {
+			inner = innerFirst + 1
+		}
+		if !used[inner] && inner != set.Port && !lan.PortBusy(inner) {
+			break
+		}
+	}
+	knock := func(name, xuid string) { go s.bedrockKnock(name, xuid, false) }
+	home, err := doorman.Open(doorman.Options{Home: true, Port: set.Port, To: inner, Knock: knock})
+	if err != nil {
+		return &PortBusyError{set.Port}
+	}
+	var wifi *doorman.Wifi
+	if doorman.CanWifi {
+		wifi, _ = doorman.OpenWifi(wifiPort, knock) // si ya lo usa otro servidor, este entra solo con su direccion
+	}
+	s.mu.Lock()
+	s.home, s.wifi, s.inner = home, wifi, inner // los cierra finish
+	p := s.profile
+	s.mu.Unlock()
+	p.Port, p.Inner = set.Port, inner
+	if err := s.saveProfile(p); err != nil {
+		return err
+	}
+	return config.UpdateRawProperties(filepath.Join(s.dir, "server.properties"), map[string]string{
+		"server-port":      strconv.Itoa(inner),
+		"server-udp-ports": strconv.Itoa(set.Port), // la partida sigue por el de siempre, que es el que abre el firewall
+	})
+}
+
+const innerFirst, innerPorts = 24799, 200
+
+var wifiPort = doorman.WifiPort // las pruebas usan otro
+
 func (s *Server) bedrockCommand(program string) *exec.Cmd {
 	cmd := exec.Command(program)
 	cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+s.dir)
@@ -338,8 +382,10 @@ func (s *Server) bedrockPlayer(a PlayerAction, name string) error {
 		command = "allowlist add"
 	case WhitelistRemove:
 		command = "allowlist remove"
-	case Ban, Pardon:
-		return errors.New("Bedrock no tiene bloqueos: activa la whitelist y quita a quien no quieras")
+	case Ban: // Bedrock no tiene bloqueos: basta con que no este en la lista
+		return s.block(name)
+	case Pardon:
+		return nil
 	default:
 		if !slices.Contains(s.Snapshot().Players, name) {
 			return errors.New(name + " tiene que estar jugando en este momento")

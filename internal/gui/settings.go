@@ -73,7 +73,11 @@ func (f form) name() fyne.CanvasObject {
 }
 
 func (f form) nonPremium() fyne.CanvasObject {
-	return setting("Permitir no premium", "Pueden entrar jugadores sin cuenta comprada", f.toggle(&f.set.NonPremium))
+	help := "Pueden entrar jugadores sin cuenta comprada"
+	if f.set.Remote {
+		help += ". Cada uno con una dirección solo suya"
+	}
+	return setting("Permitir no premium", help, f.toggle(&f.set.NonPremium))
 }
 
 func (f form) game() []fyne.CanvasObject {
@@ -111,6 +115,9 @@ func (f form) access() []fyne.CanvasObject {
 }
 
 func (f form) whitelist() fyne.CanvasObject {
+	if f.set.Remote {
+		return setting("Whitelist", core.FarAdded, vbox(0))
+	}
 	return setting("Whitelist", "Solo entran los jugadores que tú añadas", f.toggle(&f.set.Whitelist))
 }
 

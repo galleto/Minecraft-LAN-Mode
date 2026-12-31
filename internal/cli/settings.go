@@ -132,6 +132,9 @@ func (s *settingsScreen) rows() []item {
 		ram,
 		s.numberRow("port", "Puerto", fmt.Sprintf("Puerto, de 1024 a 65535 (lo normal es %d):", usual), &s.set.Port, nil),
 	}
+	if s.set.Remote {
+		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "white" || i.key == "bedrock" })
+	}
 	if s.creating {
 		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "bedrock" }) // se elige despues
 	}

@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/version"
 )
@@ -27,8 +28,12 @@ func (s *home) rows() []item {
 	for _, srv := range s.u.app.Servers() {
 		v := srv.Snapshot()
 		icon, state := s.u.status(v.State)
+		place := core.MarkLocal
+		if v.Remote {
+			place = core.MarkRemote
+		}
 		items = append(items, item{key: v.ID, icon: icon, label: v.Name,
-			value: ansiJoin(providerName(v.Provider)+" "+v.Version, state),
+			value: ansiJoin(providerName(v.Provider)+" "+v.Version, place, state),
 			enter: func() tea.Cmd { s.u.push(newServerScreen(s.u, srv)); return nil }})
 	}
 	return append(items,

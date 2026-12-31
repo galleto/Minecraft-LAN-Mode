@@ -93,9 +93,9 @@ La ventana necesita una distribución de 2022 o posterior. Si no se abre, usa `.
 
 ![Crear un servidor](docs/capturas/crear.png)
 
-1. **Prepáralo.** Pulsa **Nuevo servidor** y elige si juegas en **Java** o **Bedrock**. Lo demás ya viene elegido; cambia solo lo que quieras.
+1. **Prepáralo.** Pulsa **Nuevo servidor**, elige **Servidor local** y después si juegas en **Java** o **Bedrock**. Lo demás ya viene elegido; cambia solo lo que quieras.
 2. **Créalo.** Lee y acepta la EULA de Minecraft, y pulsa **Crear e iniciar**.
-3. **Avisa a tus amigos.** Pulsa **Copiar** y pásales la dirección. Con la misma versión de Minecraft Java, entran en **Multijugador > Conexión directa** y la pegan.
+3. **Avisa a tus amigos.** Pulsa **Copiar** y pásales la dirección. Con la misma versión de Minecraft Java, entran en **Multijugador > Conexión directa** y la pegan. La primera vez que entre cada uno, y también tú, saldrá en **Jugadores** para que lo aceptes.
 4. **Entra tú también**, desde el mismo equipo, con la dirección `localhost` del panel.
 
 Al cerrar la app, el mundo se guarda y el servidor se apaga.
@@ -103,10 +103,13 @@ Al cerrar la app, el mundo se guarda y el servidor se apaga.
 ## Jugar desde el celular (Bedrock)
 
 1. **Servidor nuevo:** elige según quién va a jugar.
-   - **Solo Bedrock:** elige **Bedrock**. Usa el [servidor oficial de Mojang](https://www.minecraft.net/download/server/bedrock), que se actualiza solo al iniciar. Funciona en Windows y Linux; Mojang no lo hace para Mac.
+   - **Solo Bedrock:** elige **Bedrock**. Usa el [servidor oficial de Mojang](https://www.minecraft.net/download/server/bedrock), que se actualiza solo al iniciar. Funciona en Windows y Linux; Mojang no lo hace para Mac. Está en **beta**: ya se jugó desde PC y celular, y falta probarlo en consolas.
    - **Java y Bedrock juntos:** activa además la pregunta de si entran los otros. Funciona también en Mac.
-2. **Servidor de Java que ya tienes:** apágalo y pulsa **Dejarlos entrar** en el panel. Si es Vanilla, la app lo pasa a Paper y conserva el mundo. Necesita Minecraft 1.20.5 o más reciente y, por ahora, no funciona con Fabric.
+2. **Servidor de Java que ya tienes:** apágalo y pulsa **Dejarlos entrar** en el panel. Si es Vanilla, la app lo pasa a Paper y conserva el mundo. Necesita Minecraft 1.20.5 o más reciente.
 3. En el celular, la tablet o Minecraft para Windows: **Jugar > Servidores > Agregar servidor**. Escribe la dirección y el puerto que muestra el panel.
+4. En un servidor **solo de Bedrock**, la primera vez no los dejará entrar: su nombre sale en **Jugadores** para que los aceptes. También puedes escribirlo antes, igual que sale en su perfil de Xbox.
+
+**Con mods:** en Bedrock no se pueden instalar. Los de Bedrock solo pueden entrar si los mods van únicamente en el servidor, con Fabric o NeoForge.
 
 Entran con su cuenta de Microsoft, sin comprar Java. Para juntarlos con los de Java, la app instala [Geyser y Floodgate](https://geysermc.org), dos plugins gratuitos, y los mantiene al día; ahí su nombre lleva un punto delante.
 
@@ -171,6 +174,7 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 | Revisa | Qué hacer |
 |---|---|
 | **La red** | Todos deben estar en el mismo WiFi o router. Las redes de invitados suelen aislar los equipos. |
+| **Tu lista** | Si le sale que no está en la lista o que no lo han invitado, acéptalo o agrégalo en **Jugadores**. |
 | **La versión** | La del juego debe ser la misma que la del servidor. |
 | **El firewall** | Si la app avisa de que bloquea la entrada, pulsa **Dejar entrar a mis amigos**. Abre solo lo que usa el servidor y solo para tu red local. |
 | **La VPN** | Apágala en el equipo del servidor y en el de tu amigo. |
@@ -180,9 +184,12 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 
 ## Seguridad
 
-- **Solo en tu red.** La app no abre puertos del router ni publica el servidor en internet.
+- **Solo en tu red.** Un servidor local no se publica en internet.
+- **A distancia (en pruebas).** Para Java, para Bedrock o para los dos en el mismo mundo, y todos necesitan IPv6. La entrada se abre cuando tú lo pides y se cierra al apagar el servidor, al cerrar la app o a las 12 horas. Desde internet solo se llega a la app, que deja pasar a quien corresponde: en Java premium y en Bedrock cada jugador entra con su cuenta y tiene que estar en tu lista; en Java no premium, además, cada amigo usa una dirección personal que solo sirve con su nombre, y los admins solo entran desde casa. La dirección se escribe con [sslip.io](https://sslip.io), que solo la traduce: la partida va directa.
+- **Tú decides quién entra.** Los servidores nuevos traen la whitelist encendida. Si alguien que no está en tu lista lo intenta, la app te avisa y eliges entre dejarlo entrar o bloquearlo. En Windows, a un servidor solo de Bedrock hay que entrar escribiendo su dirección para que salga el aviso.
+- **Probar mi conexión.** Solo si la usas, abre hasta 10 minutos una página de prueba, sin acceso a tu servidor ni a tus archivos, para saber si alguien de fuera podría entrar. Después cierra la entrada. No usa servicios de terceros.
 - **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse. Los plugins y mods del buscador vienen de Modrinth y también se verifican.
-- **Modo no premium.** Viene activado: cualquiera en tu red puede entrar con cualquier nombre, incluso el de un admin. Úsalo solo en casa.
+- **Modo no premium.** Viene activado: en tu red, cualquiera puede usar el nombre de alguien de tu lista, incluso el de un admin. Úsalo solo con gente de confianza.
 - **Cambiar entre premium y no premium** cambia la identidad de los jugadores, que pueden perder su inventario en ese mundo. La app avisa y hace una copia antes.
 - **Sin launchers.** No incluye ni descarga el juego.
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,16 @@ func testServer(t *testing.T, u *ui) *core.Server {
 func TestPickVersionWithArrows(t *testing.T) {
 	u := newTest(t)
 	u.press("enter")
+	u.see(t, core.PlaceAsk, "❯ Servidor local", "Servidor a distancia", "en pruebas")
+	u.press("down", "enter")
+	u.see(t, "¿En qué Minecraft juegas tú?")
+	u.press("enter", "enter")
+	if c := u.top().(*create); !c.set.Remote || c.pure() {
+		t.Error("no quedó a distancia")
+	}
+	u.see(t, "solo entra quien tú agregues")
+	u.press("esc", "enter")
+	u.press("enter")
 	u.see(t, "¿En qué Minecraft juegas tú?", "❯ Java", "Bedrock")
 	u.press("enter", "enter")
 	u.see(t, "Crear e iniciar", "última (26.4.1)")
@@ -88,7 +99,7 @@ func TestPickVersionWithArrows(t *testing.T) {
 
 func TestSearchVersions(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter", "enter", "down", "down", "down", "enter", "1.20.6")
+	u.press("enter", "enter", "enter", "enter", "down", "down", "down", "enter", "1.20.6")
 	rows := u.top().(*versionScreen).menu.shown()
 	if len(rows) != 2 || rows[0].label != "1.20.6" || !strings.Contains(rows[1].value, "snapshot") {
 		t.Fatalf("resultados: %+v", rows)
@@ -121,7 +132,7 @@ func TestEscAlwaysGoesBack(t *testing.T) {
 
 func TestNoCreateWithoutEULA(t *testing.T) {
 	u := newTest(t)
-	u.press("enter", "enter", "enter", "enter")
+	u.press("enter", "enter", "enter", "enter", "enter")
 	u.see(t, "aka.ms/MinecraftEULA", "❯ No acepto, volver")
 	u.press("enter")
 	if n := len(u.app.Servers()); n != 0 {
@@ -252,7 +263,7 @@ func backupsFull(u *ui, s *core.Server) *backupsScreen {
 func TestTypeKeepsVersion(t *testing.T) {
 	u := newTest(t)
 	u.versions["paper"] = []provider.Version{{ID: "26.4.1", Beta: true}, {ID: "26.1"}, {ID: "1.21"}}
-	u.press("enter", "enter", "enter")
+	u.press("enter", "enter", "enter", "enter")
 	c := u.top().(*create)
 	c.version = "1.20.1"
 	paper, _ := provider.Get("paper")
@@ -306,7 +317,7 @@ func TestCreateForBedrock(t *testing.T) {
 	u := newTest(t)
 	u.versions["paper"] = []provider.Version{{ID: "26.4.1"}, {ID: "1.20.1"}}
 	u.versions["bedrock"] = []provider.Version{{ID: "1.26.71.1"}}
-	u.press("enter", "down", "enter")
+	u.press("enter", "enter", "down", "enter")
 	c := u.top().(*create)
 	u.see(t, "¿Entran los de Java?", "no (se elige ahora", "servidor oficial de Bedrock", "1.26.71.1")
 	if !c.pure() || c.set.Bedrock || c.set.NonPremium || c.set.Port < core.DefaultBedrockPort || c.set.Port >= core.DefaultPort {
@@ -320,7 +331,7 @@ func TestCreateForBedrock(t *testing.T) {
 	c.version = "1.20.1"
 	u.press("up", "up", "up", "enter")
 	u.see(t, "necesita Minecraft 1.20.5")
-	u.press("esc", "enter", "enter", "enter", "down", "down", "down", "down", "enter")
+	u.press("esc", "enter", "enter", "enter", "enter", "down", "down", "down", "down", "enter")
 	if c = u.top().(*create); !c.set.Bedrock || c.prov.ID() != "paper" {
 		t.Errorf("Java con Bedrock: %+v %s", c.set, c.prov.ID())
 	}
@@ -414,5 +425,27 @@ func TestReport(t *testing.T) {
 	u.press("down", "enter")
 	if _, ok := u.top().(*dialog); ok {
 		t.Error("debe volver")
+	}
+}
+
+func TestRemoteScreen(t *testing.T) {
+	look := remoteLook
+	defer func() { remoteLook = look }()
+	remoteLook = func(context.Context) core.RemoteAnswer {
+		return core.RemoteAnswer{Verdict: core.RemoteNo, Title: "No hay manera"}
+	}
+	u := newTest(t)
+	cmd := openRemote(u)
+	u.see(t, core.RemoteLooking, "Cancelar")
+	u.Update(cmd())
+	u.see(t, "No hay manera", "Probar otra vez", "Volver")
+	s := u.top().(*remoteScreen)
+	u.Update(remoteLookMsg{core.RemoteAnswer{Title: "Podría servir"}})
+	u.see(t, "Podría servir", core.RemoteStart)
+	u.Update(remoteReadyMsg{s, nil, errors.New("no se dio permiso")})
+	u.see(t, "no se dio permiso", core.RemoteStart)
+	u.press("esc")
+	if s.ctx.Err() == nil {
+		t.Error("al salir debe cancelarse")
 	}
 }

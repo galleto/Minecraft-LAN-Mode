@@ -37,7 +37,7 @@ func newBedrockServer(t *testing.T) (*App, *Server) {
 func TestBedrockSettings(t *testing.T) {
 	a, s := newBedrockServer(t)
 	b, _ := os.ReadFile(filepath.Join(s.dir, "server.properties"))
-	for _, want := range []string{"server-name=Casa Peña, 2\n", "online-mode=true\n", "allow-list=false\n", "level-name=world\n"} {
+	for _, want := range []string{"server-name=Casa Peña, 2\n", "online-mode=true\n", "allow-list=true\n", "level-name=world\n"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("falta %q en:\n%s", want, b)
 		}

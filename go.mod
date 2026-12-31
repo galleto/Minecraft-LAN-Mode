@@ -11,6 +11,8 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/go-ole/go-ole v1.3.0
+	github.com/huin/goupnp v1.3.1
+	github.com/jackpal/go-nat-pmp v1.1.1
 	golang.org/x/net v0.35.0
 	golang.org/x/sys v0.47.0
 )

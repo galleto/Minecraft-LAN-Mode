@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -30,6 +31,7 @@ type createPage struct {
 	root    *fyne.Container
 	scroll  *container.Scroll
 	prov    provider.Provider
+	placed  bool // ya se eligio servidor local
 	bedrock bool // quien lo crea juega en Bedrock
 	set     core.Settings
 	version string // vacia: la recomendada
@@ -193,11 +195,18 @@ func (c *createPage) build() {
 	if len(c.u.app.Servers()) == 0 {
 		title, sub = "Crea tu primer servidor", "En un par de clics tus amigos podrán entrar desde la misma red."
 	}
+	far := c.set.Remote
+	if far {
+		sub = "Tus amigos entran desde su casa, y solo los que tú aceptes."
+	}
 	f := form{set: &c.set, enabled: true, changed: c.changed, pure: c.pure()}
 
 	fresh := choiceCard("Mundo nuevo", "Empezar de cero", theme.ContentAddIcon(), c.world == nil, func() {
 		if c.world != nil {
 			c.reset()
+			if far {
+				c.placeFar()
+			}
 		}
 	})
 	importSub := "Una carpeta o un .zip, también desde una USB"
@@ -206,8 +215,12 @@ func (c *createPage) build() {
 	}
 	bring := choiceCard("Importar mi mundo", importSub, theme.FolderOpenIcon(), c.world != nil, func() { c.u.pickWorld(c.load) })
 
-	java := choiceCard("Java", core.JavaEdition, theme.ComputerIcon(), !c.bedrock, func() { c.setEdition(false, false) })
-	bedrock := choiceCard("Bedrock", core.BedrockEdition, phoneIcon, c.bedrock, func() { c.setEdition(true, false) })
+	java := choiceCard("Java", core.JavaEdition, theme.ComputerIcon(), !c.bedrock, func() {
+		c.setEdition(false, false)
+	})
+	bedrock := choiceCard("Bedrock", core.BedrockEdition, phoneIcon, c.bedrock, func() {
+		c.setEdition(true, false)
+	})
 	var also fyne.CanvasObject
 	if c.bedrock {
 		t, help := newToggle(c.set.Bedrock, func(on bool) { c.setEdition(true, on) }), core.AddJavaHelp
@@ -218,7 +231,19 @@ func (c *createPage) build() {
 	} else {
 		also = setting(core.AddBedrock, core.BedrockShort+", en el mismo mundo", newToggle(c.set.Bedrock, func(on bool) { c.setEdition(false, on) }))
 	}
-	edition := card(vbox(12, newLine(core.EditionAsk, 16, colText, true), pad(container.New(columns{12}, java, bedrock), 1, 1), also))
+	who := vbox(12, newLine(core.EditionAsk, 16, colText, true), pad(container.New(columns{12}, java, bedrock), 1, 1), also)
+	switch {
+	case c.pure():
+		who.Add(notice(core.BedrockBeta, colGold))
+	case c.cross():
+		who.Add(notice(core.BothMods, colGold))
+	case c.set.Bedrock:
+		who.Add(notice(core.BothOK+" "+core.BothMods, colSky))
+	}
+	if far {
+		who.Add(notice(core.RemoteLimits, colGold))
+	}
+	edition := card(who)
 
 	basic := []fyne.CanvasObject{f.name()}
 	var how fyne.CanvasObject // como quiere jugar
@@ -250,7 +275,13 @@ func (c *createPage) build() {
 		basic = append(basic, f.nonPremium())
 	}
 
-	page := vbox(12, pad(vbox(2, newLine(title, 27, colCream, true), newLine(sub, 14, colCreamD, false)), 4, 2),
+	place := core.PlaceLocal
+	if far {
+		place = core.PlaceRemote
+	}
+	where := container.NewHBox(centerV(tag(place, 13, colCreamD, true)), button("Cambiar", nil, func() { c.place(false) }))
+	page := vbox(12, pad(container.NewBorder(nil, nil, nil, pad(centerV(where), 0, 8),
+		vbox(2, newLine(title, 27, colCream, true), newLine(sub, 14, colCreamD, false))), 4, 2),
 		edition)
 	if !c.pure() { // importar es para mundos de Java
 		page.Add(pad(container.New(columns{12}, fresh, bring), 1, 1))
@@ -307,6 +338,9 @@ func (c *createPage) build() {
 	}
 	c.scroll = scroll
 	c.root.Objects = []fyne.CanvasObject{pad(container.NewBorder(nil, pad(foot, 6, 0), nil, nil, scroll), 20, 24)}
+	if !c.placed {
+		c.root.Objects = []fyne.CanvasObject{pad(c.placePage(), 20, 24)}
+	}
 	c.changed()
 	c.root.Refresh()
 }
@@ -323,14 +357,14 @@ func (c *createPage) howCard() fyne.CanvasObject {
 		if i == 0 {
 			about = "Recomendado. " + about
 		}
-		cards = append(cards, choiceCard(s.Name, about, nil, c.pack == nil && s.ID == now.ID, func() {
+		cards = append(cards, cookieCard(s.ID, s.Name, about, c.pack == nil && s.ID == now.ID, func() {
 			if p, err := provider.Get(s.Types[0]); err == nil && (c.pack != nil || s.ID != now.ID) {
 				c.setType(p)
 			}
 		}))
 	}
-	cards = append(cards, choiceCard("Modpack", "Muchos mods ya preparados para ir juntos", nil, c.pack != nil, c.pickPack))
-	list := vbox(12, newLine("¿Cómo quieres jugar?", 16, colText, true), pad(container.New(columns{10}, cards[:3]...), 1, 1), pad(container.New(columns{10}, cards[3:]...), 1, 1))
+	cards = append(cards, cookieCard("pack", "Modpack", "Muchos mods ya listos para ir juntos", c.pack != nil, c.pickPack))
+	list := vbox(12, newLine("¿Cómo quieres jugar?", 16, colText, true), pad(container.New(columns{8}, cards...), 1, 1))
 	switch {
 	case c.pack != nil:
 		list.Add(setting(show(c.pack.Title)+" "+show(c.pack.Version), "Para "+c.prov.Name()+" "+c.pack.Game, button("Cambiar", nil, c.pickPack)))
@@ -362,12 +396,15 @@ func (c *createPage) howCard() fyne.CanvasObject {
 
 // howBedrock: con los de Bedrock dentro hay menos tipos posibles.
 func (c *createPage) howBedrock() fyne.CanvasObject {
-	card2 := func(title, about, id string, on bool) fyne.CanvasObject {
-		return choiceCard(title, about, nil, on, func() {
+	to := func(id string) func() {
+		return func() {
 			if p, err := provider.Get(id); err == nil && p != c.prov {
 				c.setType(p)
 			}
-		})
+		}
+	}
+	card2 := func(title, about, id string, on bool) fyne.CanvasObject {
+		return choiceCard(title, about, nil, on, to(id))
 	}
 	id := c.prov.ID()
 	mods := provider.BedrockMods(id)
@@ -376,8 +413,8 @@ func (c *createPage) howBedrock() fyne.CanvasObject {
 		next = "fabric"
 	}
 	list := vbox(12, newLine("¿Cómo quieres jugar?", 16, colText, true), pad(container.New(columns{10},
-		card2("Normal o con plugins", "Recomendado. Todos juegan a lo mismo, con Paper", "paper", !mods),
-		card2("Con mods", "Solo mods del servidor, con Fabric o NeoForge", next, mods)), 1, 1))
+		cookieCard("plugins", "Normal o con plugins", "Recomendado. Todos juegan a lo mismo, con Paper", !mods, to("paper")),
+		cookieCard("mods", "Con mods", "Solo mods del servidor, con Fabric o NeoForge", mods, to(next))), 1, 1))
 	if mods {
 		list.Add(newLine("Programa del servidor", 14, colText, true))
 		list.Add(pad(container.New(columns{10}, card2("Fabric · recomendado", "El más ligero y con más mods de este tipo", "fabric", id == "fabric"),
@@ -475,6 +512,27 @@ func (c *createPage) pickPack() {
 		})
 	}
 	m = c.u.openCatalog(shop, "Elegir un modpack", "Son mods ya elegidos para funcionar juntos. Cada amigo tiene que instalar el mismo en su launcher. "+core.AddonWarning, "Cancelar")
+}
+
+// cookieCard es una forma de jugar, con su galleta encima. Todas miden lo mismo.
+func cookieCard(id, title, about string, selected bool, tap func()) *press {
+	middle := func(text string, size fyne.ThemeSizeName, bold bool) *widget.Label {
+		l := para(text)
+		l.Alignment, l.SizeName, l.TextStyle.Bold = fyne.TextAlignCenter, size, bold
+		return l
+	}
+	room := func(h float32, o fyne.CanvasObject) fyne.CanvasObject {
+		r := canvas.NewRectangle(color.Transparent)
+		r.SetMinSize(fyne.NewSize(0, h))
+		return container.NewStack(r, container.NewVBox(o))
+	}
+	p := newPress(pad(vbox(0, container.NewCenter(pixels(drawStyle(id), 56)), room(52, middle(title, theme.SizeNameText, true)),
+		pad(room(72, middle(about, theme.SizeNameCaptionText, false)), -6, 0)), 12, 2), tap)
+	p.fill, p.hover, p.radius, p.stroke = colCard, colRaised, 12, colLine
+	if selected {
+		p.fill, p.stroke = mix(colCard, colGreen, .10), colGreen
+	}
+	return p
 }
 
 func choiceCard(title, sub string, icon fyne.Resource, selected bool, tap func()) *press {
@@ -592,6 +650,7 @@ func (c *createPage) load(path string) {
 				c.u.fail(err)
 				return
 			}
+			c.placed = true // un mundo se importa a un servidor local
 			if c.world != nil {
 				c.world.Close()
 			}
@@ -656,6 +715,7 @@ func (c *createPage) run() {
 
 func (c *createPage) created(s *core.Server) {
 	wait := c.wait
+	c.placed = false
 	c.reset()
 	c.u.open(s)
 	if wait {

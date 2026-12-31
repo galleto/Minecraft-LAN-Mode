@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"net/http"
 	"os"
 	"strconv"
@@ -10,7 +11,7 @@ import (
 )
 
 // Paper con Geyser de verdad: LANMODE_REAL_BEDROCK es la carpeta de datos (puede traer
-// ya java/) y LANMODE_VERSION la de Minecraft. Baja cientos de MB. No sustituye probar
+// ya java/) y LANMODE_VERSION la de Minecraft y LANMODE_TYPE el tipo. Baja cientos de MB. No sustituye probar
 // con un celular: solo mira que Geyser atienda y que no pregunte nada fuera de la red.
 func TestRealBedrock(t *testing.T) {
 	data := os.Getenv("LANMODE_REAL_BEDROCK")
@@ -24,7 +25,8 @@ func TestRealBedrock(t *testing.T) {
 	defer a.Shutdown(time.Minute)
 	set := DefaultSettings()
 	set.RAMMB, set.Port, set.WorldType, set.Bedrock = 1024, a.FreePort(), "flat", true
-	s, err := a.Create(CreateOptions{Settings: set, Provider: "paper", Version: os.Getenv("LANMODE_VERSION"), AcceptEULA: true})
+	typ := cmp.Or(os.Getenv("LANMODE_TYPE"), "paper")
+	s, err := a.Create(CreateOptions{Settings: set, Provider: typ, Version: os.Getenv("LANMODE_VERSION"), AcceptEULA: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +62,6 @@ func TestRealBedrock(t *testing.T) {
 	}
 	s.Stop()
 	<-s.idle()
-	t.Log(get(s.dir, "plugins/Geyser-Spigot/config.yml")[:200])
 	if err := s.Snapshot().Err; err != nil {
 		t.Error(err)
 	}

@@ -48,6 +48,7 @@ func TestShots(t *testing.T) {
 	if w := os.Getenv("LANMODE_WORLD"); w != "" {
 		u.win.Resize(fyne.NewSize(1080, 860))
 		u.openCreate()
+		u.create.place(true)
 		u.create.load(w)
 		u.create.version = "1.20.6"
 		u.create.changed()
@@ -84,6 +85,7 @@ func TestShots(t *testing.T) {
 	shot(t, u, "eliminar")
 	u.modals[0].close()
 	u.openCreate()
+	u.create.place(true)
 	u.create.changed()
 	shot(t, u, "crear")
 	u.pickWorld(func(string) {})
@@ -160,6 +162,7 @@ func TestReadmeShots(t *testing.T) {
 	s := a.Servers()[0]
 	p := u.pages[s]
 	u.openCreate()
+	u.create.place(true)
 	u.create.eula = true
 	u.create.build()
 	shot(t, u, "crear")

@@ -43,7 +43,7 @@ func TestCreateNeedsEULA(t *testing.T) {
 func TestDefaultsAndReload(t *testing.T) {
 	a, s := newTestServer(t, "26.4.1")
 	p, _ := config.ReadProperties(filepath.Join(s.dir, "server.properties"))
-	if p["online-mode"] != "false" || p["white-list"] != "false" {
+	if p["online-mode"] != "false" || p["white-list"] != "true" {
 		t.Errorf("valores por defecto: %v", p)
 	}
 	other, _ := a.Create(CreateOptions{Settings: DefaultSettings(), Provider: "vanilla", Version: "1.21", AcceptEULA: true})

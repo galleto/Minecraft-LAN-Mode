@@ -72,12 +72,15 @@ func bedrockProblem(ctx context.Context, serverType, version string) string {
 const (
 	EditionAsk      = "¿En qué Minecraft juegas tú?"
 	JavaEdition     = "Minecraft Java, en PC, Mac o Linux"
-	BedrockEdition  = "Celular, tablet o Minecraft para Windows"
+	BedrockEdition  = "Celular, tablet o PC con Windows"
 	AddBedrock      = "¿Quieres que entren los de Bedrock?"
 	AddJava         = "¿Quieres que entren los de Java?"
 	AddJavaHelp     = "Todos en el mismo mundo. Se elige ahora: después no se puede cambiar"
 	BedrockPure     = "Se usará el servidor oficial de Bedrock, de Mojang. Se actualiza solo al iniciar, igual que los celulares."
 	BedrockAccounts = "Entran con su cuenta de Microsoft, que es gratuita"
+	BothOK          = "Con plugins no hay problema: los de Bedrock entran con su Minecraft tal cual."
+	BothMods        = "Ojo con los mods: en Bedrock no se pueden instalar. Funcionan los que solo van en el servidor, con Fabric o NeoForge. Con los que agregan bloques o criaturas, o con Forge, los de Bedrock no pueden entrar."
+	BedrockBeta     = "Beta. Es para Minecraft de Windows, Android, iPhone y consolas. Ya se jugó desde PC y celular; en Xbox, PlayStation y Switch todavía falta probarlo, y no traen dónde escribir una dirección."
 	BedrockUses     = "Se usará Paper, el tipo de servidor que permite juntar a Java y Bedrock."
 	BedrockModsHelp = "En Bedrock no se pueden instalar mods de Java. Por eso aquí solo salen los que funcionan en el servidor: rendimiento, comandos, comodidades… " +
 		"Los que agregan criaturas o bloques, como Cobblemon, solo sirven si todos juegan en Java."
@@ -336,6 +339,10 @@ func (a *App) usedPorts(except *Server) map[int]bool {
 		}
 		if set, err := s.Settings(); err == nil {
 			used[set.Port] = true
+			used[s.Snapshot().FarPort] = true
+			s.mu.Lock()
+			used[s.profile.Inner] = true
+			s.mu.Unlock()
 			if set.Bedrock {
 				used[set.BedrockPort] = true
 			}

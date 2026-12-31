@@ -2,15 +2,12 @@ package core
 
 import (
 	"crypto/md5"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/galleto/CraftEnCasa/internal/config"
 )
 
 // PlayerAction es un comando que se aplica a un jugador.
@@ -38,6 +35,16 @@ type playerEntry struct {
 // cuenta premium que se llame igual. Quien ya ha entrado se resuelve bien; para
 // los demas la whitelist se escribe aqui y el resto de acciones se rechaza.
 func (s *Server) Player(a PlayerAction, name string) error {
+	if err := s.CheckPlayer(name); err != nil {
+		return err
+	}
+	if err := s.player(a, name); err != nil {
+		return err
+	}
+	return s.decided(a, name)
+}
+
+func (s *Server) player(a PlayerAction, name string) error {
 	if s.pure() {
 		return s.bedrockPlayer(a, name)
 	}
@@ -48,11 +55,20 @@ func (s *Server) Player(a PlayerAction, name string) error {
 	if err != nil {
 		return err
 	}
+	if id := s.knownID(name); id != "" && a == WhitelistAdd { // acaba de intentarlo: se sabe quien es
+		if err := s.editWhitelist(name, id, true); err != nil {
+			return err
+		}
+		return s.Command("whitelist reload")
+	}
+	if a == Ban && set.Whitelist && !s.hasJoined(name) && (set.NonPremium || name[0] == '.') {
+		return s.block(name)
+	}
 	if strings.HasPrefix(name, ".") { // de Bedrock: su identificador lo da Xbox
 		switch a {
 		case WhitelistAdd, WhitelistRemove, Op, Ban:
 			if !s.hasJoined(name) {
-				return fmt.Errorf("%s tiene que entrar al servidor al menos una vez antes; si la whitelist está activa, apágala un momento", name)
+				return fmt.Errorf("%s tiene que entrar al servidor al menos una vez antes, aunque la whitelist no lo deje pasar", name)
 			}
 		}
 		return s.Command(string(a) + " " + name)
@@ -63,7 +79,7 @@ func (s *Server) Player(a PlayerAction, name string) error {
 			if s.Snapshot().State != Running {
 				return errors.New("el servidor tiene que estar en línea")
 			}
-			if err := s.editWhitelist(name, a == WhitelistAdd); err != nil {
+			if err := s.editWhitelist(name, offlineUUID(name), a == WhitelistAdd); err != nil {
 				return err
 			}
 			return s.Command("whitelist reload")
@@ -76,7 +92,7 @@ func (s *Server) Player(a PlayerAction, name string) error {
 	return s.Command(string(a) + " " + name)
 }
 
-func (s *Server) editWhitelist(name string, add bool) error {
+func (s *Server) editWhitelist(name, id string, add bool) error {
 	path := filepath.Join(s.dir, "whitelist.json")
 	list, err := readPlayers(path)
 	if err != nil {
@@ -85,13 +101,9 @@ func (s *Server) editWhitelist(name string, add bool) error {
 	// Se quita cualquier entrada del mismo nombre, incluidas las mal escritas.
 	list = slices.DeleteFunc(list, func(e playerEntry) bool { return strings.EqualFold(e.Name, name) })
 	if add {
-		list = append(list, playerEntry{offlineUUID(name), name})
+		list = append(list, playerEntry{id, name})
 	}
-	b, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	return config.WriteAtomic(path, b)
+	return writeList(path, list)
 }
 
 func (s *Server) hasJoined(name string) bool {
@@ -109,18 +121,15 @@ func (s *Server) hasJoined(name string) bool {
 }
 
 func readPlayers(path string) ([]playerEntry, error) {
-	list := []playerEntry{}
+	return readList[playerEntry](path)
+}
+
+func readIfExists(path string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return list, nil
+		return nil, nil
 	}
-	if err == nil {
-		err = json.Unmarshal(b, &list)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("no se pudo leer %s: %w", filepath.Base(path), err)
-	}
-	return list, nil
+	return b, err
 }
 
 // offlineUUID calcula el identificador que da Minecraft a un jugador no premium.

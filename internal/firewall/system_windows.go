@@ -200,16 +200,7 @@ func program(p string) string {
 func allowRule(t Target) error {
 	t.Java = longPath(t.Java)
 	return withPolicy(func(policy *ole.IDispatch) error {
-		if err := eachRule(policy, func(d *ole.IDispatch) error {
-			w, err := readRule(d)
-			if err != nil || !w.inbound || !w.enabled || w.allow || !strings.EqualFold(w.program, t.Java) {
-				return err
-			}
-			// Se apagan en vez de borrarlas: Windows borra por nombre, y otro programa
-			// puede tener una regla que se llame igual.
-			_, err = oleutil.PutProperty(d, "Enabled", false)
-			return err
-		}); err != nil {
+		if err := unblock(policy, t.Java); err != nil {
 			return err
 		}
 		v, err := oleutil.GetProperty(policy, "Rules")
@@ -229,9 +220,26 @@ func allowRule(t Target) error {
 	})
 }
 
+// unblock apaga los bloqueos de un programa. No los borra: Windows borra por nombre, y
+// otro programa puede tener una regla que se llame igual.
+func unblock(policy *ole.IDispatch, exe string) error {
+	return eachRule(policy, func(d *ole.IDispatch) error {
+		w, err := readRule(d)
+		if err != nil || !w.inbound || !w.enabled || w.allow || !strings.EqualFold(w.program, exe) {
+			return err
+		}
+		_, err = oleutil.PutProperty(d, "Enabled", false)
+		return err
+	})
+}
+
 func addRule(rules *ole.IDispatch, t Target, h hole) error {
 	name := fmt.Sprintf("CraftEnCasa (puerto %d %s)", h.port, strings.ToUpper(h.proto))
 	oleutil.CallMethod(rules, "Remove", name) // sin permiso falla Add
+	return putRule(rules, name, "Deja entrar a los amigos de la red local al servidor de Minecraft.", t.Java, h, "LocalSubnet")
+}
+
+func putRule(rules *ole.IDispatch, name, about, exe string, h hole, from string) error {
 	rule, err := create("HNetCfg.FWRule")
 	if err != nil {
 		return err
@@ -242,11 +250,11 @@ func addRule(rules *ole.IDispatch, t Target, h hole) error {
 		value any
 	}{
 		{"Name", name},
-		{"Description", "Deja entrar a los amigos de la red local al servidor de Minecraft."},
-		{"ApplicationName", t.Java},
+		{"Description", about},
+		{"ApplicationName", exe},
 		{"Protocol", int32(h.number())}, // antes que los puertos
 		{"LocalPorts", strconv.Itoa(h.port)},
-		{"RemoteAddresses", "LocalSubnet"},
+		{"RemoteAddresses", from},
 		{"Direction", int32(1)},
 		{"Action", int32(1)},
 		{"Profiles", int32(allProfiles)},
@@ -263,6 +271,9 @@ func addRule(rules *ole.IDispatch, t Target, h hole) error {
 // Helper atiende a la copia de la app que se abre con permiso de administrador: cambia
 // solo esa regla y termina. Devuelve false si la app se abrio normal.
 func Helper(args []string) (code int, ok bool) {
+	if len(args) > 0 && args[0] == brieflyFlag {
+		return brieflyHelper(args[1:]), true
+	}
 	if len(args) == 0 || args[0] != helperFlag {
 		return 0, false
 	}
@@ -335,6 +346,30 @@ func allow(ctx context.Context, t Target) error {
 }
 
 func runAs(ctx context.Context, exe, params string) (uint32, error) {
+	process, err := startAs(exe, params)
+	if err != nil {
+		return 0, err
+	}
+	defer windows.CloseHandle(process)
+	for {
+		s, err := windows.WaitForSingleObject(process, 200)
+		if s == windows.WAIT_OBJECT_0 {
+			break
+		}
+		if s != uint32(windows.WAIT_TIMEOUT) {
+			return 0, err
+		}
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+	}
+	var code uint32
+	err = windows.GetExitCodeProcess(process, &code)
+	return code, err
+}
+
+// startAs abre exe con el aviso de permiso de Windows. Quien llama cierra el proceso.
+func startAs(exe, params string) (windows.Handle, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err == nil {
@@ -358,22 +393,7 @@ func runAs(ctx context.Context, exe, params string) (uint32, error) {
 	if info.process == 0 {
 		return 0, errors.New("Windows no abrió la app con permiso")
 	}
-	defer windows.CloseHandle(info.process)
-	for {
-		s, err := windows.WaitForSingleObject(info.process, 200)
-		if s == windows.WAIT_OBJECT_0 {
-			break
-		}
-		if s != uint32(windows.WAIT_TIMEOUT) {
-			return 0, err
-		}
-		if ctx.Err() != nil {
-			return 0, ctx.Err()
-		}
-	}
-	var code uint32
-	err = windows.GetExitCodeProcess(info.process, &code)
-	return code, err
+	return info.process, nil
 }
 
 // Command no se usa en Windows: el permiso se pide siempre con su propia ventana.

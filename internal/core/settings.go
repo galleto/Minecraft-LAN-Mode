@@ -55,6 +55,8 @@ type Settings struct {
 
 	Bedrock     bool // tambien entran celulares y Minecraft para Windows
 	BedrockPort int  // 0: se elige solo
+
+	Remote bool // tambien entran desde otras casas; no cambia despues de crearlo
 }
 
 // NonPremiumWarning se muestra siempre que se activa el modo no premium.
@@ -65,7 +67,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Name: "Servidor de la casa", RAMMB: 2048, Port: DefaultPort,
 		Gamemode: "survival", Difficulty: "normal", MaxPlayers: 8,
-		PvP: true, WorldType: "normal", NonPremium: true, View: 10,
+		PvP: true, WorldType: "normal", NonPremium: true, Whitelist: true, View: 10,
 	}
 }
 
@@ -127,7 +129,7 @@ func (s Settings) properties(version string) map[string]string {
 		"level-seed":  s.Seed,
 		"level-type":  worldType,
 		"online-mode": strconv.FormatBool(!s.NonPremium),
-		"white-list":  strconv.FormatBool(s.Whitelist),
+		"white-list":  strconv.FormatBool(s.Whitelist || s.Remote),
 
 		"allow-flight":  strconv.FormatBool(s.Fly),
 		"view-distance": strconv.Itoa(s.View),
@@ -145,7 +147,7 @@ func readSettings(dir string, p profile) (Settings, error) {
 		return Settings{}, err
 	}
 	s := DefaultSettings()
-	s.Name, s.RAMMB, s.PvP, s.Bedrock, s.BedrockPort = p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort
+	s.Name, s.RAMMB, s.PvP, s.Bedrock, s.BedrockPort, s.Remote = p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote
 	str := func(k string, dst *string) {
 		if v, ok := props[k]; ok && v != "" {
 			*dst = v
@@ -157,6 +159,9 @@ func readSettings(dir string, p profile) (Settings, error) {
 		}
 	}
 	num("server-port", &s.Port)
+	if p.Inner != 0 && s.Port == p.Inner {
+		s.Port = p.Port
+	}
 	num("max-players", &s.MaxPlayers)
 	num("view-distance", &s.View)
 	s.Fly = props["allow-flight"] == "true"
@@ -177,13 +182,13 @@ func readSettings(dir string, p profile) (Settings, error) {
 		s.WorldType = "normal"
 	}
 	if p.Provider == provider.BedrockID {
-		s.NonPremium, s.Whitelist = false, props["allow-list"] == "true"
+		s.NonPremium, s.Whitelist = false, props["allow-list"] == "true" || p.Remote
 		return s, nil
 	}
 	if v, ok := props["online-mode"]; ok {
 		s.NonPremium = v == "false"
 	}
-	s.Whitelist = props["white-list"] == "true"
+	s.Whitelist = props["white-list"] == "true" || p.Remote
 	return s, nil
 }
 

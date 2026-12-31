@@ -67,7 +67,14 @@ func (s *serverScreen) rows() []item {
 	items = append(items, item{key: "console", label: "Consola", value: "mensajes y comandos",
 		enter: func() tea.Cmd { s.u.push(newConsole(s.u, s.srv)); return nil }})
 	if v.State == core.Running {
-		items = append(items, item{key: "players", label: "Jugadores", value: "admin, expulsar, whitelist",
+		about := "tu lista, admin, expulsar"
+		if n := len(v.Knocks); n > 0 {
+			about = s.u.th.Gold.Render(fmt.Sprintf("▲ %d quieren entrar", n))
+			if n == 1 {
+				about = s.u.th.Gold.Render("▲ alguien quiere entrar")
+			}
+		}
+		items = append(items, item{key: "players", label: "Jugadores", value: about,
 			enter: func() tea.Cmd { s.u.push(newPlayers(s.u, s.srv)); return nil }})
 		if a := s.address(v.Port); a != "" {
 			items = append(items, item{key: "copy", label: "Copiar dirección", value: a, enter: func() tea.Cmd {
@@ -75,6 +82,7 @@ func (s *serverScreen) rows() []item {
 			}})
 		}
 	}
+	items = append(items, s.farRows(v)...)
 	if v.State == core.Running && core.FirewallText(s.wall) != "" {
 		items = append(items, item{key: "wall", label: "Dejar entrar a mis amigos", value: "permitirlo en el firewall", enter: s.openWall})
 	}
@@ -139,6 +147,12 @@ func (s *serverScreen) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	}
+	if m, ok := msg.(farMsg); ok {
+		if m.err != nil {
+			return s.u.fail(m.err)
+		}
+		return nil
+	}
 	if m, ok := msg.(wallDoneMsg); ok {
 		if m.err != nil {
 			return s.u.fail(m.err)
@@ -194,25 +208,32 @@ func (s *serverScreen) card(w int) string {
 	case v.State == core.Running:
 		border = u.th.Accent
 		lines = append(lines, "")
-		if a := s.address(v.Port); a != "" {
-			lines = append(lines, u.th.Dim.Render("Tus amigos entran con  ")+u.th.Selected.Render(a))
-			for _, ip := range s.ips[1:] {
-				lines = append(lines, u.th.Dim.Render(fmt.Sprintf("  o, si no funciona,    %s:%d", ip, v.Port)))
+		if v.Remote {
+			lines = append(lines, u.th.Selected.Render(core.FarTitle), farState(u, v), "")
+			if a := s.address(v.Port); a != "" {
+				lines = append(lines, u.th.Dim.Render("Para ti, en tu casa    "+a))
 			}
 		} else {
-			lines = append(lines, u.th.Gold.Render("▲ Sin red: conecta este equipo al WiFi o por cable"))
-		}
-		if !v.Pure() {
-			lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+			if a := s.address(v.Port); a != "" {
+				lines = append(lines, u.th.Dim.Render("Tus amigos entran con  ")+u.th.Selected.Render(a))
+				for _, ip := range s.ips[1:] {
+					lines = append(lines, u.th.Dim.Render(fmt.Sprintf("  o, si no funciona,    %s:%d", ip, v.Port)))
+				}
+			} else {
+				lines = append(lines, u.th.Gold.Render("▲ Sin red: conecta este equipo al WiFi o por cable"))
+			}
+			if !v.Pure() {
+				lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+			}
 		}
 		playing := "nadie todavía"
 		if len(v.Players) > 0 {
 			playing = strings.Join(v.Players, ", ")
 		}
 		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
-		if v.Pure() {
+		if v.Pure() && !v.Remote {
 			lines = append(lines, u.th.Dim.Render(wrap(core.BedrockHow, inner)))
-		} else if s.address(v.Port) != "" {
+		} else if s.address(v.Port) != "" && !v.Remote {
 			lines = append(lines, u.th.Dim.Render("En Minecraft: Multijugador > Conexión directa"))
 			if v.Bedrock != 0 {
 				lines = append(lines, "", u.th.Dim.Render("Celular o Windows      ")+u.th.Selected.Render(core.BedrockAddress(s.ips[0], v.Bedrock)),
@@ -360,13 +381,32 @@ func (p *players) help() []hint  { return menuHelp }
 
 func (p *players) rows() []item {
 	var items []item
-	for _, name := range p.srv.Snapshot().Players {
+	v := p.srv.Snapshot()
+	for _, k := range v.Knocks {
+		name, enter := k.Name, func() tea.Cmd { p.knock(k); return nil }
+		if name == "" {
+			name, enter = "Alguien", func() tea.Cmd { p.srv.Forget(""); return p.u.notify(core.KnockNobody, false) }
+		}
+		items = append(items, item{key: "k:" + k.Name, icon: p.u.th.Gold.Render("▲"), label: name, value: core.KnockText(k), enter: enter})
+	}
+	for _, name := range v.Players {
 		items = append(items, item{key: "p:" + name, icon: p.u.th.Accent.Render("●"), label: name, value: "jugando",
 			enter: func() tea.Cmd { p.actions(name); return nil }})
 	}
 	white := "no"
 	if set, err := p.srv.Settings(); err == nil {
 		white = yesNo(set.Whitelist)
+	}
+	names, _ := p.srv.Allowed()
+	for i, a := range names {
+		about := "en tu lista"
+		if a.NotYet {
+			about = "en tu lista, aún no ha entrado"
+		}
+		items = append(items, item{key: "w:" + a.Name, label: a.Name, value: about, gap: i == 0, enter: func() tea.Cmd { p.actions(a.Name); return nil }})
+	}
+	for _, name := range p.srv.Blocked() {
+		items = append(items, item{key: "b:" + name, icon: p.u.th.Red.Render("✗"), label: name, value: "bloqueado", enter: func() tea.Cmd { p.actions(name); return nil }})
 	}
 	return append(items,
 		item{key: "other", label: "Otro jugador…", value: "escribir su nombre", gap: true, enter: func() tea.Cmd {
@@ -398,10 +438,39 @@ func (p *players) update(msg tea.Msg) tea.Cmd {
 func (p *players) view(w, h int) string {
 	p.menu.set(p.rows())
 	head := "Elige un jugador para gestionarlo."
-	if len(p.srv.Snapshot().Players) == 0 {
+	v := p.srv.Snapshot()
+	if len(v.Players) == 0 {
 		head = "Todavía no hay nadie jugando."
 	}
-	return head + "\n\n" + p.menu.view(p.u, w, h-2)
+	if names, err := p.srv.Allowed(); err == nil && len(names) == 0 && len(v.Knocks) == 0 {
+		if set, err := p.srv.Settings(); err == nil && set.Whitelist {
+			head = core.ListEmpty
+		}
+	}
+	head = wrap(head, w)
+	return head + "\n\n" + p.menu.view(p.u, w, h-1-height(head))
+}
+
+// knock decide que hacer con quien intento entrar.
+func (p *players) knock(k core.Knock) {
+	do := func(done string, a core.PlayerAction) func() tea.Cmd {
+		return func() tea.Cmd {
+			p.u.pop()
+			return p.runQuiet(k.Name+done, func() error { return p.srv.Player(a, k.Name) })
+		}
+	}
+	p.u.push(newDialog(p.u, k.Name, core.KnockText(k)+". "+core.KnockHelp,
+		item{label: core.KnockLet, enter: do(" ya está en tu lista", core.WhitelistAdd)},
+		item{label: core.KnockBlock, enter: do(" está bloqueado", core.Ban)},
+		item{label: "Ahora no", enter: func() tea.Cmd { p.u.pop(); p.srv.Forget(k.Name); return nil }}))
+}
+
+func (p *players) invite(name string) tea.Cmd {
+	text, err := p.srv.FriendInvite(name)
+	if err != nil {
+		return p.u.fail(err)
+	}
+	return tea.Batch(tea.SetClipboard(text), p.u.notify("Invitación de "+name+" enviada al portapapeles. Mándasela solo a esa persona.", false))
 }
 
 func (p *players) actions(name string) {
@@ -410,7 +479,7 @@ func (p *players) actions(name string) {
 			p.u.pop()
 			switch a {
 			case core.WhitelistAdd, core.WhitelistRemove:
-				done := map[core.PlayerAction]string{core.WhitelistAdd: " puede entrar", core.WhitelistRemove: " ya no está en la whitelist"}[a]
+				done := map[core.PlayerAction]string{core.WhitelistAdd: " ya está en tu lista", core.WhitelistRemove: " ya no está en tu lista"}[a]
 				return p.runQuiet(name+done, func() error { return p.srv.Player(a, name) })
 			}
 			return p.run(func() error { return p.srv.Player(a, name) })
@@ -427,11 +496,11 @@ func (p *players) actions(name string) {
 			return nil
 		}
 	}
-	items := []item{op, do("Quitar admin", core.Deop), do("Expulsar", core.Kick)}
-	if !p.srv.Snapshot().Pure() { // Bedrock no tiene bloqueos
-		items = append(items, do("Bloquear", core.Ban), do("Desbloquear", core.Pardon))
+	items := []item{op, do("Quitar admin", core.Deop), do("Expulsar", core.Kick), do("Bloquear", core.Ban), do("Desbloquear", core.Pardon),
+		do("Agregar a tu lista", core.WhitelistAdd), do("Quitar de tu lista", core.WhitelistRemove)}
+	if v := p.srv.Snapshot(); v.FarPersonal && v.FarAddress != "" {
+		items = append(items, item{label: "Copiar su invitación", enter: func() tea.Cmd { p.u.pop(); return p.invite(name) }})
 	}
-	items = append(items, do("Añadir a la whitelist", core.WhitelistAdd), do("Quitar de la whitelist", core.WhitelistRemove))
 	p.u.push(newDialog(p.u, name, "¿Qué quieres hacer con "+name+"?", items...))
 }
 

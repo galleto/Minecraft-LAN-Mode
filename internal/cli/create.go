@@ -34,13 +34,24 @@ type create struct {
 }
 
 func openCreate(u *ui) tea.Cmd {
+	u.push(newDialog(u, "Crear servidor", core.PlaceAsk,
+		item{label: core.PlaceLocal, value: "en tu mismo WiFi o router", enter: func() tea.Cmd { u.pop(); return openEdition(u, false) }},
+		item{label: core.PlaceRemote, value: strings.ToLower(core.RemoteSoon), enter: func() tea.Cmd {
+			u.pop()
+			return tea.Batch(openEdition(u, true), u.notify(core.RemoteLimits, false))
+		}},
+		item{label: core.RemoteTry, value: "para saber si podrás jugar a distancia", gap: true, enter: func() tea.Cmd { return openRemote(u) }}))
+	return nil
+}
+
+func openEdition(u *ui, far bool) tea.Cmd {
 	pick := func(bedrock bool) func() tea.Cmd {
 		return func() tea.Cmd {
 			u.pop()
 			if bedrock { // importar es para mundos de Java
-				return openForm(u, nil, "", true)
+				return openForm(u, nil, "", true, far)
 			}
-			return openWorld(u)
+			return openWorld(u, far)
 		}
 	}
 	u.push(newDialog(u, "Crear servidor", core.EditionAsk,
@@ -49,18 +60,18 @@ func openCreate(u *ui) tea.Cmd {
 	return nil
 }
 
-func openWorld(u *ui) tea.Cmd {
+func openWorld(u *ui, far bool) tea.Cmd {
 	u.push(newDialog(u, "Crear servidor", "¿Con qué mundo quieres empezar?",
 		item{label: "Mundo nuevo", value: "empezar de cero", enter: func() tea.Cmd {
 			u.pop()
-			return openForm(u, nil, "", false)
+			return openForm(u, nil, "", false, far)
 		}},
 		item{label: "Importar mi mundo", value: "una carpeta o un .zip, también desde una USB", enter: func() tea.Cmd {
 			depth := len(u.stack) - 1
 			return openBrowser(u, func(w *world.World) tea.Cmd {
 				if !w.HasOwner {
 					u.popTo(depth)
-					return openForm(u, w, "", false)
+					return openForm(u, w, "", false, far)
 				}
 				var p *prompt
 				p = newPrompt(u, "Tu jugador", core.OwnerQuestion, "", func(name string) (tea.Cmd, error) {
@@ -71,7 +82,7 @@ func openWorld(u *ui) tea.Cmd {
 					}
 					p.onClose = nil // el mundo pasa al formulario
 					u.popTo(depth)
-					return openForm(u, w, name, false), nil
+					return openForm(u, w, name, false, far), nil
 				})
 				p.onClose = func() { w.Close() }
 				u.push(p)
@@ -81,7 +92,7 @@ func openWorld(u *ui) tea.Cmd {
 	return nil
 }
 
-func openForm(u *ui, w *world.World, owner string, bedrock bool) tea.Cmd {
+func openForm(u *ui, w *world.World, owner string, bedrock, far bool) tea.Cmd {
 	c := &create{u: u, prov: provider.All()[0], bedrock: bedrock, set: core.DefaultSettings(), world: w, owner: owner}
 	_, c.set.RAMMB = sysinfo.ServerRAM(sysinfo.MemoryMB())
 	c.set.Port = u.app.FreePort()
@@ -91,6 +102,7 @@ func openForm(u *ui, w *world.World, owner string, bedrock bool) tea.Cmd {
 	if bedrock {
 		c.edition(false)
 	}
+	c.set.Remote = far
 	c.menu.set(c.rows())
 	u.push(c)
 	if c.versions() == nil {
@@ -219,6 +231,9 @@ func (c *create) rows() []item {
 			return openVersions(c.u, c.prov, c.chosen(), false, func(id string) tea.Cmd { c.version = id; return nil })
 		}},
 	}
+	if c.set.Remote {
+		items = append(items, item{key: "far", label: "Lista", value: "solo entra quien tú agregues", enter: func() tea.Cmd { return c.u.notify(core.FarAdded, false) }})
+	}
 	if c.bedrock {
 		items = append(items, item{key: "also", label: "¿Entran los de Java?", value: yesNo(c.set.Bedrock) + " (se elige ahora, después no cambia)", enter: func() tea.Cmd {
 			if why := provider.BedrockSystem(); why != "" {
@@ -240,7 +255,7 @@ func (c *create) rows() []item {
 			if !provider.BedrockMods(next.ID()) {
 				next, _ = provider.Get("paper")
 			}
-			return c.setType(next)
+			return tea.Batch(c.setType(next), c.u.notify(core.BothMods, false))
 		}})
 	}
 	if c.pure() {
@@ -355,7 +370,7 @@ func (c *create) view(w, h int) string {
 		} else if c.err != nil {
 			head += " Sin conexión: pulsa Crear para reintentar."
 		}
-		notes = append(notes, core.BedrockAccounts+".")
+		notes = append(notes, core.BedrockAccounts+".", core.BedrockBeta)
 	}
 	for _, r := range c.risks() {
 		notes = append(notes, "▲ "+r)

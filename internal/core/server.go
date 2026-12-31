@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/doorman"
 	"github.com/galleto/CraftEnCasa/internal/download"
 	"github.com/galleto/CraftEnCasa/internal/java"
 	"github.com/galleto/CraftEnCasa/internal/lan"
@@ -57,10 +58,18 @@ type profile struct {
 	Bedrock         bool `json:"bedrock,omitempty"`
 	BedrockPort     int  `json:"bedrockPort,omitempty"`
 	BedrockFirewall int  `json:"bedrockFirewall,omitempty"` // como Firewall
+	Remote          bool `json:"remote,omitempty"`          // tambien entran desde otras casas
 
 	Addons  []installedAddon `json:"addons,omitempty"`  // los que se bajaron de Modrinth
 	Pending []Wanted         `json:"pending,omitempty"` // elegidos al crear: se bajan al iniciar
 	Pack    *Wanted          `json:"pack,omitempty"`    // modpack que falta instalar
+
+	Keys    map[string]string `json:"keys,omitempty"`    // Java no premium: direccion personal de cada amigo
+	Blocked []string          `json:"blocked,omitempty"` // no vuelven a avisar
+	FarPort int               `json:"farPort,omitempty"` // donde atiende el portero
+
+	Port  int `json:"port,omitempty"`  // solo Bedrock: el que usan los jugadores…
+	Inner int `json:"inner,omitempty"` // …mientras server.properties lleva este, detras del portero
 
 	FromPack *Wanted `json:"fromPack,omitempty"` // modpack ya instalado: los amigos necesitan el mismo
 }
@@ -78,6 +87,14 @@ type Snapshot struct {
 	Bedrock int // puerto para los de Bedrock; 0 si no pueden entrar
 	Players []string
 	Saving  bool // copiando el mundo con el servidor en linea
+
+	Remote     bool   // servidor a distancia
+	FarBusy    bool   // abriendo la entrada
+	FarAddress string // para los de fuera; vacia si la entrada esta cerrada
+	FarPort    int
+
+	FarPersonal bool    // cada amigo necesita su propia direccion
+	Knocks      []Knock // intentaron entrar sin estar en la lista
 }
 
 // PortBusyError indica que otro programa usa el puerto.
@@ -109,10 +126,20 @@ type Server struct {
 	java      string             // programa en marcha, para el firewall
 	quiet     context.CancelFunc // deja de anunciar el servidor en la red
 	saving    context.CancelFunc // cancela la copia en linea; nil si no hay
-	accepting bool               // Bedrock: ya escucha en su puerto
-	noPort    bool               // otro programa gano el puerto mientras arrancaba
-	crashed   bool               // el registro menciona un informe de fallo
-	finished  chan struct{}      // se cierra al volver a Stopped
+	far       farEntry           // entrada desde internet; nil si no hay
+	farStop   context.CancelFunc // cancela la apertura; nil si no hay entrada
+	farBusy   bool
+	door      *doorman.Doorman // atiende a los de fuera; nil si no hay entrada
+	home      *doorman.Doorman // Bedrock: atiende a los de la casa
+	wifi      *doorman.Wifi    // Bedrock: atiende a quien lo encuentra solo en la red; nil si no se puede
+	inner     int              // Bedrock: puerto del servidor, detras del portero
+	offline   bool             // el servidor en marcha admite cuentas no premium
+	knocks    []Knock
+	lastID    playerEntry   // ultimo jugador que el servidor identifico
+	accepting bool          // Bedrock: ya escucha en su puerto
+	noPort    bool          // otro programa gano el puerto mientras arrancaba
+	crashed   bool          // el registro menciona un informe de fallo
+	finished  chan struct{} // se cierra al volver a Stopped
 }
 
 var announce = lan.Announce // las pruebas lo sustituyen
@@ -130,6 +157,8 @@ func (s *Server) Snapshot() Snapshot {
 		ID: s.id, Name: s.profile.Name, Provider: s.profile.Provider, Version: s.profile.Version, Dir: s.dir,
 		State: s.state, Message: s.message, Err: s.err, Done: s.done, Total: s.total,
 		Port: s.port, Bedrock: s.bedrock, Players: slices.Clone(s.players), Saving: s.saving != nil,
+		Remote: s.profile.Remote, FarBusy: s.farBusy, FarAddress: s.farAddress(), FarPort: s.profile.FarPort,
+		FarPersonal: s.profile.Remote && s.profile.Provider != provider.BedrockID && s.offline, Knocks: slices.Clone(s.knocks),
 	}
 }
 
@@ -179,14 +208,24 @@ func (s *Server) finish(message string, err error) {
 	}
 	s.cancel()
 	s.hush()
+	home, wifi := s.home, s.wifi
+	s.home, s.wifi, s.inner = nil, nil, 0
+	s.mu.Unlock()
+	if home != nil {
+		home.Close()
+	}
+	if wifi != nil {
+		wifi.Close()
+	}
+	s.mu.Lock()
 	s.state, s.message, s.err, s.done, s.total = Stopped, message, err, 0, 0
-	s.players, s.cmd, s.stdin = nil, nil, nil
+	s.players, s.cmd, s.stdin, s.knocks = nil, nil, nil, nil
 	close(s.finished)
 	s.mu.Unlock()
 	s.changed()
 }
 
-// hush deja de anunciar el servidor y cancela la copia en linea. Con s.mu tomado.
+// hush deja de anunciar el servidor, cierra la entrada desde internet y cancela la copia en linea. Con s.mu tomado.
 func (s *Server) hush() {
 	if s.quiet != nil {
 		s.quiet()
@@ -195,6 +234,7 @@ func (s *Server) hush() {
 	if s.saving != nil {
 		s.saving()
 	}
+	go s.dropFar()()
 }
 
 func (s *Server) progress(label string, done, total int64) {
@@ -214,6 +254,11 @@ func (s *Server) Start() error {
 		return errors.New("falta aceptar la EULA de Minecraft: " + config.EULAURL)
 	}
 	pure := s.pure()
+	if set.Remote { // por si se apago la lista editando el archivo
+		if err := s.write(set); err != nil {
+			return err
+		}
+	}
 	if s.Snapshot().State == Stopped && (lan.PortBusy(set.Port) || pure && lan.UDPBusy(set.Port)) {
 		return &PortBusyError{set.Port}
 	}
@@ -421,9 +466,19 @@ func (s *Server) saveProfile(p profile) error {
 
 func (s *Server) launch(program string, set Settings) error {
 	pure := s.pure()
+	if pure {
+		if err := s.openHome(set); err != nil {
+			return err
+		}
+	}
 	v := s.Snapshot()
 	args := []string{fmt.Sprintf("-Xmx%dM", set.RAMMB),
 		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8"}
+	// Por IPv6 se podria llegar desde internet sin pasar por el portero. A Geyser no le afecta: el juego de
+	// Bedrock va por una libreria aparte.
+	if set.Remote || set.NonPremium && !set.Bedrock {
+		args = append(args, "-Djava.net.preferIPv4Stack=true")
+	}
 	if provider.IsOld(v.Version) {
 		args = append(args, "-Dlog4j2.formatMsgNoLookups=true")
 		if fix, ok := provider.LogFix(v.Version); ok && v.Provider == "vanilla" {
@@ -456,12 +511,18 @@ func (s *Server) launch(program string, set Settings) error {
 		return fmt.Errorf("no se pudo iniciar el servidor: %w", err)
 	}
 	s.cmd, s.stdin, s.port, s.log, s.crashed, s.noPort, s.accepting, s.java = cmd, stdin, set.Port, nil, false, false, false, program
-	s.bedrock = 0
+	s.bedrock, s.offline, s.knocks, s.lastID = 0, set.NonPremium, nil, playerEntry{}
 	if set.Bedrock {
 		s.bedrock = set.BedrockPort
 	}
 	if pure {
 		s.bedrock = set.Port
+		if me, err := os.Executable(); err == nil {
+			s.java = me // quien escucha es la app
+		}
+		if pid := cmd.Process.Pid; s.wifi != nil {
+			s.wifi.Find(func() int { return doorman.UDPPort(pid, set.Port) })
+		}
 	}
 	s.state, s.message, s.done, s.total = Starting, "Cargando el mundo", 0, 0
 	if _, err := os.Stat(filepath.Join(s.dir, "libraries")); err != nil && !pure {
@@ -550,6 +611,7 @@ func (s *Server) addLine(line string, set Settings) {
 	if s.state == Starting && strings.Contains(plain, "FAILED TO BIND TO PORT") {
 		s.noPort = true
 	}
+	changed = s.watchDoor(plain) || changed
 	if crashRE.MatchString(plain) {
 		s.crashed = true
 	}
@@ -614,6 +676,11 @@ func (s *Server) Command(c string) error {
 	if c == "stop" {
 		return s.Stop()
 	}
+	if f := strings.Fields(strings.ToLower(c)); len(f) > 1 && s.Snapshot().Remote {
+		if name := strings.TrimPrefix(f[0], "minecraft:"); (name == "allowlist" || name == "whitelist") && f[1] == "off" {
+			return errors.New(FarAdded)
+		}
+	}
 	if s.pure() {
 		return s.send(c)
 	}
@@ -638,6 +705,9 @@ func (s *Server) send(c string) error {
 
 // SetWhitelist la activa o desactiva, con el servidor encendido o apagado.
 func (s *Server) SetWhitelist(on bool) error {
+	if !on && s.Snapshot().Remote {
+		return errors.New(FarAdded)
+	}
 	if s.pure() && s.Snapshot().State == Running {
 		set, err := s.Settings()
 		if err != nil {
@@ -743,6 +813,7 @@ func (s *Server) write(set Settings) error {
 	s.mu.Unlock()
 	var err error
 	if p.Provider == provider.BedrockID {
+		p.Port, p.Inner = 0, 0
 		err = s.writeBedrockProperties(set)
 	} else {
 		err = config.UpdateProperties(filepath.Join(s.dir, "server.properties"), set.properties(p.Version))
@@ -750,6 +821,6 @@ func (s *Server) write(set Settings) error {
 	if err != nil {
 		return err
 	}
-	p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort = set.Name, set.RAMMB, set.PvP, set.Bedrock, set.BedrockPort
+	p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote = set.Name, set.RAMMB, set.PvP, set.Bedrock, set.BedrockPort, set.Remote
 	return s.saveProfile(p)
 }

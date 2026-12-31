@@ -4,16 +4,20 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
 	"github.com/galleto/CraftEnCasa/internal/logline"
@@ -56,6 +60,9 @@ func newTest(t *testing.T, servers int) *ui {
 	// Sin esto, la pagina de crear preguntaria las versiones por internet.
 	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
 	u.win.Resize(fyne.NewSize(1080, 740))
+	if servers == 0 {
+		u.create.place(true) // casi todas prueban el formulario
+	}
 	return u
 }
 
@@ -587,4 +594,169 @@ func TestReport(t *testing.T) {
 	if got := u.fy.Clipboard().Content(); !strings.Contains(got, "**Servidor**") {
 		t.Error(got)
 	}
+}
+
+func TestPlace(t *testing.T) {
+	u := newTest(t, 0)
+	c := u.create
+	c.set.Name = "La cueva"
+	c.place(false)
+	see(t, u, "Crea tu primer servidor", core.PlaceAsk, core.PlaceLocal, core.PlaceRemote, core.RemoteSoon)
+	cards := func() (all []*press) {
+		for _, o := range test.LaidOutObjects(c.root) {
+			if p, ok := o.(*press); ok {
+				all = append(all, p)
+			}
+		}
+		return
+	}()
+	if len(cards) < 2 {
+		t.Fatalf("%d tarjetas", len(cards))
+	}
+	cards[1].Tapped(nil)
+	see(t, u, core.RemoteLimits, core.PlaceRemote)
+	if !c.placed || !c.set.Remote || !c.set.Whitelist || c.set.Bedrock || c.pure() {
+		t.Fatal("no quedó como servidor a distancia")
+	}
+	c.setEdition(provider.BedrockSystem() == "", false)
+	c.place(false)
+	if c.set.Remote || !c.set.Whitelist {
+		t.Fatal("al volver no debe quedar a distancia")
+	}
+	c.setEdition(false, false)
+	cards[0].Tapped(nil)
+	see(t, u, core.EditionAsk)
+	if !c.placed || c.set.Name != "La cueva" {
+		t.Error("volver a elegir no debe borrar lo escrito", c.set.Name)
+	}
+	c.eula, c.wait = true, true
+	c.changed()
+	c.run()
+	if len(u.app.Servers()) != 1 || c.placed {
+		t.Error("el siguiente servidor debe volver a preguntar")
+	}
+}
+
+func TestFlavors(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range flavors {
+		if f.name == "" || seen[f.name] {
+			t.Errorf("nombre repetido o vacío: %q", f.name)
+		}
+		seen[f.name] = true
+		for _, row := range cookie {
+			for _, r := range row {
+				if _, ok := f.dough[r]; r != '.' && !ok {
+					t.Fatalf("%s no tiene el color %q", f.name, r)
+				}
+			}
+		}
+	}
+	if got := flavors[0].dough['b']; got != rgb(0xDB9450) {
+		t.Error("el logo cambió de color", got)
+	}
+	img := drawRemote()
+	for y, row := range rack {
+		if len(row) != 12 || img.NRGBAAt(28, 1+y).A == 0 {
+			t.Error("el servidor no cabe en el dibujo", y)
+		}
+	}
+}
+
+// TestPlaceShots guarda como se ve: LANMODE_PLACE_SHOTS=carpeta.
+func TestPlaceShots(t *testing.T) {
+	dir := os.Getenv("LANMODE_PLACE_SHOTS")
+	if dir == "" {
+		t.Skip("solo a mano")
+	}
+	t.Setenv("LANMODE_SHOTS", dir)
+	u := newTest(t, 0)
+	u.win.Resize(fyne.NewSize(1080, 740))
+	u.create.place(false)
+	shot(t, u, "eleccion")
+	u.win.Resize(fyne.NewSize(820, 560))
+	shot(t, u, "eleccion-chica")
+	u.win.Resize(fyne.NewSize(1080, 740))
+	remoteLook = func(context.Context) core.RemoteAnswer {
+		return core.RemoteAnswer{Title: "Tu internet podría servir", Text: "Tienes la conexión más nueva, la IPv6, pero solo podrán entrar por ahí los amigos que también la tengan. Falta comprobarlo desde fuera."}
+	}
+	u.tryRemote()
+	shot(t, u, "prueba-1")
+	u.closeTop()
+	f := &fakeRemote{closed: make(chan bool, 1), s: cookieremote.Status{Until: time.Now().Add(10 * time.Minute), Links: []cookieremote.Link{{URL: "http://[2001:db8:12:34:56:78:9a:bc]:43210/ABCDEFGHJKLM", V6: true}}}}
+	u.showRemote(f, nil)
+	shot(t, u, "prueba-2")
+	u.closeTop()
+	f.s.Outside, f.s.V6 = true, true
+	u.showRemote(f, nil)
+	shot(t, u, "prueba-3")
+	u.closeTop()
+	u.win.Resize(fyne.NewSize(1080, 740))
+	u.create.place(true)
+	shot(t, u, "formulario")
+	u.win.Resize(fyne.NewSize(980, 1180))
+	u.create.setEdition(false, true)
+	shot(t, u, "java-con-bedrock")
+	fabric, _ := provider.Get("fabric")
+	u.create.setType(fabric)
+	shot(t, u, "mods-con-bedrock")
+	u.create.placeFar()
+	shot(t, u, "lejos-crear")
+	u.create.setEdition(true, false)
+	shot(t, u, "bedrock-beta")
+	u.create.setEdition(false, false)
+	u.create.place(true)
+	row := hbox(26)
+	for _, f := range flavors {
+		row.Add(vbox(8, pixels(drawCookie(f), 128), container.NewCenter(tag(f.name, 16, colText, true))))
+	}
+	sheet := &ui{win: u.fy.NewWindow("")}
+	sheet.win.SetPadded(false)
+	sheet.win.SetContent(container.NewStack(canvas.NewRectangle(colBack), container.NewCenter(vbox(30, row, container.NewCenter(pixels(drawRemote(), 160))))))
+	sheet.win.Resize(fyne.NewSize(1000, 440))
+	shot(t, sheet, "sabores")
+}
+
+type fakeRemote struct {
+	s      cookieremote.Status
+	closed chan bool
+}
+
+func (f *fakeRemote) Status() cookieremote.Status { return f.s }
+func (f *fakeRemote) Close()                      { f.closed <- true }
+
+func TestTryRemote(t *testing.T) {
+	look, start := remoteLook, startRemote
+	defer func() { remoteLook, startRemote = look, start }()
+	a := core.RemoteAnswer{Verdict: core.RemoteNo, Title: "No hay manera", Text: "Llama a tu compañía"}
+	remoteLook = func(context.Context) core.RemoteAnswer { return a }
+	u := newTest(t, 0)
+	u.create.place(false)
+	see(t, u, core.RemoteTryAsk, core.RemoteTry)
+	u.tryRemote()
+	see(t, u, "No hay manera", "Llama a tu compañía")
+	tapButton(t, u, "Entendido")
+	a = core.RemoteAnswer{Title: "Podría servir"}
+	f := &fakeRemote{closed: make(chan bool, 1), s: cookieremote.Status{Until: time.Now().Add(time.Minute), Links: []cookieremote.Link{{URL: "http://[2001:db8::5]:4000/abc", V6: true}}}}
+	startRemote = func(context.Context, func()) (remoteTest, error) { return f, nil }
+	u.tryRemote()
+	see(t, u, "Podría servir", "10 minutos")
+	tapButton(t, u, core.RemoteStart)
+	see(t, u, "Esperando a que alguien abra el enlace", "http://[2001:db8::5]:4000/abc", "Se cierra sola en")
+	tapButton(t, u, "Copiar el enlace")
+	if u.fy.Clipboard().Content() != f.s.Links[0].URL || u.remote == nil {
+		t.Error("no copió el enlace")
+	}
+	tapButton(t, u, "Terminar la prueba")
+	select {
+	case <-f.closed:
+	case <-time.After(time.Second):
+		t.Error("la entrada quedó abierta")
+	}
+	if len(u.modals) != 0 || u.remote != nil {
+		t.Error("no terminó")
+	}
+	startRemote = func(context.Context, func()) (remoteTest, error) { return nil, errors.New("no hay camino") }
+	u.runRemote()
+	see(t, u, "No hay camino")
 }

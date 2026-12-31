@@ -292,6 +292,7 @@ func (u *ui) confirmQuit() {
 
 // quit guarda y apaga todo sin cerrar la pantalla hasta terminar.
 func (u *ui) quit() tea.Cmd {
+	u.popTo(1) // cierra lo que quede abierto, como la prueba de conexion
 	if !u.app.Active() {
 		return tea.Quit
 	}

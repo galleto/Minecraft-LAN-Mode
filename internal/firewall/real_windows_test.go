@@ -1,13 +1,16 @@
 package firewall
 
 import (
+	"context"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestHelperArguments(t *testing.T) {
-	for _, args := range [][]string{{helperFlag}, {helperFlag, "0", "0", `C:\\x`}, {helperFlag, "25565", "0", `C:\\no\\existe.exe`}, {helperFlag, "25565", "19132", "java.exe"}} {
+	for _, args := range [][]string{{helperFlag}, {helperFlag, "0", "0", `C:\\x`}, {helperFlag, "25565", "0", `C:\\no\\existe.exe`}, {helperFlag, "25565", "19132", "java.exe"},
+		{brieflyFlag}, {brieflyFlag, "80", "60", "1", "x", "x"}, {brieflyFlag, "24565", "999999", "1", "x", "x"}, {brieflyFlag, "24565", "60", "1", "x", `C:\\otro.exe`}} {
 		if code, ok := Helper(args); !ok || code != 2 {
 			t.Error(args, code, ok)
 		}
@@ -44,5 +47,31 @@ func allowForReal(t *testing.T, x Target) {
 	}
 	if r := Check(other); r.State != Open {
 		t.Fatalf("se perdió la regla de otro programa: %+v", r)
+	}
+	brieflyForReal(t)
+}
+
+func brieflyForReal(t *testing.T) {
+	exists := func() bool {
+		return exec.Command("netsh", "advfirewall", "firewall", "show", "rule", "name="+brieflyRule).Run() == nil
+	}
+	for _, limit := range []time.Duration{time.Minute, 3 * time.Second} { // al cerrar y al pasar el tiempo
+		release, err := OpenBriefly(context.Background(), 24565, limit, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !exists() {
+			t.Error("no puso la regla temporal")
+		}
+		if limit < time.Minute {
+			time.Sleep(limit + 2*time.Second)
+			if exists() {
+				t.Error("la regla temporal no caducó")
+			}
+		}
+		release()
+		if exists() {
+			t.Error("la regla temporal sigue puesta")
+		}
 	}
 }

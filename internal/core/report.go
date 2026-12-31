@@ -28,10 +28,11 @@ const (
 
 var (
 	ipRE    = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
+	farRE   = regexp.MustCompile(`(?i)\b(?:[a-z2-7]{16}\.)?[0-9a-f-]+\.sslip\.io\b`)
 	ip6RE   = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}|\bfe80:[0-9a-f:]+`)
 	idRE    = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b`)
 	mailRE  = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.]+`)
-	enterRE = regexp.MustCompile(`(?:^|\s)(\.?[A-Za-z0-9_]{1,16})(?: (?:joined|left) the game|\[/| lost connection:)|UUID of player (\.?[A-Za-z0-9_]{1,16}) is|Player (?:dis)?connected: (.+?), xuid`)
+	enterRE = regexp.MustCompile(`(?:^|\s)(\.?[A-Za-z0-9_]{1,16})(?: (?:joined|left) the game|\[/| lost connection:)|Disconnecting (?:\S*GameProfile\S*name=)?(\.?[A-Za-z0-9_]{1,16})[ ,]|UUID of player (\.?[A-Za-z0-9_]{1,16}) is|Player (?:dis)?connected: (.+?), xuid`)
 )
 
 // Report describe un problema. s puede ser nil si no es de un servidor.
@@ -104,6 +105,7 @@ func (a *App) anonymous(text string, names []string) string {
 		}
 		return "(ip)"
 	})
+	text = farRE.ReplaceAllString(text, "(dirección)")
 	text = ip6RE.ReplaceAllString(text, "(ip)")
 	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) }) // primero los largos
 	for _, n := range slices.Compact(names) {
