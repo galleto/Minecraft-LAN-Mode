@@ -505,6 +505,7 @@ func TestCreateWithCatalog(t *testing.T) {
 
 func TestCreateModpack(t *testing.T) {
 	u := newTest(t, 0)
+	u.create.set.RAMMB = 2048 // el aviso depende de la memoria, y cada equipo tiene la suya
 	u.create.pickPack()
 	see(t, u, "Elegir un modpack", "Usar este")
 	tapButton(t, u, "Usar este")

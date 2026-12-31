@@ -98,13 +98,13 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "12.0" # sin esto solo abriria en el macOS del runner
         run: |
           d=CraftEnCasa
-          mkdir "$d" salida
+          mkdir "$d" salida universal # en macOS, "craftencasa" y "CraftEnCasa" son el mismo nombre
           for arch in arm64 amd64; do
             GOARCH=$arch go build -trimpath -ldflags "$LD" -o "craftencasa-$arch" ./cmd/craftencasa
             GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "craftencasa-cli-$arch" ./cmd/craftencasa-cli
           done
           for x in craftencasa craftencasa-cli; do
-            lipo -create -output "$x" "$x-arm64" "$x-amd64"
+            lipo -create -output "universal/$x" "$x-arm64" "$x-amd64"
           done
           # Como .app se abre con doble clic y sin terminal.
           app="$d/CraftEnCasa.app"
@@ -117,8 +117,8 @@ jobs:
             sips -z $((t*2)) $((t*2)) cmd/craftencasa/recursos/icono.png --out "icono.iconset/icon_${t}x${t}@2x.png" > /dev/null
           done
           iconutil -c icns -o "$app/Contents/Resources/icono.icns" icono.iconset
-          cp craftencasa "$app/Contents/MacOS/"
-          cp craftencasa-cli "$d/"
+          cp universal/craftencasa "$app/Contents/MacOS/"
+          cp universal/craftencasa-cli "$d/"
           # Firma local: Apple Silicon la exige, pero no quita el aviso.
           codesign --force --sign - "$d/craftencasa-cli"
           codesign --force --sign - "$app"
