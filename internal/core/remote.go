@@ -7,6 +7,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Probar la conexion: dice si alguien de otra casa podria entrar a este equipo.
@@ -31,9 +32,9 @@ const (
 // RemoteStartText explica que pasara al empezar.
 func RemoteStartText() string {
 	if firewall.NeedsPermission() {
-		return remoteAsk + remoteAdmin
+		return idioma.T(remoteAsk) + idioma.T(remoteAdmin)
 	}
-	return remoteAsk
+	return idioma.T(remoteAsk)
 }
 
 type Verdict int
@@ -57,32 +58,32 @@ func RemoteLook(ctx context.Context) RemoteAnswer { return remoteFirst(cookierem
 func remoteFirst(r cookieremote.Report) RemoteAnswer {
 	switch {
 	case r.VPN:
-		return RemoteAnswer{RemoteNo, "Apaga tu VPN", "Tienes una VPN encendida y con ella la prueba no sería real. Apágala y vuelve a intentarlo."}
+		return RemoteAnswer{RemoteNo, idioma.T("Apaga tu VPN"), idioma.T("Tienes una VPN encendida y con ella la prueba no sería real. Apágala y vuelve a intentarlo.")}
 	case !r.V4.IsValid() && !r.V6.IsValid():
-		return RemoteAnswer{RemoteNo, "No hay conexión", "Conecta este equipo a internet y vuelve a intentarlo."}
+		return RemoteAnswer{RemoteNo, idioma.T("No hay conexión"), idioma.T("Conecta este equipo a internet y vuelve a intentarlo.")}
 	case !r.Possible():
-		return RemoteAnswer{RemoteNo, "Con tu internet actual no se puede", "Tu casa comparte su dirección de internet con otras, o tienes dos módems seguidos, así que nadie de fuera puede encontrarla. No es culpa de tu PC ni de la app. " + remoteAskISP}
+		return RemoteAnswer{RemoteNo, idioma.T("Con tu internet actual no se puede"), idioma.T("Tu casa comparte su dirección de internet con otras, o tienes dos módems seguidos, así que nadie de fuera puede encontrarla. No es culpa de tu PC ni de la app. ") + idioma.T(remoteAskISP)}
 	case r.V6.IsValid() && r.Modem == cookieremote.ModemPublic:
-		return RemoteAnswer{RemoteMaybe, "Tu internet pinta muy bien", "Hay dos caminos para que entren tus amigos. Falta comprobarlo desde fuera."}
+		return RemoteAnswer{RemoteMaybe, idioma.T("Tu internet pinta muy bien"), idioma.T("Hay dos caminos para que entren tus amigos. Falta comprobarlo desde fuera.")}
 	case r.Modem == cookieremote.ModemPublic:
-		return RemoteAnswer{RemoteMaybe, "Tu internet pinta bien", "Tu módem parece aceptar visitas. Falta comprobarlo desde fuera."}
+		return RemoteAnswer{RemoteMaybe, idioma.T("Tu internet pinta bien"), idioma.T("Tu módem parece aceptar visitas. Falta comprobarlo desde fuera.")}
 	case r.V6.IsValid():
-		return RemoteAnswer{RemoteMaybe, "Tu internet podría servir", "Tienes la conexión más nueva, la IPv6, pero solo podrán entrar por ahí los amigos que también la tengan. Falta comprobarlo desde fuera."}
+		return RemoteAnswer{RemoteMaybe, idioma.T("Tu internet podría servir"), idioma.T("Tienes la conexión más nueva, la IPv6, pero solo podrán entrar por ahí los amigos que también la tengan. Falta comprobarlo desde fuera.")}
 	}
-	return RemoteAnswer{RemoteMaybe, "No se puede saber todavía", "Tu módem no contesta. La prueba lo volverá a intentar con permiso."}
+	return RemoteAnswer{RemoteMaybe, idioma.T("No se puede saber todavía"), idioma.T("Tu módem no contesta. La prueba lo volverá a intentar con permiso.")}
 }
 
 // StartRemoteTest abre la pagina de prueba. admin es como pedir permiso; nil usa una ventana.
 func StartRemoteTest(ctx context.Context, admin []string, changed func()) (*cookieremote.Test, error) {
-	t, err := cookieremote.Start(ctx, cookieremote.Options{Life: RemoteLife, Page: remotePage, Changed: changed,
+	t, err := cookieremote.Start(ctx, cookieremote.Options{Life: RemoteLife, Page: remotePage(), Changed: changed,
 		Wall: func(ctx context.Context, port int) (func(), error) {
 			return firewall.OpenBriefly(ctx, port, RemoteLife+time.Minute, "", admin)
 		}})
 	switch {
 	case errors.Is(err, cookieremote.ErrVPN):
-		return nil, errors.New("apaga tu VPN y vuelve a intentarlo")
+		return nil, errors.New(idioma.T("apaga tu VPN y vuelve a intentarlo"))
 	case errors.Is(err, cookieremote.ErrNoWay):
-		return nil, errors.New("tu módem no deja abrir la entrada desde la app, así que no hay nada que probar")
+		return nil, errors.New(idioma.T("tu módem no deja abrir la entrada desde la app, así que no hay nada que probar"))
 	}
 	return t, err
 }
@@ -91,17 +92,19 @@ func StartRemoteTest(ctx context.Context, admin []string, changed func()) (*cook
 func RemoteResult(s cookieremote.Status) RemoteAnswer {
 	switch {
 	case s.Outside && s.V4:
-		return RemoteAnswer{RemoteYes, "¡Tu internet es apto!", "Alguien entró desde fuera de tu casa. Por ahora, el servidor a distancia solo funciona con amigos que tengan IPv6."}
+		return RemoteAnswer{RemoteYes, idioma.T("¡Tu internet es apto!"), idioma.T("Alguien entró desde fuera de tu casa. Por ahora, el servidor a distancia solo funciona con amigos que tengan IPv6.")}
 	case s.Outside:
-		return RemoteAnswer{RemoteYes, "¡Tu internet es apto!", "Alguien entró desde fuera de tu casa por la conexión nueva (IPv6). Podrán entrar los amigos a los que les abra el enlace."}
+		return RemoteAnswer{RemoteYes, idioma.T("¡Tu internet es apto!"), idioma.T("Alguien entró desde fuera de tu casa por la conexión nueva (IPv6). Podrán entrar los amigos a los que les abra el enlace.")}
 	case s.Ended:
-		return RemoteAnswer{RemoteNo, "Nadie pudo entrar desde fuera", "Si alguien abrió el enlace y no cargó, tu módem bloquea la entrada o su internet no es compatible con el tuyo. Prueba con otra persona antes de darlo por perdido. " + remoteAskISP}
+		return RemoteAnswer{RemoteNo, idioma.T("Nadie pudo entrar desde fuera"), idioma.T("Si alguien abrió el enlace y no cargó, tu módem bloquea la entrada o su internet no es compatible con el tuyo. Prueba con otra persona antes de darlo por perdido. ") + idioma.T(remoteAskISP)}
 	case s.Inside:
-		return RemoteAnswer{RemoteMaybe, "Eso fue desde tu mismo WiFi", "La página abrió, pero hay que probar desde otra red: apaga el WiFi del celular y usa tus datos."}
+		return RemoteAnswer{RemoteMaybe, idioma.T("Eso fue desde tu mismo WiFi"), idioma.T("La página abrió, pero hay que probar desde otra red: apaga el WiFi del celular y usa tus datos.")}
 	}
-	return RemoteAnswer{RemoteMaybe, "Esperando a que alguien abra el enlace…", "Si sale una página verde que dice \"Sí se puede\", funcionó."}
+	return RemoteAnswer{RemoteMaybe, idioma.T("Esperando a que alguien abra el enlace…"), idioma.T("Si sale una página verde que dice \"Sí se puede\", funcionó.")}
 }
 
-const remotePage = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Prueba de conexión</title>
+func remotePage() string {
+	return `<!doctype html><html lang="` + idioma.T("es") + `"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>` + idioma.T("Prueba de conexión") + `</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1b1f1a;color:#f3eddc;font:18px/1.5 system-ui,sans-serif}main{max-width:24em;margin:1em;padding:2em;border:2px solid #6cc551;border-radius:14px;background:#242a25;text-align:center}h1{margin:0 0 .4em;color:#6cc551}</style>
-<main><h1>¡Sí se puede!</h1><p>Desde aquí puedes llegar a la PC de tu amigo. Avísale que te abrió esta página.</p><p>Ya puedes cerrarla.</p></main></html>`
+<main><h1>` + idioma.T("¡Sí se puede!") + `</h1><p>` + idioma.T("Desde aquí puedes llegar a la PC de tu amigo. Avísale que te abrió esta página.") + `</p><p>` + idioma.T("Ya puedes cerrarla.") + `</p></main></html>`
+}

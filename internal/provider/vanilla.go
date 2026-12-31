@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 const (
@@ -77,7 +78,7 @@ func LogFix(version string) (Extra, bool) {
 	if n, _ := strconv.Atoi(strings.Split(version, ".")[1]); n < 12 {
 		name, hash = "log4j2_17-111.xml", "4bb89a97a66f350bc9f73b3ca8509632682aea2e"
 	}
-	return Extra{download.File{URL: "https://launcher.mojang.com/v1/objects/" + hash + "/" + name, Label: "el arreglo de seguridad de Mojang",
+	return Extra{download.File{URL: "https://launcher.mojang.com/v1/objects/" + hash + "/" + name, Label: idioma.T("el arreglo de seguridad de Mojang"),
 		HashAlgo: "sha1", Hash: hash}, name}, true
 }
 
@@ -102,14 +103,14 @@ func mojangDetail(ctx context.Context, id string) (*versionDetail, error) {
 			return nil, err
 		}
 		if d.JavaVersion.MajorVersion == 0 {
-			return nil, fmt.Errorf("Mojang no indica qué Java necesita la versión %s", id)
+			return nil, fmt.Errorf(idioma.T("Mojang no indica qué Java necesita la versión %s"), id)
 		}
 		if d.JavaVersion.MajorVersion == 16 {
 			d.JavaVersion.MajorVersion = 17 // la 16 ya no se publica y la 1.17 funciona con esta
 		}
 		return &d, nil
 	}
-	return nil, fmt.Errorf("la versión %q no está disponible", id)
+	return nil, fmt.Errorf(idioma.T("la versión %q no está disponible"), id)
 }
 
 type vanilla struct{}
@@ -117,7 +118,7 @@ type vanilla struct{}
 func (vanilla) ID() string   { return "vanilla" }
 func (vanilla) Name() string { return "Vanilla" }
 func (vanilla) About() string {
-	return "El Minecraft de siempre, tal como lo hace Mojang"
+	return idioma.T("El Minecraft de siempre, tal como lo hace Mojang")
 }
 
 func (vanilla) Versions(ctx context.Context, snapshots bool) ([]Version, error) {
@@ -148,7 +149,7 @@ func (vanilla) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if d.Downloads.Server == nil {
-		return Build{}, fmt.Errorf("Mojang no publica servidor para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("Mojang no publica servidor para la versión %s"), version)
 	}
 	b := Build{Jar: d.server(version), JavaMajor: d.JavaVersion.MajorVersion}
 	if fix, ok := LogFix(version); ok {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 )
 
@@ -62,7 +63,7 @@ func openBriefly(ctx context.Context, port int, limit time.Duration, _ string, a
 	}
 	if admin == nil {
 		if _, err := exec.LookPath("pkexec"); err != nil {
-			return nil, errors.New("falta pkexec para pedir permiso; usa ./start.sh --cli")
+			return nil, errors.New(idioma.T("falta pkexec para pedir permiso; usa ./start.sh --cli"))
 		}
 		admin = []string{"pkexec"}
 	}
@@ -110,7 +111,7 @@ func holdOpen(ctx context.Context, argv []string) (func(), error) {
 		if denied(err, "") {
 			return nil, ErrDenied
 		}
-		return nil, errors.New("no se pudo abrir el firewall: " + strings.Join(strings.Fields(problem.String()), " "))
+		return nil, errors.New(idioma.T("no se pudo abrir el firewall: ") + strings.Join(strings.Fields(problem.String()), " "))
 	case <-ctx.Done():
 		in.Close()
 		return nil, ctx.Err()

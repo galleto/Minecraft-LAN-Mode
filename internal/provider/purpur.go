@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // purpur parte de Paper y añade mas opciones.
@@ -12,7 +13,7 @@ type purpur struct{}
 
 func (purpur) ID() string    { return "purpur" }
 func (purpur) Name() string  { return "Purpur" }
-func (purpur) About() string { return "Paper con muchas más opciones para cambiar el juego" }
+func (purpur) About() string { return idioma.T("Paper con muchas más opciones para cambiar el juego") }
 
 var purpurURL = "https://api.purpurmc.org/v2/purpur"
 
@@ -35,13 +36,13 @@ func (purpur) Resolve(ctx context.Context, version string) (Build, error) {
 	}
 	var b struct{ Build, Result, MD5 string }
 	if err := download.JSON(ctx, purpurURL+"/"+version+"/latest", &b); err != nil {
-		return Build{}, fmt.Errorf("no hay Purpur para la versión %s: %w", version, err)
+		return Build{}, fmt.Errorf(idioma.T("no hay Purpur para la versión %s: %w"), version, err)
 	}
 	if b.Result != "SUCCESS" {
-		return Build{}, fmt.Errorf("la última compilación de Purpur para la %s falló; inténtalo más tarde", version)
+		return Build{}, fmt.Errorf(idioma.T("la última compilación de Purpur para la %s falló; inténtalo más tarde"), version)
 	}
 	build := Build{Jar: download.File{URL: purpurURL + "/" + version + "/" + b.Build + "/download",
-		Label: fmt.Sprintf("Purpur %s (compilación %s)", version, b.Build), HashAlgo: "md5", Hash: b.MD5}, JavaMajor: d.JavaVersion.MajorVersion}
+		Label: fmt.Sprintf(idioma.T("Purpur %s (compilación %s)"), version, b.Build), HashAlgo: "md5", Hash: b.MD5}, JavaMajor: d.JavaVersion.MajorVersion}
 	if d.Downloads.Server != nil {
 		build.Extra = []Extra{{d.server(version), "cache/mojang_" + version + ".jar"}}
 	}

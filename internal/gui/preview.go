@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
@@ -170,7 +171,7 @@ func emptyIcon() image.Image {
 func (f form) look(u *ui, p *preview, icon []byte, pick func([]byte)) fyne.CanvasObject {
 	entry := widget.NewMultiLineEntry()
 	entry.SetMinRowsVisible(2)
-	entry.SetPlaceHolder("Vacío: el nombre del servidor")
+	entry.SetPlaceHolder(idioma.T("Vacío: el nombre del servidor"))
 	entry.SetText(toTyped(f.set.MOTD))
 	entry.OnChanged = func(s string) { f.set.MOTD = toGame(s); f.changed() }
 	if !f.enabled {
@@ -188,8 +189,8 @@ func (f form) look(u *ui, p *preview, icon []byte, pick func([]byte)) fyne.Canva
 		b.fill, b.hover, b.radius, b.off = rgb(gameColors[r]), rgb(gameColors[r]), 5, !f.enabled
 		colors.Add(b)
 	}
-	choose := button("Elegir icono", theme.FileImageIcon(), func() {
-		u.pickPath("Icono del servidor", "Elige una imagen PNG o JPG. Se recorta al centro.", world.KindImage, func(path string) {
+	choose := button(idioma.T("Elegir icono"), theme.FileImageIcon(), func() {
+		u.pickPath(idioma.T("Icono del servidor"), idioma.T("Elige una imagen PNG o JPG. Se recorta al centro."), world.KindImage, func(path string) {
 			b, err := core.ReadIcon(path)
 			if err != nil {
 				u.fail(err)
@@ -200,10 +201,10 @@ func (f form) look(u *ui, p *preview, icon []byte, pick func([]byte)) fyne.Canva
 	})
 	pics := hbox(8, choose)
 	if len(icon) > 0 {
-		pics.Add(button("Quitar", nil, func() { pick(nil) }))
+		pics.Add(button(idioma.T("Quitar"), nil, func() { pick(nil) }))
 	}
-	return card(vbox(12, newLine("Así lo verán tus amigos", 16, colText, true), p.root,
-		hint("Es una vista aproximada de Multijugador. El nombre de arriba lo pone cada quien al agregar el servidor; el mensaje y el icono son los tuyos."),
-		vbox(4, container.NewBorder(nil, nil, nil, colors, centerV(newLine("Mensaje, hasta dos líneas. Los colores se aplican a lo que sigue", 13, colDim, false))), entry),
+	return card(vbox(12, newLine(idioma.T("Así lo verán tus amigos"), 16, colText, true), p.root,
+		hint(idioma.T("Es una vista aproximada de Multijugador. El nombre de arriba lo pone cada quien al agregar el servidor; el mensaje y el icono son los tuyos.")),
+		vbox(4, container.NewBorder(nil, nil, nil, colors, centerV(newLine(idioma.T("Mensaje, hasta dos líneas. Los colores se aplican a lo que sigue"), 13, colDim, false))), entry),
 		container.NewHBox(pics)))
 }

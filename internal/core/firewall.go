@@ -2,6 +2,7 @@ package core
 
 import (
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 )
 
@@ -31,9 +32,9 @@ func (s *Server) CheckFirewall() firewall.Report {
 func FirewallText(r firewall.Report) string {
 	switch {
 	case r.State == firewall.Blocked:
-		return "El " + firewallName(r) + " de este equipo no deja entrar a tus amigos."
+		return idioma.T("El ") + firewallName(r) + idioma.T(" de este equipo no deja entrar a tus amigos.")
 	case r.State == firewall.Unknown && r.Name != "":
-		return "Este equipo usa el " + firewallName(r) + ". Si tus amigos no pueden entrar, permite el servidor."
+		return idioma.T("Este equipo usa el ") + firewallName(r) + idioma.T(". Si tus amigos no pueden entrar, permite el servidor.")
 	}
 	return ""
 }
@@ -42,7 +43,7 @@ func firewallName(r firewall.Report) string {
 	if r.Name == "ufw" || r.Name == "firewalld" {
 		return "firewall (" + r.Name + ")"
 	}
-	return r.Name
+	return idioma.T(r.Name)
 }
 
 const FirewallAsk = "Se abrirá solo lo que usa este servidor y solo para tu red local. No se toca el router ni queda nada abierto a internet. El sistema te pedirá permiso de administrador."

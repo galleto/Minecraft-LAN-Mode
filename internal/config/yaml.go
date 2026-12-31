@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // YAMLValue es un valor y su sitio, como "bedrock.port".
@@ -23,7 +25,7 @@ func UpdateYAML(path string, values ...YAMLValue) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	bad := errors.New("el archivo " + filepath.Base(path) + " de " + filepath.Base(filepath.Dir(path)) + " está dañado; bórralo para crearlo de nuevo")
+	bad := errors.New(idioma.T("el archivo ") + filepath.Base(path) + idioma.T(" de ") + filepath.Base(filepath.Dir(path)) + idioma.T(" está dañado; bórralo para crearlo de nuevo"))
 	var doc yaml.Node
 	if yaml.Unmarshal(old, &doc) != nil {
 		return bad

@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 const adoptiumURL = "https://api.adoptium.net/v3/assets/latest"
@@ -37,7 +38,7 @@ func Ensure(ctx context.Context, dir string, major int, p download.Progress) (st
 	goos := map[string]string{"linux": "linux", "windows": "windows", "darwin": "mac"}[runtime.GOOS]
 	arch := map[string]string{"amd64": "x64", "arm64": "aarch64"}[runtime.GOARCH]
 	if goos == "" || arch == "" {
-		return "", fmt.Errorf("no hay Java automático para %s/%s", runtime.GOOS, runtime.GOARCH)
+		return "", fmt.Errorf(idioma.T("no hay Java automático para %s/%s"), runtime.GOOS, runtime.GOARCH)
 	}
 	var assets []struct {
 		Binary struct {
@@ -46,16 +47,16 @@ func Ensure(ctx context.Context, dir string, major int, p download.Progress) (st
 	}
 	url := fmt.Sprintf("%s/%d/hotspot?os=%s&architecture=%s&image_type=jre", adoptiumURL, major, goos, arch)
 	if err := download.JSON(ctx, url, &assets); err != nil {
-		return "", fmt.Errorf("buscando Java %d: %w", major, err)
+		return "", fmt.Errorf(idioma.T("buscando Java %d: %w"), major, err)
 	}
 	if len(assets) == 0 && goos == "mac" && arch == "aarch64" {
 		// Java 8 no existe para los Mac con Apple Silicon: sirve el de Intel, con Rosetta.
 		if err := download.JSON(ctx, strings.Replace(url, "=aarch64", "=x64", 1), &assets); err != nil {
-			return "", fmt.Errorf("buscando Java %d: %w", major, err)
+			return "", fmt.Errorf(idioma.T("buscando Java %d: %w"), major, err)
 		}
 	}
 	if len(assets) == 0 {
-		return "", fmt.Errorf("Adoptium no ofrece Java %d para este equipo", major)
+		return "", fmt.Errorf(idioma.T("Adoptium no ofrece Java %d para este equipo"), major)
 	}
 	pkg := assets[0].Binary.Package
 	archive := filepath.Join(dir, filepath.Base(pkg.Name))
@@ -71,11 +72,11 @@ func Ensure(ctx context.Context, dir string, major int, p download.Progress) (st
 	}
 	defer os.RemoveAll(tmp)
 	if err := extract(archive, tmp); err != nil {
-		return "", fmt.Errorf("descomprimiendo %s: %w", label, err)
+		return "", fmt.Errorf(idioma.T("descomprimiendo %s: %w"), label, err)
 	}
 	j := find(tmp)
 	if j == "" || majorOf(ctx, j) != major {
-		return "", fmt.Errorf("el %s descargado no funciona en este equipo", label)
+		return "", fmt.Errorf(idioma.T("el %s descargado no funciona en este equipo"), label)
 	}
 	// home solo puede ser una instalacion incompleta: find no encontro nada en ella.
 	if err := os.RemoveAll(home); err != nil {

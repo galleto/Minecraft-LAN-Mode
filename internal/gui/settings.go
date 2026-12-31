@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 )
 
@@ -41,7 +42,7 @@ func (f form) toggle(v *bool) *toggle {
 func (f form) options(opts []core.Option, v *string) fyne.CanvasObject {
 	var labels []string
 	for _, o := range opts {
-		labels = append(labels, o.Label)
+		labels = append(labels, idioma.T(o.Label))
 	}
 	at := slices.IndexFunc(opts, func(o core.Option) bool { return o.Value == *v })
 	return newSegments(labels, at, f.enabled, func(i int) { *v = opts[i].Value; f.changed() })
@@ -69,15 +70,15 @@ func (f form) number(width float32, v *int) fyne.CanvasObject {
 }
 
 func (f form) name() fyne.CanvasObject {
-	return setting("Nombre", "Es el que verán tus amigos", f.entry(300, f.set.Name, "", func(s string) { f.set.Name = s }))
+	return setting(idioma.T("Nombre"), idioma.T("Es el que verán tus amigos"), f.entry(300, f.set.Name, "", func(s string) { f.set.Name = s }))
 }
 
 func (f form) nonPremium() fyne.CanvasObject {
-	help := "Pueden entrar jugadores sin cuenta comprada"
+	help := idioma.T("Pueden entrar jugadores sin cuenta comprada")
 	if f.set.Remote {
-		help += ". Cada uno con una dirección solo suya"
+		help += idioma.T(". Cada uno con una dirección solo suya")
 	}
-	return setting("Permitir no premium", help, f.toggle(&f.set.NonPremium))
+	return setting(idioma.T("Permitir no premium"), help, f.toggle(&f.set.NonPremium))
 }
 
 func (f form) game() []fyne.CanvasObject {
@@ -86,24 +87,24 @@ func (f form) game() []fyne.CanvasObject {
 		modes = core.BedrockGamemodes
 	}
 	list := []fyne.CanvasObject{
-		setting("Modo de juego", "Para quien entra por primera vez", f.options(modes, &f.set.Gamemode)),
-		setting("Dificultad", "", f.options(core.Difficulties, &f.set.Difficulty)),
-		setting("PvP", "Los jugadores pueden atacarse", f.toggle(&f.set.PvP)),
-		setting("Máximo de jugadores", "", f.number(90, &f.set.MaxPlayers)),
+		setting(idioma.T("Modo de juego"), idioma.T("Para quien entra por primera vez"), f.options(modes, &f.set.Gamemode)),
+		setting(idioma.T("Dificultad"), "", f.options(core.Difficulties, &f.set.Difficulty)),
+		setting("PvP", idioma.T("Los jugadores pueden atacarse"), f.toggle(&f.set.PvP)),
+		setting(idioma.T("Máximo de jugadores"), "", f.number(90, &f.set.MaxPlayers)),
 	}
 	if !f.pure {
-		list = append(list, setting("Permitir volar", "Actívalo si un mod o plugin hace volar: si no, el servidor expulsa", f.toggle(&f.set.Fly)),
-			setting("Distancia de visión", "En chunks, de 3 a 32. Menos es más fluido; lo normal es 10", f.number(90, &f.set.View)))
+		list = append(list, setting(idioma.T("Permitir volar"), idioma.T("Actívalo si un mod o plugin hace volar: si no, el servidor expulsa"), f.toggle(&f.set.Fly)),
+			setting(idioma.T("Distancia de visión"), idioma.T("En chunks, de 3 a 32. Menos es más fluido; lo normal es 10"), f.number(90, &f.set.View)))
 	}
 	return list
 }
 
 func (f form) world() []fyne.CanvasObject {
-	seed := setting("Semilla", "Vacía para una al azar", f.entry(300, f.set.Seed, "al azar", func(s string) { f.set.Seed = strings.TrimSpace(s) }))
+	seed := setting(idioma.T("Semilla"), idioma.T("Vacía para una al azar"), f.entry(300, f.set.Seed, idioma.T("al azar"), func(s string) { f.set.Seed = strings.TrimSpace(s) }))
 	if f.pure {
 		return []fyne.CanvasObject{seed}
 	}
-	return []fyne.CanvasObject{seed, setting("Tipo de mundo", "", f.options(core.WorldTypes, &f.set.WorldType))}
+	return []fyne.CanvasObject{seed, setting(idioma.T("Tipo de mundo"), "", f.options(core.WorldTypes, &f.set.WorldType))}
 }
 
 // access: el servidor de Bedrock usa la memoria que necesita, sin limite que elegir.
@@ -116,9 +117,9 @@ func (f form) access() []fyne.CanvasObject {
 
 func (f form) whitelist() fyne.CanvasObject {
 	if f.set.Remote {
-		return setting("Whitelist", core.FarAdded, vbox(0))
+		return setting("Whitelist", idioma.T(core.FarAdded), vbox(0))
 	}
-	return setting("Whitelist", "Solo entran los jugadores que tú añadas", f.toggle(&f.set.Whitelist))
+	return setting("Whitelist", idioma.T("Solo entran los jugadores que tú añadas"), f.toggle(&f.set.Whitelist))
 }
 
 func (f form) port() fyne.CanvasObject {
@@ -126,7 +127,7 @@ func (f form) port() fyne.CanvasObject {
 	if f.pure {
 		usual = core.DefaultBedrockPort
 	}
-	return setting("Puerto", fmt.Sprintf("Lo normal es %d", usual), f.number(110, &f.set.Port))
+	return setting(idioma.T("Puerto"), fmt.Sprintf(idioma.T("Lo normal es %d"), usual), f.number(110, &f.set.Port))
 }
 
 func (f form) ram() fyne.CanvasObject {
@@ -143,7 +144,7 @@ func (f form) ram() fyne.CanvasObject {
 	if !f.enabled {
 		s.Disable()
 	}
-	return vbox(6, setting("Memoria RAM", fmt.Sprintf("Recomendado: %s. Este equipo tiene %s", gigas(advised), gigas(total)), value), s)
+	return vbox(6, setting(idioma.T("Memoria RAM"), fmt.Sprintf(idioma.T("Recomendado: %s. Este equipo tiene %s"), gigas(advised), gigas(total)), value), s)
 }
 
 type settingsTab struct {
@@ -168,7 +169,7 @@ func (t *settingsTab) dirty() bool { return t.now != t.saved }
 func (t *settingsTab) load() {
 	set, err := t.p.srv.Settings()
 	if err != nil {
-		t.root.Objects = []fyne.CanvasObject{notice("No se pueden leer los ajustes: "+err.Error(), colRed)}
+		t.root.Objects = []fyne.CanvasObject{notice(idioma.T("No se pueden leer los ajustes: ")+err.Error(), colRed)}
 		return
 	}
 	if !t.dirty() {
@@ -183,31 +184,31 @@ func (t *settingsTab) build() {
 	f := form{set: &t.now, enabled: stopped, changed: t.changed, pure: t.p.srv.Snapshot().Pure()}
 	list := vbox(12)
 	if !stopped {
-		list.Add(notice("Detén el servidor para cambiar los ajustes.", colSky))
+		list.Add(notice(idioma.T("Detén el servidor para cambiar los ajustes."), colSky))
 	}
 	if f.pure {
-		list.Add(section("Servidor", f.name(), f.port()))
-		list.Add(section("Quién puede entrar", setting("Cuentas", core.BedrockAccounts, vbox(0)), f.whitelist()))
+		list.Add(section(idioma.T("Servidor"), f.name(), f.port()))
+		list.Add(section(idioma.T("Quién puede entrar"), setting(idioma.T("Cuentas"), idioma.T(core.BedrockAccounts), vbox(0)), f.whitelist()))
 	} else {
 		list.Add(f.look(t.p.u, t.preview, t.p.srv.Icon(), t.icon))
-		list.Add(section("Servidor", f.name(), f.ram(), f.port()))
-		list.Add(section("Quién puede entrar", f.nonPremium(), t.bedrock(f), f.whitelist()))
+		list.Add(section(idioma.T("Servidor"), f.name(), f.ram(), f.port()))
+		list.Add(section(idioma.T("Quién puede entrar"), f.nonPremium(), t.bedrock(f), f.whitelist()))
 	}
-	list.Add(section("Juego", f.game()...))
+	list.Add(section(idioma.T("Juego"), f.game()...))
 	if !t.p.srv.HasWorld() {
-		list.Add(section("Mundo", f.world()...))
+		list.Add(section(idioma.T("Mundo"), f.world()...))
 	}
-	del := danger("Eliminar servidor", theme.DeleteIcon(), t.p.delete)
-	help := "Borra también su mundo. Podrás guardar una copia"
+	del := danger(idioma.T("Eliminar servidor"), theme.DeleteIcon(), t.p.delete)
+	help := idioma.T("Borra también su mundo. Podrás guardar una copia")
 	if !stopped {
 		del.Disable()
-		help = "Detén el servidor primero"
+		help = idioma.T("Detén el servidor primero")
 	}
-	list.Add(card(setting("Eliminar servidor", help, del)))
+	list.Add(card(setting(idioma.T("Eliminar servidor"), help, del)))
 
 	t.status = newLine("", 14, colText, false)
-	t.save = primary("Guardar", theme.DocumentSaveIcon(), t.trySave)
-	discard := button("Descartar", nil, func() { t.now = t.saved; t.build() })
+	t.save = primary(idioma.T("Guardar"), theme.DocumentSaveIcon(), t.trySave)
+	discard := button(idioma.T("Descartar"), nil, func() { t.now = t.saved; t.build() })
 	bg := box(colRaised, 12)
 	t.bar = container.NewStack(bg, pad(container.NewBorder(nil, nil, nil, hbox(8, discard, t.save), centerV(t.status)), 10, 16))
 	scroll := container.NewVScroll(list)
@@ -224,11 +225,11 @@ func (t *settingsTab) build() {
 }
 
 func (t *settingsTab) bedrock(f form) fyne.CanvasObject {
-	v, help := t.p.srv.Snapshot(), core.BedrockShort
+	v, help := t.p.srv.Snapshot(), idioma.T(core.BedrockShort)
 	if why := core.BedrockReason(v.Provider, v.Version); why != "" {
 		f.enabled, help = false, capital(why)
 	}
-	return setting(core.BedrockTitle, help, f.toggle(&t.now.Bedrock))
+	return setting(idioma.T(core.BedrockTitle), help, f.toggle(&t.now.Bedrock))
 }
 
 // icon se guarda al momento; Minecraft lo lee al iniciar.
@@ -236,7 +237,7 @@ func (t *settingsTab) icon(b []byte) {
 	if err := t.p.srv.SetIcon(b); err != nil {
 		t.p.u.fail(err)
 	} else if t.p.srv.Snapshot().State != core.Stopped {
-		t.p.u.toast("Icono guardado: se verá la próxima vez que inicies el servidor", false)
+		t.p.u.toast(idioma.T("Icono guardado: se verá la próxima vez que inicies el servidor"), false)
 	}
 	t.build()
 }
@@ -249,18 +250,18 @@ func (t *settingsTab) changed() {
 		t.save.Disable()
 		return
 	}
-	t.status.set("Tienes cambios sin guardar", colText)
+	t.status.set(idioma.T("Tienes cambios sin guardar"), colText)
 	t.save.Enable()
 }
 
 func (t *settingsTab) trySave() {
 	if t.p.srv.HasWorld() && t.now.NonPremium != t.saved.NonPremium {
-		t.p.u.ask("Cambiar cuentas", "Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo.",
-			"Hacer la copia y guardar", false, t.write)
+		t.p.u.ask(idioma.T("Cambiar cuentas"), idioma.T("Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo."),
+			idioma.T("Hacer la copia y guardar"), false, t.write)
 		return
 	}
 	if t.now.Bedrock && !t.saved.Bedrock {
-		t.p.u.ask(core.BedrockTitle, core.BedrockAsk, "Activar y guardar", false, t.write)
+		t.p.u.ask(idioma.T(core.BedrockTitle), idioma.T(core.BedrockAsk), idioma.T("Activar y guardar"), false, t.write)
 		return
 	}
 	t.write()
@@ -281,10 +282,10 @@ func (t *settingsTab) write() {
 			p.reload()
 			u.refresh()
 			if path != "" {
-				u.toast("Ajustes guardados. Copia del mundo: "+path, false)
+				u.toast(idioma.T("Ajustes guardados. Copia del mundo: ")+path, false)
 				return
 			}
-			u.toast("Ajustes guardados", false)
+			u.toast(idioma.T("Ajustes guardados"), false)
 		})
 	})
 }

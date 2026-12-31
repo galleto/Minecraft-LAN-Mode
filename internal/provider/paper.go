@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // paper usa la API Fill v3 de PaperMC, que exige un User-Agent propio.
@@ -16,7 +17,7 @@ type paper struct{}
 func (paper) ID() string   { return "paper" }
 func (paper) Name() string { return "Paper" }
 func (paper) About() string {
-	return "Rápido y muy probado. También usa los plugins de Spigot y Bukkit"
+	return idioma.T("Rápido y muy probado. También usa los plugins de Spigot y Bukkit")
 }
 
 var paperURL = "https://fill.papermc.io/v3/projects/paper"
@@ -98,14 +99,14 @@ func (paper) Resolve(ctx context.Context, version string) (Build, error) {
 	}
 	b, err := latestPaper(ctx, version)
 	if err != nil {
-		return Build{}, fmt.Errorf("no hay Paper para la versión %s: %w", version, err)
+		return Build{}, fmt.Errorf(idioma.T("no hay Paper para la versión %s: %w"), version, err)
 	}
 	jar, ok := b.Downloads["server:default"]
 	if !ok || jar.URL == "" {
-		return Build{}, fmt.Errorf("PaperMC no publica servidor para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("PaperMC no publica servidor para la versión %s"), version)
 	}
 	build := Build{
-		Jar: download.File{URL: jar.URL, Label: fmt.Sprintf("Paper %s (compilación %d)", version, b.ID),
+		Jar: download.File{URL: jar.URL, Label: fmt.Sprintf(idioma.T("Paper %s (compilación %d)"), version, b.ID),
 			HashAlgo: "sha256", Hash: jar.Checksums.SHA256},
 		JavaMajor: d.JavaVersion.MajorVersion,
 	}

@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -42,7 +43,7 @@ type catalog struct {
 // newCatalog: kind es "plugin", "mod" o "modpack".
 func newCatalog(u *ui, kind, example string) *catalog {
 	c := &catalog{u: u, found: vbox(6), entry: widget.NewEntry()}
-	c.entry.SetPlaceHolder("Buscar, por ejemplo: " + example)
+	c.entry.SetPlaceHolder(idioma.T("Buscar, por ejemplo: ") + example)
 	c.entry.OnSubmitted = func(string) { c.search() }
 	topics := provider.Topics(kind)
 	var labels []string
@@ -50,7 +51,7 @@ func newCatalog(u *ui, kind, example string) *catalog {
 		labels = append(labels, t.Label)
 	}
 	chips := container.NewHScroll(newSegments(labels, 0, true, func(i int) { c.topic = topics[i].ID; c.search() }))
-	c.head = vbox(8, container.NewBorder(nil, nil, nil, primary("Buscar", theme.SearchIcon(), c.search), c.entry), chips)
+	c.head = vbox(8, container.NewBorder(nil, nil, nil, primary(idioma.T("Buscar"), theme.SearchIcon(), c.search), c.entry), chips)
 	return c
 }
 
@@ -78,9 +79,9 @@ func (c *catalog) search() {
 			c.results = nil
 			switch {
 			case err != nil:
-				c.put(notice("No se pudo buscar: "+err.Error(), colRed))
+				c.put(notice(idioma.T("No se pudo buscar: ")+err.Error(), colRed))
 			case len(list) == 0:
-				c.put(card(hint("No hay resultados para esta versión. Prueba con otra palabra, mejor en inglés, o en \"Populares\".")))
+				c.put(card(hint(idioma.T("No hay resultados para esta versión. Prueba con otra palabra, mejor en inglés, o en \"Populares\"."))))
 			default:
 				c.results = list
 				c.show()
@@ -107,9 +108,9 @@ func (c *catalog) show() {
 				c.u.fail(err)
 			}
 		})
-		about := core.Count(a.Downloads) + " descargas  ·  " + show(a.Author)
+		about := core.Count(a.Downloads) + idioma.T(" descargas  ·  ") + show(a.Author)
 		if a.ForEveryone() {
-			about += "  ·  tus amigos también tienen que instalarlo"
+			about += idioma.T("  ·  tus amigos también tienen que instalarlo")
 		}
 		rows = append(rows, container.NewStack(box(colRaised, 10), pad(container.NewBorder(nil, nil, nil, centerV(hbox(8, more, c.action(a))),
 			centerV(vbox(2, newLine(readable(a.Title), 14, colText, true), newLine(readable(a.About), 13, colText, false), newLine(about, 12, colDim, false)))), 10, 14)))

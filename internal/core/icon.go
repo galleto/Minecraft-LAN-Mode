@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Minecraft solo acepta un PNG de 64x64 con este nombre.
@@ -27,13 +28,13 @@ func ReadIcon(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	bad := errors.New("no se puede usar esa imagen: tiene que ser PNG, JPG o GIF")
+	bad := errors.New(idioma.T("no se puede usar esa imagen: tiene que ser PNG, JPG o GIF"))
 	c, _, err := image.DecodeConfig(f)
 	if err != nil {
 		return nil, bad
 	}
 	if c.Width < 1 || c.Height < 1 || c.Width*c.Height > 64_000_000 {
-		return nil, errors.New("esa imagen es demasiado grande")
+		return nil, errors.New(idioma.T("esa imagen es demasiado grande"))
 	}
 	if _, err := f.Seek(0, 0); err != nil {
 		return nil, err

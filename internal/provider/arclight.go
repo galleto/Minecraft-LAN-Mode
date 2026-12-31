@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // arclight junta NeoForge con los plugins de Bukkit.
@@ -16,7 +17,7 @@ type arclight struct{}
 
 func (arclight) ID() string    { return "arclight" }
 func (arclight) Name() string  { return "Arclight" }
-func (arclight) About() string { return "Mods de NeoForge y plugins a la vez" }
+func (arclight) About() string { return idioma.T("Mods de NeoForge y plugins a la vez") }
 
 var arclightURL = "https://api.github.com/repos/IzzelAliz/Arclight/releases?per_page=30"
 
@@ -87,7 +88,7 @@ func (arclight) Resolve(ctx context.Context, version string) (Build, error) {
 	}
 	j, ok := jars[version]
 	if !ok {
-		return Build{}, fmt.Errorf("no hay Arclight para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("no hay Arclight para la versión %s"), version)
 	}
 	d, err := mojangDetail(ctx, version)
 	if err != nil {

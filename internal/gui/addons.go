@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/world"
 )
@@ -41,7 +42,7 @@ func addonsTitle(serverType string) string {
 	if kinds := provider.AddonsFor(serverType); len(kinds) == 1 {
 		return capital(kinds[0].Many)
 	}
-	return "Plugins y mods"
+	return idioma.T("Plugins y mods")
 }
 
 func (t *addonsTab) refresh(v core.Snapshot) {
@@ -73,16 +74,16 @@ func (t *addonsTab) build(v core.Snapshot) {
 	t.mine, t.shop = nil, nil
 	kinds := provider.AddonsFor(v.Provider)
 	if len(kinds) == 0 {
-		list := vbox(12, notice("Este servidor es Vanilla: el Minecraft de siempre, sin nada añadido. Para agregarle cosas hay que cambiarlo de tipo. El mundo se conserva y antes se guarda una copia.", colSky))
+		list := vbox(12, notice(idioma.T("Este servidor es Vanilla: el Minecraft de siempre, sin nada añadido. Para agregarle cosas hay que cambiarlo de tipo. El mundo se conserva y antes se guarda una copia."), colSky))
 		for _, s := range provider.Styles()[1:3] {
 			prov, err := provider.Get(s.Types[0]) // el recomendado
 			if err != nil {
 				continue
 			}
-			list.Add(card(container.NewBorder(nil, nil, nil, centerV(button("Usar "+s.ID, nil, func() { t.p.toType(prov) })),
-				centerV(vbox(2, newLine(s.Name+": "+prov.Name()+", recomendado", 16, colText, true), hint(s.About+". "+s.World))))))
+			list.Add(card(container.NewBorder(nil, nil, nil, centerV(button(idioma.T("Usar ")+s.ID, nil, func() { t.p.toType(prov) })),
+				centerV(vbox(2, newLine(s.Name+": "+prov.Name()+idioma.T(", recomendado"), 16, colText, true), hint(s.About+". "+s.World))))))
 		}
-		list.Add(hint("Los demás tipos están en Panel > Cambiar tipo."))
+		list.Add(hint(idioma.T("Los demás tipos están en Panel > Cambiar tipo.")))
 		t.root.Objects = []fyne.CanvasObject{container.NewVScroll(list)}
 		t.root.Refresh()
 		return
@@ -93,9 +94,9 @@ func (t *addonsTab) build(v core.Snapshot) {
 	t.kind, _ = provider.AddonKindIn(v.Provider, t.kind.Dir)
 	kind := t.kind
 	set, _ := t.p.srv.Settings()
-	bedrock, warning := set.Bedrock, core.AddonWarning
+	bedrock, warning := set.Bedrock, idioma.T(core.AddonWarning)
 	if bedrock && kind.Dir == "mods" {
-		warning = core.BedrockModsHelp + " " + warning
+		warning = idioma.T(core.BedrockModsHelp) + " " + warning
 	}
 	t.mine, t.share, t.status = vbox(6), container.NewStack(), container.NewStack()
 	t.shop = newCatalog(t.p.u, kind.Name, example(kind.Name))
@@ -107,35 +108,35 @@ func (t *addonsTab) build(v core.Snapshot) {
 	}
 	t.shop.action = func(a provider.Addon) *widget.Button {
 		have := slices.ContainsFunc(t.list, func(x core.Addon) bool { return x.ID == a.ID })
-		b := button("Instalar", theme.DownloadIcon(), func() {
+		b := button(idioma.T("Instalar"), theme.DownloadIcon(), func() {
 			t.do(t.p.srv.InstallAddon(core.Wanted{ID: a.ID, Title: show(a.Title), Dir: kind.Dir}))
 		})
 		if have {
-			b = button("Instalado", theme.ConfirmIcon(), nil)
+			b = button(idioma.T("Instalado"), theme.ConfirmIcon(), nil)
 		}
 		if have || t.p.srv.Snapshot().State != core.Stopped {
 			b.Disable()
 		}
 		return b
 	}
-	file := button("Subir un archivo", theme.UploadIcon(), func() {
-		t.p.u.pickPath("Añadir un "+kind.Name, "Elige el archivo .jar. También puedes arrastrarlo a la ventana.", world.KindJar, t.add)
+	file := button(idioma.T("Subir un archivo"), theme.UploadIcon(), func() {
+		t.p.u.pickPath(idioma.T("Añadir un ")+kind.Name, idioma.T("Elige el archivo .jar. También puedes arrastrarlo a la ventana."), world.KindJar, t.add)
 	})
-	var title fyne.CanvasObject = newLine("Añadir "+kind.Many, 16, colText, true)
+	var title fyne.CanvasObject = newLine(idioma.T("Añadir ")+kind.Many, 16, colText, true)
 	if len(kinds) > 1 {
 		var labels []string
 		for _, k := range kinds {
 			labels = append(labels, capital(k.Many))
 		}
 		at := slices.IndexFunc(kinds, func(k provider.AddonKind) bool { return k.Dir == kind.Dir })
-		title = hbox(10, tag("Añadir", 16, colText, true), newSegments(labels, at, true, func(i int) {
+		title = hbox(10, tag(idioma.T("Añadir"), 16, colText, true), newSegments(labels, at, true, func(i int) {
 			t.kind, t.built = kinds[i], ""
 			t.refresh(t.p.srv.Snapshot())
 		}))
 	}
 	t.scroll = container.NewVScroll(vbox(12, t.status, t.mine, t.share,
 		card(vbox(10, container.NewBorder(nil, nil, nil, centerV(file), centerV(title)), t.shop.head,
-			hint("Solo salen los que tienen versión para tu "+providerName(v.Provider)+" "+v.Version+". Vienen de Modrinth. "+warning))),
+			hint(idioma.T("Solo salen los que tienen versión para tu ")+providerName(v.Provider)+" "+v.Version+idioma.T(". Vienen de Modrinth. ")+warning))),
 		t.shop.found))
 	t.root.Objects = []fyne.CanvasObject{t.scroll}
 	t.root.Refresh()
@@ -163,7 +164,7 @@ func (t *addonsTab) showStatus(v core.Snapshot) {
 	case v.State == core.Working:
 		t.status.Add(card(newLine(v.Message+"…", 14, colText, true)))
 	case v.State != core.Stopped:
-		t.status.Add(notice("Detén el servidor para añadir o quitar. Los cambios se cargan al iniciarlo.", colSky))
+		t.status.Add(notice(idioma.T("Detén el servidor para añadir o quitar. Los cambios se cargan al iniciarlo."), colSky))
 	case v.Err != nil:
 		t.status.Add(notice(capital(v.Err.Error()), colRed))
 	case v.Message != "":
@@ -175,7 +176,7 @@ func (t *addonsTab) showStatus(v core.Snapshot) {
 
 func (t *addonsTab) showMine(v core.Snapshot) {
 	stopped := v.State == core.Stopped
-	update := button("Actualizar todos", theme.ViewRefreshIcon(), func() { t.do(t.p.srv.UpdateAddons()) })
+	update := button(idioma.T("Actualizar todos"), theme.ViewRefreshIcon(), func() { t.do(t.p.srv.UpdateAddons()) })
 	known := false
 	rows := vbox(6)
 	for _, a := range t.list {
@@ -183,14 +184,14 @@ func (t *addonsTab) showMine(v core.Snapshot) {
 		about := a.Version
 		switch {
 		case a.Bedrock:
-			about += "  ·  lo pone la app para los de Bedrock"
+			about += idioma.T("  ·  lo pone la app para los de Bedrock")
 		case a.ForEveryone:
-			about += "  ·  tus amigos también lo necesitan"
+			about += idioma.T("  ·  tus amigos también lo necesitan")
 		case a.ID == "":
-			about += "  ·  puesto a mano"
+			about += idioma.T("  ·  puesto a mano")
 		}
 		if !a.On {
-			about += "  ·  apagado"
+			about += idioma.T("  ·  apagado")
 		}
 		var right fyne.CanvasObject = container.NewStack()
 		if stopped && !a.Bedrock {
@@ -201,14 +202,14 @@ func (t *addonsTab) showMine(v core.Snapshot) {
 			centerV(vbox(1, newLine(a.Title, 14, colText, true), newLine(strings.TrimPrefix(about, "  ·  "), 12, colDim, false)))), 8, 12)))
 	}
 	if len(t.list) == 0 {
-		rows.Add(hint("Todavía no hay " + t.kind.Many + ". Busca uno aquí abajo o sube tu archivo."))
+		rows.Add(hint(idioma.T("Todavía no hay ") + t.kind.Many + idioma.T(". Busca uno aquí abajo o sube tu archivo.")))
 	}
 	if !stopped {
 		update.Disable()
 	}
 	visible(update, known)
 	t.mine.Objects = []fyne.CanvasObject{card(vbox(10, container.NewBorder(nil, nil, nil, update,
-		centerV(newLine("En este servidor", 16, colText, true))), rows))}
+		centerV(newLine(idioma.T("En este servidor"), 16, colText, true))), rows))}
 	t.share.Objects = nil
 	if c := t.p.friendsCard(); c != nil {
 		t.share.Objects = []fyne.CanvasObject{c}
@@ -228,13 +229,13 @@ func (t *addonsTab) do(err error) {
 func (t *addonsTab) add(path string) {
 	title, err := t.p.srv.AddFile(path)
 	if err == nil {
-		t.p.u.toast(title+" está añadido", false)
+		t.p.u.toast(title+idioma.T(" está añadido"), false)
 	}
 	t.do(err)
 }
 
 func (t *addonsTab) remove(a core.Addon) {
-	t.p.u.ask("Quitar "+a.Title, t.p.srv.RemoveAddonText(a), "Quitar", true, func() { t.do(t.p.srv.RemoveAddon(a)) })
+	t.p.u.ask(idioma.T("Quitar ")+a.Title, t.p.srv.RemoveAddonText(a), idioma.T("Quitar"), true, func() { t.do(t.p.srv.RemoveAddon(a)) })
 }
 
 // dropped atiende un .jar arrastrado a la ventana. Devuelve false si no es un .jar.
@@ -244,11 +245,11 @@ func (u *ui) dropped(path string) bool {
 	}
 	p := u.pages[u.selected]
 	if p == nil {
-		u.toast("Abre primero el servidor donde lo quieres poner", true)
+		u.toast(idioma.T("Abre primero el servidor donde lo quieres poner"), true)
 		return true
 	}
 	if len(p.srv.AddonKinds()) == 0 {
-		u.toast("Este servidor no usa plugins ni mods: cambia su tipo primero", true)
+		u.toast(idioma.T("Este servidor no usa plugins ni mods: cambia su tipo primero"), true)
 		return true
 	}
 	p.open(addonsIndex)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/world"
@@ -45,40 +46,40 @@ func ImportRisks(all []provider.Version, version, serverType string, w *world.Wo
 	if version != "" && provider.OlderThanWorld(all, version, w.Version, w.DataVersion) {
 		from := show(w.Version)
 		if from == "" {
-			from = "versión desconocida"
+			from = idioma.T("versión desconocida")
 		}
-		out = append(out, fmt.Sprintf("La versión %s es más antigua que tu mundo (%s): lo más probable es que no abra o pierda cosas.", version, from))
+		out = append(out, fmt.Sprintf(idioma.T("La versión %s es más antigua que tu mundo (%s): lo más probable es que no abra o pierda cosas."), version, from))
 	}
 	if len(w.Mods) > 0 && usesMods(serverType) {
-		out = append(out, "Este mundo parece usar mods ("+show(strings.Join(w.Mods, ", "))+"). Pon los mismos en el servidor antes de iniciarlo: lo que venga de los que falten desaparecerá.")
+		out = append(out, idioma.T("Este mundo parece usar mods (")+show(strings.Join(w.Mods, ", "))+idioma.T("). Pon los mismos en el servidor antes de iniciarlo: lo que venga de los que falten desaparecerá."))
 	} else if len(w.Mods) > 0 {
-		out = append(out, "Este mundo parece usar mods ("+show(strings.Join(w.Mods, ", "))+"). El servidor es "+serverType+
-			", sin mods: lo que venga de ellos puede desaparecer o impedir que abra.")
+		out = append(out, idioma.T("Este mundo parece usar mods (")+show(strings.Join(w.Mods, ", "))+idioma.T("). El servidor es ")+serverType+
+			idioma.T(", sin mods: lo que venga de ellos puede desaparecer o impedir que abra."))
 	}
 	if v, ok := provider.Find(all, version); ok && v.Beta {
 		out = append(out, BetaWarning(serverType, version))
 	}
 	if w.NoDims {
-		out = append(out, "Este mundo viene de un servidor "+show(w.ServerType)+
-			", que guarda el Nether y el End en carpetas aparte, y no están junto a él: empezarán de cero.")
+		out = append(out, idioma.T("Este mundo viene de un servidor ")+show(w.ServerType)+
+			idioma.T(", que guarda el Nether y el End en carpetas aparte, y no están junto a él: empezarán de cero."))
 	}
 	return out
 }
 
 // BetaWarning avisa de que ese tipo de servidor aun no da por buena la version.
 func BetaWarning(serverType, version string) string {
-	return serverType + " para la " + version + " todavía está en pruebas y puede fallar."
+	return serverType + idioma.T(" para la ") + version + idioma.T(" todavía está en pruebas y puede fallar.")
 }
 
 // VersionRisks avisa de una version de prueba, si lo es.
 func VersionRisks(all []provider.Version, serverType, version string) []string {
 	switch v, _ := provider.Find(all, version); {
 	case v.Snapshot:
-		return []string{SnapshotWarning}
+		return []string{idioma.T(SnapshotWarning)}
 	case v.Beta:
 		return []string{BetaWarning(serverType, version)}
 	case provider.IsOld(version):
-		return []string{OldWarning}
+		return []string{idioma.T(OldWarning)}
 	}
 	return nil
 }
@@ -97,33 +98,33 @@ func (s *Server) DescribeChange(all []provider.Version, to provider.Provider, ve
 	if p, err := provider.Get(v.Provider); err == nil {
 		from = p.Name()
 	}
-	c := Change{Title: "Cambiar versión", Button: "Cambiar a " + version,
-		Text: fmt.Sprintf("Vas a cambiar de %s %s a %s %s.", from, v.Version, to.Name(), version)}
+	c := Change{Title: idioma.T("Cambiar versión"), Button: idioma.T("Cambiar a ") + version,
+		Text: fmt.Sprintf(idioma.T("Vas a cambiar de %s %s a %s %s."), from, v.Version, to.Name(), version)}
 	switch {
 	case to.ID() != v.Provider:
-		c.Title, c.Button = "Cambiar tipo de servidor", "Cambiar a "+to.Name()
+		c.Title, c.Button = idioma.T("Cambiar tipo de servidor"), idioma.T("Cambiar a ")+to.Name()
 	case version == v.Version:
-		c.Title, c.Button = "Actualizar "+to.Name(), "Actualizar"
-		c.Text = fmt.Sprintf("Se descargará la compilación más reciente de %s para la %s.", to.Name(), version)
+		c.Title, c.Button = idioma.T("Actualizar ")+to.Name(), idioma.T("Actualizar")
+		c.Text = fmt.Sprintf(idioma.T("Se descargará la compilación más reciente de %s para la %s."), to.Name(), version)
 	}
 	if s.HasWorld() {
-		c.Text += " Antes se guarda una copia del mundo."
+		c.Text += idioma.T(" Antes se guarda una copia del mundo.")
 		if version != v.Version && provider.IsDowngrade(all, v.Version, version) {
 			c.Older = true
-			c.Risks = append(c.Risks, "Es una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. "+
-				"Si no abre, restaura la copia desde \"Copias\". Para jugar en la "+version+" es mejor crear otro servidor.")
+			c.Risks = append(c.Risks, idioma.T("Es una versión más antigua: lo más probable es que este mundo no abra o pierda cosas. ")+
+				idioma.T("Si no abre, restaura la copia desde \"Copias\". Para jugar en la ")+version+idioma.T(" es mejor crear otro servidor."))
 		}
 	}
 	if to.ID() != v.Provider {
 		now, next := provider.StyleOf(v.Provider), provider.StyleOf(to.ID())
 		if _, keeps := provider.AddonKindIn(to.ID(), "plugins"); !keeps && s.hasFiles("plugins", ".jar") {
-			c.Risks = append(c.Risks, to.Name()+" no usa plugins: los que tienes dejarán de funcionar.")
+			c.Risks = append(c.Risks, to.Name()+idioma.T(" no usa plugins: los que tienes dejarán de funcionar."))
 		}
 		if s.hasFiles("mods", ".jar") && !(v.Provider == "fabric" && to.ID() == "quilt") {
 			if _, keeps := provider.AddonKindIn(to.ID(), "mods"); keeps {
-				c.Risks = append(c.Risks, "Los mods de "+from+" no suelen funcionar en "+to.Name()+": tendrás que buscarlos otra vez, y puede que no inicie hasta que quites los de antes.")
+				c.Risks = append(c.Risks, idioma.T("Los mods de ")+from+idioma.T(" no suelen funcionar en ")+to.Name()+idioma.T(": tendrás que buscarlos otra vez, y puede que no inicie hasta que quites los de antes."))
 			} else {
-				c.Risks = append(c.Risks, to.Name()+" no usa mods: lo que venga de ellos desaparecerá del mundo.")
+				c.Risks = append(c.Risks, to.Name()+idioma.T(" no usa mods: lo que venga de ellos desaparecerá del mundo."))
 			}
 		}
 		if now.ID != next.ID {
@@ -131,16 +132,16 @@ func (s *Server) DescribeChange(all []provider.Version, to provider.Provider, ve
 		}
 	}
 	if to.ID() == v.Provider && version != v.Version && len(s.Addons()) > 0 {
-		c.Risks = append(c.Risks, "Tus "+provider.AddonsFor(v.Provider)[0].Many+" pueden no funcionar en la "+version+". Después del cambio, pulsa \"Actualizar todos\" en su pestaña.")
+		c.Risks = append(c.Risks, idioma.T("Tus ")+provider.AddonsFor(v.Provider)[0].Many+idioma.T(" pueden no funcionar en la ")+version+idioma.T(". Después del cambio, pulsa \"Actualizar todos\" en su pestaña."))
 	}
 	if set, err := s.Settings(); err == nil && set.Bedrock && BedrockReason(to.ID(), version) != "" {
-		c.Risks = append(c.Risks, "Los jugadores de Bedrock dejarán de poder entrar.")
+		c.Risks = append(c.Risks, idioma.T("Los jugadores de Bedrock dejarán de poder entrar."))
 	} else if err == nil && set.Bedrock && provider.BedrockMods(to.ID()) {
-		c.Risks = append(c.Risks, "En "+to.Name()+", los de Bedrock solo entran con la versión de Minecraft que pide Geyser. Si la "+version+" no lo es, dejarán de poder entrar.")
+		c.Risks = append(c.Risks, idioma.T("En ")+to.Name()+idioma.T(", los de Bedrock solo entran con la versión de Minecraft que pide Geyser. Si la ")+version+idioma.T(" no lo es, dejarán de poder entrar."))
 	}
 	c.Risks = append(c.Risks, VersionRisks(all, to.Name(), version)...)
 	if version != v.Version {
-		c.Text += " Tus amigos tendrán que usar la misma versión."
+		c.Text += idioma.T(" Tus amigos tendrán que usar la misma versión.")
 	}
 	return c
 }

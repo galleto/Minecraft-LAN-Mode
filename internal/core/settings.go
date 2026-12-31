@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -30,7 +31,7 @@ var (
 func Label(opts []Option, value string) string {
 	for _, o := range opts {
 		if o.Value == value {
-			return o.Label
+			return idioma.T(o.Label)
 		}
 	}
 	return value
@@ -65,7 +66,7 @@ const NonPremiumWarning = "Con \"Permitir no premium\", cualquiera en tu red pue
 
 func DefaultSettings() Settings {
 	return Settings{
-		Name: "Servidor de la casa", RAMMB: 2048, Port: DefaultPort,
+		Name: idioma.T("Servidor de la casa"), RAMMB: 2048, Port: DefaultPort,
 		Gamemode: "survival", Difficulty: "normal", MaxPlayers: 8,
 		PvP: true, WorldType: "normal", NonPremium: true, Whitelist: true, View: 10,
 	}
@@ -77,27 +78,27 @@ func (s Settings) Validate() error {
 	}
 	switch {
 	case strings.TrimSpace(s.Name) == "" || len([]rune(s.Name)) > 50 || strings.ContainsFunc(s.Name, isControl):
-		return errors.New("el nombre debe tener entre 1 y 50 caracteres")
+		return errors.New(idioma.T("el nombre debe tener entre 1 y 50 caracteres"))
 	case len([]rune(s.MOTD)) > 150 || strings.Count(s.MOTD, "\n") > 1 || strings.ContainsFunc(strings.ReplaceAll(s.MOTD, "\n", ""), isControl):
-		return errors.New("el mensaje puede tener dos líneas y hasta 150 caracteres")
+		return errors.New(idioma.T("el mensaje puede tener dos líneas y hasta 150 caracteres"))
 	case s.View < 3 || s.View > 32:
-		return errors.New("la distancia de visión debe estar entre 3 y 32")
+		return errors.New(idioma.T("la distancia de visión debe estar entre 3 y 32"))
 	case s.RAMMB < 1024 || s.RAMMB > 1<<20:
-		return errors.New("la memoria debe ser de al menos 1024 MB")
+		return errors.New(idioma.T("la memoria debe ser de al menos 1024 MB"))
 	case s.Port < 1024 || s.Port > 65535:
-		return errors.New("el puerto debe estar entre 1024 y 65535")
+		return errors.New(idioma.T("el puerto debe estar entre 1024 y 65535"))
 	case s.Bedrock && s.BedrockPort != 0 && (s.BedrockPort < 1024 || s.BedrockPort > 65535 || s.BedrockPort == s.Port):
-		return errors.New("el puerto para Bedrock no es válido")
+		return errors.New(idioma.T("el puerto para Bedrock no es válido"))
 	case !has(Gamemodes, s.Gamemode):
-		return errors.New("modo de juego no válido")
+		return errors.New(idioma.T("modo de juego no válido"))
 	case !has(Difficulties, s.Difficulty):
-		return errors.New("dificultad no válida")
+		return errors.New(idioma.T("dificultad no válida"))
 	case !has(WorldTypes, s.WorldType):
-		return errors.New("tipo de mundo no válido")
+		return errors.New(idioma.T("tipo de mundo no válido"))
 	case s.MaxPlayers < 1 || s.MaxPlayers > 200:
-		return errors.New("el máximo de jugadores debe estar entre 1 y 200")
+		return errors.New(idioma.T("el máximo de jugadores debe estar entre 1 y 200"))
 	case len(s.Seed) > 100 || strings.ContainsFunc(s.Seed, isControl):
-		return errors.New("semilla no válida")
+		return errors.New(idioma.T("semilla no válida"))
 	}
 	return nil
 }
@@ -231,7 +232,7 @@ var playerRE = regexp.MustCompile(`^(?:[A-Za-z0-9_]|\.[A-Za-z0-9_])[A-Za-z0-9_]{
 // CheckPlayerName evita que un nombre inyecte otros argumentos en un comando.
 func CheckPlayerName(name string) error {
 	if !playerRE.MatchString(name) {
-		return fmt.Errorf("%q no es un nombre de jugador válido (letras, números y _, hasta 16)", name)
+		return fmt.Errorf(idioma.T("%q no es un nombre de jugador válido (letras, números y _, hasta 16)"), name)
 	}
 	return nil
 }

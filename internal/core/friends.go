@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -65,23 +66,23 @@ func (s *Server) FriendMods() (FriendMods, bool) {
 
 // Text explica que necesitan los amigos.
 func (f FriendMods) Text() string {
-	need := fmt.Sprintf("Necesitan Minecraft %s con %s", f.Game, f.Loader)
-	mods := fmt.Sprintf("estos %d mods", len(f.Mods))
+	need := fmt.Sprintf(idioma.T("Necesitan Minecraft %s con %s"), f.Game, f.Loader)
+	mods := fmt.Sprintf(idioma.T("estos %d mods"), len(f.Mods))
 	if len(f.Mods) == 1 {
-		mods = "este mod"
+		mods = idioma.T("este mod")
 	}
 	switch {
 	case f.Pack != nil && len(f.Mods) > 0:
-		need = "Necesitan el modpack " + f.Pack.Title + ", y además " + mods
+		need = idioma.T("Necesitan el modpack ") + f.Pack.Title + idioma.T(", y además ") + mods
 	case f.Pack != nil:
-		return "Necesitan el modpack " + f.Pack.Title + ". Se instala desde su launcher, buscándolo por ese nombre."
+		return idioma.T("Necesitan el modpack ") + f.Pack.Title + idioma.T(". Se instala desde su launcher, buscándolo por ese nombre.")
 	default:
-		need += " y " + mods
+		need += idioma.T(" y ") + mods
 	}
 	var names []string
 	for i, a := range f.Mods {
 		if i == 12 {
-			names = append(names, fmt.Sprintf("y %d más", len(f.Mods)-i))
+			names = append(names, fmt.Sprintf(idioma.T("y %d más"), len(f.Mods)-i))
 			break
 		}
 		names = append(names, a.Title)
@@ -123,12 +124,12 @@ func (s *Server) loaderVersion(serverType, game string) (key, version string) {
 func (s *Server) ExportFriendMods() (string, error) {
 	f, ok := s.FriendMods()
 	if !ok || len(f.Mods) == 0 {
-		return "", errors.New("no hay mods que pasar a tus amigos")
+		return "", errors.New(idioma.T("no hay mods que pasar a tus amigos"))
 	}
 	v := s.Snapshot()
 	key, loader := s.loaderVersion(v.Provider, v.Version)
 	if loader == "" {
-		return "", errors.New("inicia el servidor una vez para que se descargue todo, y vuelve a intentarlo")
+		return "", errors.New(idioma.T("inicia el servidor una vez para que se descargue todo, y vuelve a intentarlo"))
 	}
 	dir := filepath.Join(s.dir, friendsDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -143,20 +144,20 @@ func (s *Server) ExportFriendMods() (string, error) {
 	if err := s.writeMods(filepath.Join(dir, name+".mrpack"), "overrides/mods/", "modrinth.index.json", index, f.Mods); err != nil {
 		return "", err
 	}
-	return dir, s.writeMods(filepath.Join(dir, name+".zip"), "mods/", "LEEME.txt", []byte(f.readme(v.Name, loader)), f.Mods)
+	return dir, s.writeMods(filepath.Join(dir, name+".zip"), "mods/", idioma.T("LEEME.txt"), []byte(f.readme(v.Name, loader)), f.Mods)
 }
 
 func (f FriendMods) readme(server, loader string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Mods para entrar a %s\n\nNecesitas Minecraft Java %s con %s %s.\n\n", server, f.Game, f.Loader, loader)
+	fmt.Fprintf(&b, idioma.T("Mods para entrar a %s\n\nNecesitas Minecraft Java %s con %s %s.\n\n"), server, f.Game, f.Loader, loader)
 	if f.Pack != nil {
-		fmt.Fprintf(&b, "Primero instala el modpack %s:\nhttps://modrinth.com/project/%s\n\n", f.Pack.Title, f.Pack.ID)
+		fmt.Fprintf(&b, idioma.T("Primero instala el modpack %s:\nhttps://modrinth.com/project/%s\n\n"), f.Pack.Title, f.Pack.ID)
 	}
-	b.WriteString("LO MAS FACIL\nSi tu launcher es Prism Launcher o Modrinth App, pide el archivo .mrpack e importalo: instala todo solo.\n\n")
-	fmt.Fprintf(&b, "A MANO\n1. Instala %s %s para Minecraft %s y abrelo una vez.\n", f.Loader, loader, f.Game)
-	b.WriteString("2. Copia los archivos de la carpeta mods de este .zip a la carpeta mods de tu Minecraft:\n" +
-		"   Windows: pulsa Windows+R, escribe %appdata%\\.minecraft\\mods\n   Mac: ~/Library/Application Support/minecraft/mods\n   Linux: ~/.minecraft/mods\n" +
-		"   Si ya tenias mods de otro servidor o version, guardalos antes en otra carpeta.\n3. Abre Minecraft con ese perfil y entra al servidor.\n\nMODS\n")
+	b.WriteString(idioma.T("LO MAS FACIL\nSi tu launcher es Prism Launcher o Modrinth App, pide el archivo .mrpack e importalo: instala todo solo.\n\n"))
+	fmt.Fprintf(&b, idioma.T("A MANO\n1. Instala %s %s para Minecraft %s y abrelo una vez.\n"), f.Loader, loader, f.Game)
+	b.WriteString(idioma.T("2. Copia los archivos de la carpeta mods de este .zip a la carpeta mods de tu Minecraft:\n") +
+		idioma.T("   Windows: pulsa Windows+R, escribe %appdata%\\.minecraft\\mods\n   Mac: ~/Library/Application Support/minecraft/mods\n   Linux: ~/.minecraft/mods\n") +
+		idioma.T("   Si ya tenias mods de otro servidor o version, guardalos antes en otra carpeta.\n3. Abre Minecraft con ese perfil y entra al servidor.\n\nMODS\n"))
 	for _, a := range f.Mods {
 		fmt.Fprintf(&b, "- %s %s\n", a.Title, a.Version)
 	}

@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -134,13 +136,23 @@ func TestIcon(t *testing.T) {
 	}
 }
 
+// english hace las del README en ingles: LANMODE_EN=1 y docs/en en vez de docs.
+var english = os.Getenv("LANMODE_EN") != ""
+
+func say(es, en string) string {
+	if english {
+		return en
+	}
+	return es
+}
+
 // banner es la portada del README: tablones, la galleta y los sistemas donde funciona.
 func banner(w, h float32) fyne.CanvasObject {
 	const cell = 4
 	wood := drawPlanks(int(w)/cell, int(h)/cell, rgb(0x5A4127))
 	back := &canvas.Image{Image: wood, FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScalePixels}
 	title := vbox(0, tag("CraftEnCasa", 68, colCream, true),
-		tag("Tu servidor en casa, en pocos clics", 28, colCreamD, false))
+		tag(say("Tu servidor en casa, en pocos clics", "Your server at home, in a few clicks"), 28, colCreamD, false))
 	out := container.NewWithoutLayout()
 	for i, rows := range [][]string{windowsArt, appleArt, tuxArt} {
 		o := pixels(drawRows(rows), 64)
@@ -407,6 +419,9 @@ func TestGuideShots(t *testing.T) {
 	for _, id := range []string{"normal", "plugins", "mods", "both", "pack"} {
 		icons[id] = drawStyle(id)
 	}
+	if english {
+		icons = nil // son los mismos
+	}
 	os.MkdirAll(filepath.Join(dir, "iconos"), 0o755)
 	for name, img := range icons {
 		const zoom = 6 // GitHub difumina los dibujos pequeños al ampliarlos
@@ -424,6 +439,10 @@ func TestGuideShots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if english && !idioma.English() {
+		a.SwitchLanguage()
+	}
+	t.Cleanup(func() { idioma.SetEnglish(false) })
 	fy := test.NewTempApp(t)
 	u := newUI(fy, a, testVersions, func(fn func()) { fn() })
 	photo := func(name string) { save("capturas/"+name, framed(u.win.Canvas().Capture())) }
@@ -445,7 +464,7 @@ func TestGuideShots(t *testing.T) {
 	create := func(name, kind, ver string, port int, far bool) *core.Server {
 		set := core.DefaultSettings()
 		set.Name, set.Port, set.Remote, set.RAMMB = name, port, far, 2048
-		set.MOTD = "§6§lNoche de construcción\n§bEntra con tus §eamigos§b, siempre prendido"
+		set.MOTD = say("§6§lNoche de construcción\n§bEntra con tus §eamigos§b, siempre prendido", "§6§lBuilding night\n§bJoin with your §efriends§b, always on")
 		s, err := a.Create(core.CreateOptions{Settings: set, Provider: kind, Version: ver, AcceptEULA: true, Icon: face})
 		if err != nil {
 			t.Fatal(err)
@@ -453,9 +472,9 @@ func TestGuideShots(t *testing.T) {
 		os.WriteFile(filepath.Join(s.Snapshot().Dir, "whitelist.json"), []byte(`[{"uuid":"a","name":"Galletita_01"},{"uuid":"b","name":"Nandu_MX"}]`), 0o644)
 		return s
 	}
-	home := create("Servidor de la casa", "paper", "26.4.1", 25565, false)
-	far := create("Con mis amigos", "paper", "26.4.1", 25566, true)
-	mods := create("Mundo con mods", "neoforge", "1.21.1", 25567, false)
+	home := create(say("Servidor de la casa", "Home server"), "paper", "26.4.1", 25565, false)
+	far := create(say("Con mis amigos", "With my friends"), "paper", "26.4.1", 25566, true)
+	mods := create(say("Mundo con mods", "Modded world"), "neoforge", "1.21.1", 25567, false)
 	jars := func(s *core.Server, folder string, names ...string) {
 		at := filepath.Join(s.Snapshot().Dir, folder)
 		os.MkdirAll(at, 0o755)
@@ -485,9 +504,9 @@ func TestGuideShots(t *testing.T) {
 		u.pages[s].paint(v)
 		u.pages[s].panel.showWall(firewall.Report{State: firewall.Open})
 		for _, r := range u.sideRows {
-			c, sub, tone := colDim, "Apagado · "+r.srv.Snapshot().Version, colCreamD
+			c, sub, tone := colDim, core.Stopped.String()+" · "+r.srv.Snapshot().Version, colCreamD
 			if r.srv == s {
-				c, sub = stateColor(v), "En línea · 2 jugando"
+				c, sub = stateColor(v), fmt.Sprintf(idioma.T("%s · %d jugando"), core.Running, 2)
 				if text := waiting(v); text != "" {
 					sub, tone = text, colGold
 				}
@@ -522,10 +541,14 @@ func TestGuideLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if english && !idioma.English() {
+		a.SwitchLanguage()
+	}
+	t.Cleanup(func() { idioma.SetEnglish(false) })
 	u := newUI(test.NewTempApp(t), a, testVersions, func(fn func()) { fn() })
 	u.win.Resize(fyne.NewSize(1080, 740))
 	all := a.Servers()
-	home := all[slices.IndexFunc(all, func(s *core.Server) bool { return s.Snapshot().Name == "Servidor de la casa" })]
+	home := all[slices.IndexFunc(all, func(s *core.Server) bool { return s.Snapshot().Name == say("Servidor de la casa", "Home server") })]
 	u.open(home)
 	// Sin los .jar vacios, que Paper no podria abrir.
 	os.RemoveAll(filepath.Join(home.Snapshot().Dir, "plugins"))
@@ -546,7 +569,7 @@ func TestGuideLive(t *testing.T) {
 		}
 		time.Sleep(1100 * time.Millisecond) // que no lleven la misma hora
 	}
-	for _, c := range []string{"time set day", "weather clear", "whitelist add Galletita_01", "whitelist add Nandu_MX", "say ¡Hoy toca construir la casa!"} {
+	for _, c := range []string{"time set day", "weather clear", "whitelist add Galletita_01", "whitelist add Nandu_MX", say("say ¡Hoy toca construir la casa!", "say Today we build the house!")} {
 		home.Command(c)
 		time.Sleep(200 * time.Millisecond)
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/config"
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
@@ -66,7 +67,7 @@ func (a *App) CreateFromWorld(ctx context.Context, o CreateOptions, w *world.Wor
 		}
 		if id != "" {
 			if err := w.GiveOwnerTo(dst, id); err != nil {
-				return fmt.Errorf("no se pudieron pasar los datos de %s: %w", owner, err)
+				return fmt.Errorf(idioma.T("no se pudieron pasar los datos de %s: %w"), owner, err)
 			}
 		}
 		props := map[string]string{"level-name": "world"}
@@ -90,14 +91,14 @@ func premiumUUID(ctx context.Context, name string) (string, error) {
 	err := download.JSON(ctx, profileURL+url.PathEscape(name), &p)
 	var status *download.StatusError
 	if errors.As(err, &status) && (status.Code == http.StatusNotFound || status.Code == http.StatusNoContent) {
-		return "", fmt.Errorf("no existe ninguna cuenta premium llamada %s; revisa el nombre o activa \"Permitir no premium\"", name)
+		return "", fmt.Errorf(idioma.T("no existe ninguna cuenta premium llamada %s; revisa el nombre o activa \"Permitir no premium\""), name)
 	}
 	if err != nil {
-		return "", fmt.Errorf("no se pudo consultar la cuenta de %s: %w", name, err)
+		return "", fmt.Errorf(idioma.T("no se pudo consultar la cuenta de %s: %w"), name, err)
 	}
 	h := strings.ToLower(p.ID)
 	if len(h) != 32 || strings.Trim(h, "0123456789abcdef") != "" {
-		return "", errors.New("Mojang respondió algo inesperado al consultar la cuenta")
+		return "", errors.New(idioma.T("Mojang respondió algo inesperado al consultar la cuenta"))
 	}
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
 }

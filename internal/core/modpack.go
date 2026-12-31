@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -38,13 +39,13 @@ type packIndex struct {
 }
 
 func (s *Server) installPack(ctx context.Context, id string) error {
-	s.say("Buscando el modpack")
+	s.say(idioma.T("Buscando el modpack"))
 	pack, err := provider.ResolvePack(ctx, id)
 	if err != nil {
 		return err
 	}
 	if v := s.Snapshot(); pack.ServerType != v.Provider || pack.Game != v.Version {
-		return fmt.Errorf("ahora es para %s %s; crea otro servidor con él", pack.ServerType, pack.Game)
+		return fmt.Errorf(idioma.T("ahora es para %s %s; crea otro servidor con él"), pack.ServerType, pack.Game)
 	}
 	tmp, err := os.MkdirTemp(s.dir, ".descargas-*")
 	if err != nil {
@@ -75,7 +76,7 @@ func (s *Server) installPack(ctx context.Context, id string) error {
 		}
 	}
 	if index.Game != "minecraft" {
-		return errors.New("el archivo no es un modpack de Minecraft")
+		return errors.New(idioma.T("el archivo no es un modpack de Minecraft"))
 	}
 	root, err := os.OpenRoot(s.dir) // nada puede salir de la carpeta del servidor
 	if err != nil {
@@ -98,7 +99,7 @@ func (s *Server) installPack(ctx context.Context, id string) error {
 			}
 		}
 		if link == "" {
-			return fmt.Errorf("%s no viene de un sitio permitido", name)
+			return fmt.Errorf(idioma.T("%s no viene de un sitio permitido"), name)
 		}
 		dst := filepath.Join(s.dir, name)
 		if sameHash(dst, "sha512", f.Hashes.SHA512) {
@@ -115,7 +116,7 @@ func (s *Server) installPack(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	s.say("Copiando la configuración del modpack")
+	s.say(idioma.T("Copiando la configuración del modpack"))
 	total := uint64(0)
 	for _, dir := range []string{"overrides/", "server-overrides/"} { // lo del servidor manda
 		for _, f := range z.File {
@@ -124,7 +125,7 @@ func (s *Server) installPack(ctx context.Context, id string) error {
 				continue
 			}
 			if total += f.UncompressedSize64; total > maxPack {
-				return errors.New("el modpack ocupa demasiado")
+				return errors.New(idioma.T("el modpack ocupa demasiado"))
 			}
 			name, err := packPath(rel)
 			if err != nil {
@@ -148,7 +149,7 @@ func (s *Server) installPack(ctx context.Context, id string) error {
 func packPath(p string) (string, error) {
 	name := filepath.FromSlash(p)
 	if p == "" || strings.ContainsAny(p, "\\:") || !filepath.IsLocal(name) {
-		return "", fmt.Errorf("el modpack trae una ruta no válida: %q", p)
+		return "", fmt.Errorf(idioma.T("el modpack trae una ruta no válida: %q"), p)
 	}
 	return filepath.Clean(name), nil
 }

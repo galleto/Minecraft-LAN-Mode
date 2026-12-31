@@ -16,6 +16,8 @@ import (
 	"github.com/go-ole/go-ole/oleutil"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Usa la interfaz del propio Windows (HNetCfg). No se lanza PowerShell ni netsh: los
@@ -114,7 +116,7 @@ func (r *reader) value(name string, params ...any) any {
 func (r *reader) num(name string, params ...any) int {
 	n, ok := r.value(name, params...).(int32)
 	if !ok && r.err == nil {
-		r.err = errors.New(name + ": no es un número")
+		r.err = errors.New(name + idioma.T(": no es un número"))
 	}
 	return int(n)
 }
@@ -122,7 +124,7 @@ func (r *reader) num(name string, params ...any) int {
 func (r *reader) flag(name string, params ...any) bool {
 	b, ok := r.value(name, params...).(bool)
 	if !ok && r.err == nil {
-		r.err = errors.New(name + ": no es sí o no")
+		r.err = errors.New(name + idioma.T(": no es sí o no"))
 	}
 	return b
 }
@@ -160,7 +162,7 @@ func eachRule(policy *ole.IDispatch, f func(*ole.IDispatch) error) error {
 		defer item.Clear()
 		d := item.ToIDispatch()
 		if d == nil {
-			return errors.New("regla ilegible")
+			return errors.New(idioma.T("regla ilegible"))
 		}
 		return f(d)
 	})
@@ -321,7 +323,7 @@ var shellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecu
 // allow vuelve a abrir la app con el aviso de permiso de Windows, solo para la regla.
 func allow(ctx context.Context, t Target) error {
 	if t.Java == "" {
-		return errors.New("inicia antes el servidor")
+		return errors.New(idioma.T("inicia antes el servidor"))
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -337,10 +339,10 @@ func allow(ctx context.Context, t Target) error {
 		return ErrDenied
 	}
 	if err != nil {
-		return fmt.Errorf("no se pudo cambiar el firewall: %w", err)
+		return fmt.Errorf(idioma.T("no se pudo cambiar el firewall: %w"), err)
 	}
 	if code != 0 {
-		return fmt.Errorf("no se pudo cambiar el firewall (código %#x)", code)
+		return fmt.Errorf(idioma.T("no se pudo cambiar el firewall (código %#x)"), code)
 	}
 	return nil
 }
@@ -391,12 +393,12 @@ func startAs(exe, params string) (windows.Handle, error) {
 		return 0, err
 	}
 	if info.process == 0 {
-		return 0, errors.New("Windows no abrió la app con permiso")
+		return 0, errors.New(idioma.T("Windows no abrió la app con permiso"))
 	}
 	return info.process, nil
 }
 
 // Command no se usa en Windows: el permiso se pide siempre con su propia ventana.
 func Command(Target) ([]string, error) {
-	return nil, errors.New("en Windows el permiso se pide en una ventana")
+	return nil, errors.New(idioma.T("en Windows el permiso se pide en una ventana"))
 }

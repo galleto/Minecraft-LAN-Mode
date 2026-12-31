@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Meta va en el comentario del .zip: dice de que servidor y por que se hizo.
@@ -181,7 +183,7 @@ func (c *counter) Write(b []byte) (int, error) {
 func ReadMeta(file string) (m Meta, err error) {
 	z, err := zip.OpenReader(file)
 	if err != nil {
-		return m, errors.New("la copia está dañada")
+		return m, errors.New(idioma.T("la copia está dañada"))
 	}
 	defer z.Close()
 	if json.Unmarshal([]byte(z.Comment), &m) != nil {
@@ -195,7 +197,7 @@ func ReadMeta(file string) (m Meta, err error) {
 func Extract(ctx context.Context, file, dir string, p Progress) (main string, err error) {
 	z, err := zip.OpenReader(file)
 	if err != nil {
-		return "", errors.New("la copia está dañada")
+		return "", errors.New(idioma.T("la copia está dañada"))
 	}
 	defer z.Close()
 	c := &counter{ctx: ctx, report: p}
@@ -207,7 +209,7 @@ func Extract(ctx context.Context, file, dir string, p Progress) (main string, er
 		}
 	}
 	if main = mainWorld(worlds); main == "" {
-		return "", errors.New("en esa copia no hay ningún mundo")
+		return "", errors.New(idioma.T("en esa copia no hay ningún mundo"))
 	}
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return "", err
@@ -225,7 +227,7 @@ func Extract(ctx context.Context, file, dir string, p Progress) (main string, er
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
-			return "", fmt.Errorf("no se pudo sacar %s de la copia: %w", f.Name, err)
+			return "", fmt.Errorf(idioma.T("no se pudo sacar %s de la copia: %w"), f.Name, err)
 		}
 	}
 	return main, nil
@@ -234,7 +236,7 @@ func Extract(ctx context.Context, file, dir string, p Progress) (main string, er
 func extract(root *os.Root, f *zip.File, c *counter) error {
 	name := filepath.FromSlash(f.Name)
 	if !filepath.IsLocal(name) {
-		return errors.New("ruta no permitida")
+		return errors.New(idioma.T("ruta no permitida"))
 	}
 	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err

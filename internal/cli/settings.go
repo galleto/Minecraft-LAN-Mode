@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 )
 
@@ -32,15 +33,15 @@ func newSettings(u *ui, set core.Settings, hasWorld bool, save func(core.Setting
 	return &settingsScreen{u: u, old: set, set: set, hasWorld: hasWorld, save: save}
 }
 
-func (s *settingsScreen) title() string { return "Ajustes" }
+func (s *settingsScreen) title() string { return idioma.T("Ajustes") }
 func (s *settingsScreen) help() []hint {
-	return []hint{{"↑↓", "moverse"}, {"←→", "cambiar valor"}, {"Enter", "editar"}, {"Esc", "volver"}}
+	return []hint{{"↑↓", idioma.T("moverse")}, {"←→", idioma.T("cambiar valor")}, {"Enter", idioma.T("editar")}, {"Esc", idioma.T("volver")}}
 }
 
-func yesNo(b bool) string { return map[bool]string{true: "sí", false: "no"}[b] }
+func yesNo(b bool) string { return map[bool]string{true: idioma.T("sí"), false: "no"}[b] }
 
 func editName(u *ui, set *core.Settings) {
-	u.push(newPrompt(u, "Nombre", "Nombre del servidor (es el que verán tus amigos):", set.Name, func(v string) (tea.Cmd, error) {
+	u.push(newPrompt(u, idioma.T("Nombre"), idioma.T("Nombre del servidor (es el que verán tus amigos):"), set.Name, func(v string) (tea.Cmd, error) {
 		next := *set
 		next.Name = v
 		if err := next.Validate(); err != nil {
@@ -58,7 +59,7 @@ func toggleRow(key, label string, v *bool) item {
 }
 
 func nonPremiumRow(u *ui, set *core.Settings) item {
-	return toggleRow("premium", "Permitir no premium", &set.NonPremium)
+	return toggleRow("premium", idioma.T("Permitir no premium"), &set.NonPremium)
 }
 
 func (s *settingsScreen) optionRow(key, label string, opts []core.Option, v *string) item {
@@ -78,7 +79,7 @@ func (s *settingsScreen) numberRow(key, label, question string, v *int, step fun
 		s.u.push(newPrompt(s.u, label, question, strconv.Itoa(*v), func(text string) (tea.Cmd, error) {
 			n, err := strconv.Atoi(text)
 			if err != nil {
-				return nil, errors.New("escribe solo números")
+				return nil, errors.New(idioma.T("escribe solo números"))
 			}
 			old := *v
 			*v = n
@@ -94,20 +95,20 @@ func (s *settingsScreen) numberRow(key, label, question string, v *int, step fun
 
 func (s *settingsScreen) rows() []item {
 	most, _ := sysinfo.ServerRAM(sysinfo.MemoryMB())
-	ram := s.numberRow("ram", "RAM", fmt.Sprintf("Memoria en MB, de 1024 a %d:", most), &s.set.RAMMB, func(dir int) {
+	ram := s.numberRow("ram", "RAM", fmt.Sprintf(idioma.T("Memoria en MB, de 1024 a %d:"), most), &s.set.RAMMB, func(dir int) {
 		s.set.RAMMB = min(max(1024, s.set.RAMMB/ramStep*ramStep+dir*ramStep), most)
 	})
-	ram.value = fmt.Sprintf("%.1f de %.1f GB  %s", float64(s.set.RAMMB)/1024, float64(most)/1024, s.ramBar(most))
+	ram.value = fmt.Sprintf(idioma.T("%.1f de %.1f GB  %s"), float64(s.set.RAMMB)/1024, float64(most)/1024, s.ramBar(most))
 
 	modes, usual := core.Gamemodes, core.DefaultPort
 	if s.pure {
 		modes, usual = core.BedrockGamemodes, core.DefaultBedrockPort
 	}
 	items := []item{
-		{key: "save", icon: s.u.th.Accent.Render("✓"), label: "Guardar", enter: s.trySave},
-		{key: "name", label: "Nombre", value: s.set.Name, gap: true, enter: func() tea.Cmd { editName(s.u, &s.set); return nil }},
-		{key: "motd", label: "Mensaje", value: motdValue(s.set.MOTD), enter: func() tea.Cmd {
-			s.u.push(newPrompt(s.u, "Mensaje", "Lo que se ve bajo el nombre en Multijugador. Colores con &a, &b, &6…; | separa las dos líneas. Vacío: el nombre.",
+		{key: "save", icon: s.u.th.Accent.Render("✓"), label: idioma.T("Guardar"), enter: s.trySave},
+		{key: "name", label: idioma.T("Nombre"), value: s.set.Name, gap: true, enter: func() tea.Cmd { editName(s.u, &s.set); return nil }},
+		{key: "motd", label: idioma.T("Mensaje"), value: motdValue(s.set.MOTD), enter: func() tea.Cmd {
+			s.u.push(newPrompt(s.u, idioma.T("Mensaje"), idioma.T("Lo que se ve bajo el nombre en Multijugador. Colores con &a, &b, &6…; | separa las dos líneas. Vacío: el nombre."),
 				strings.ReplaceAll(strings.ReplaceAll(s.set.MOTD, "§", "&"), "\n", "|"), func(v string) (tea.Cmd, error) {
 					next := s.set
 					next.MOTD = motdCode.ReplaceAllString(strings.ReplaceAll(v, "|", "\n"), "§$1")
@@ -119,18 +120,18 @@ func (s *settingsScreen) rows() []item {
 				}))
 			return nil
 		}},
-		s.optionRow("mode", "Modo de juego", modes, &s.set.Gamemode),
-		s.optionRow("diff", "Dificultad", core.Difficulties, &s.set.Difficulty),
-		s.numberRow("max", "Máximo de jugadores", "Máximo de jugadores, de 1 a 200:", &s.set.MaxPlayers,
+		s.optionRow("mode", idioma.T("Modo de juego"), modes, &s.set.Gamemode),
+		s.optionRow("diff", idioma.T("Dificultad"), core.Difficulties, &s.set.Difficulty),
+		s.numberRow("max", idioma.T("Máximo de jugadores"), idioma.T("Máximo de jugadores, de 1 a 200:"), &s.set.MaxPlayers,
 			func(dir int) { s.set.MaxPlayers = min(max(1, s.set.MaxPlayers+dir), 200) }),
 		toggleRow("pvp", "PvP", &s.set.PvP),
-		toggleRow("fly", "Permitir volar (mods)", &s.set.Fly),
-		s.numberRow("view", "Distancia de visión", "En chunks, de 3 a 32. Lo normal es 10:", &s.set.View, func(dir int) { s.set.View = min(max(3, s.set.View+dir), 32) }),
+		toggleRow("fly", idioma.T("Permitir volar (mods)"), &s.set.Fly),
+		s.numberRow("view", idioma.T("Distancia de visión"), idioma.T("En chunks, de 3 a 32. Lo normal es 10:"), &s.set.View, func(dir int) { s.set.View = min(max(3, s.set.View+dir), 32) }),
 		nonPremiumRow(s.u, &s.set),
 		s.bedrockRow(),
 		toggleRow("white", "Whitelist", &s.set.Whitelist),
 		ram,
-		s.numberRow("port", "Puerto", fmt.Sprintf("Puerto, de 1024 a 65535 (lo normal es %d):", usual), &s.set.Port, nil),
+		s.numberRow("port", idioma.T("Puerto"), fmt.Sprintf(idioma.T("Puerto, de 1024 a 65535 (lo normal es %d):"), usual), &s.set.Port, nil),
 	}
 	if s.set.Remote {
 		items = slices.DeleteFunc(items, func(i item) bool { return i.key == "white" || i.key == "bedrock" })
@@ -141,17 +142,17 @@ func (s *settingsScreen) rows() []item {
 	if !s.hasWorld {
 		seed := s.set.Seed
 		if seed == "" {
-			seed = "al azar"
+			seed = idioma.T("al azar")
 		}
 		items = append(items,
-			item{key: "seed", label: "Semilla", value: seed, enter: func() tea.Cmd {
-				s.u.push(newPrompt(s.u, "Semilla", "Semilla del mundo (vacía para una al azar):", s.set.Seed, func(v string) (tea.Cmd, error) {
+			item{key: "seed", label: idioma.T("Semilla"), value: seed, enter: func() tea.Cmd {
+				s.u.push(newPrompt(s.u, idioma.T("Semilla"), idioma.T("Semilla del mundo (vacía para una al azar):"), s.set.Seed, func(v string) (tea.Cmd, error) {
 					s.set.Seed = v
 					return nil, s.set.Validate()
 				}))
 				return nil
 			}},
-			s.optionRow("type", "Tipo de mundo", core.WorldTypes, &s.set.WorldType))
+			s.optionRow("type", idioma.T("Tipo de mundo"), core.WorldTypes, &s.set.WorldType))
 	}
 	if s.pure {
 		items = slices.DeleteFunc(items, func(i item) bool {
@@ -165,16 +166,16 @@ var motdCode = regexp.MustCompile(`&([0-9a-fk-or])`)
 
 func motdValue(m string) string {
 	if m == "" {
-		return "el nombre"
+		return idioma.T("el nombre")
 	}
 	return printable(strings.ReplaceAll(regexp.MustCompile(`§.`).ReplaceAllString(m, ""), "\n", " | "))
 }
 
 func (s *settingsScreen) bedrockRow() item {
 	if s.noBedrock == "" {
-		return toggleRow("bedrock", core.BedrockTitle, &s.set.Bedrock)
+		return toggleRow("bedrock", idioma.T(core.BedrockTitle), &s.set.Bedrock)
 	}
-	return item{key: "bedrock", label: core.BedrockTitle, value: "no",
+	return item{key: "bedrock", label: idioma.T(core.BedrockTitle), value: "no",
 		enter: func() tea.Cmd { return s.u.notify("Bedrock "+s.noBedrock, true) }}
 }
 
@@ -207,15 +208,15 @@ func (s *settingsScreen) view(w, h int) string {
 	switch i := s.menu.cursor; {
 	case i >= len(s.menu.items):
 	case s.menu.items[i].key == "premium" && s.set.NonPremium:
-		note = "▲ " + core.NonPremiumWarning
+		note = "▲ " + idioma.T(core.NonPremiumWarning)
 	case s.menu.items[i].key == "bedrock" && s.noBedrock != "":
-		note = "Para celulares, este servidor " + s.noBedrock + "."
+		note = idioma.T("Para celulares, este servidor ") + s.noBedrock + "."
 	case s.menu.items[i].key == "bedrock":
-		note = core.BedrockShort + ". " + core.BedrockAsk
+		note = idioma.T(core.BedrockShort) + ". " + idioma.T(core.BedrockAsk)
 	case s.menu.items[i].key == "white":
-		note = "Con la whitelist solo entran los jugadores que tú añadas en Jugadores."
+		note = idioma.T("Con la whitelist solo entran los jugadores que tú añadas en Jugadores.")
 	case s.menu.items[i].key == "mode":
-		note = "El modo se aplica a quien entra por primera vez."
+		note = idioma.T("El modo se aplica a quien entra por primera vez.")
 	}
 	if note == "" {
 		return s.menu.view(s.u, w, h)
@@ -229,10 +230,10 @@ func (s *settingsScreen) back() bool {
 	if s.set == s.old {
 		return false
 	}
-	s.u.push(newDialog(s.u, "Cambios sin guardar", "Has cambiado ajustes y no los has guardado.",
-		item{label: "Guardar", enter: func() tea.Cmd { s.u.pop(); return s.trySave() }},
-		item{label: "Descartar", enter: func() tea.Cmd { s.u.pop(); s.u.pop(); return nil }},
-		item{label: "Seguir editando", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+	s.u.push(newDialog(s.u, idioma.T("Cambios sin guardar"), idioma.T("Has cambiado ajustes y no los has guardado."),
+		item{label: idioma.T("Guardar"), enter: func() tea.Cmd { s.u.pop(); return s.trySave() }},
+		item{label: idioma.T("Descartar"), enter: func() tea.Cmd { s.u.pop(); s.u.pop(); return nil }},
+		item{label: idioma.T("Seguir editando"), enter: func() tea.Cmd { s.u.pop(); return nil }}))
 	return true
 }
 
@@ -245,10 +246,10 @@ func (s *settingsScreen) trySave() tea.Cmd {
 		return nil
 	}
 	if s.hasWorld && !s.creating && s.set.NonPremium != s.old.NonPremium {
-		s.u.push(newDialog(s.u, "Cambiar cuentas",
-			"Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo.",
-			item{label: "No cambiar nada", enter: func() tea.Cmd { s.u.pop(); return nil }},
-			item{label: "Hacer la copia y guardar", enter: func() tea.Cmd { s.u.pop(); return s.save(s.set) }}))
+		s.u.push(newDialog(s.u, idioma.T("Cambiar cuentas"),
+			idioma.T("Al cambiar entre premium y no premium, los jugadores pueden perder su inventario y su posición. Antes se guarda una copia del mundo."),
+			item{label: idioma.T("No cambiar nada"), enter: func() tea.Cmd { s.u.pop(); return nil }},
+			item{label: idioma.T("Hacer la copia y guardar"), enter: func() tea.Cmd { s.u.pop(); return s.save(s.set) }}))
 		return nil
 	}
 	return s.save(s.set)

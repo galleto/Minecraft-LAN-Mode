@@ -7,13 +7,16 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type quilt struct{}
 
-func (quilt) ID() string    { return "quilt" }
-func (quilt) Name() string  { return "Quilt" }
-func (quilt) About() string { return "Parecido a Fabric: usa sus mods y los propios de Quilt" }
+func (quilt) ID() string   { return "quilt" }
+func (quilt) Name() string { return "Quilt" }
+func (quilt) About() string {
+	return idioma.T("Parecido a Fabric: usa sus mods y los propios de Quilt")
+}
 
 var quiltURL = "https://meta.quiltmc.org/v3/versions"
 
@@ -38,7 +41,7 @@ func (quilt) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if d.Downloads.Server == nil {
-		return Build{}, fmt.Errorf("Mojang no publica servidor para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("Mojang no publica servidor para la versión %s"), version)
 	}
 	var loaders []struct{ Version string }
 	if err := download.JSON(ctx, quiltURL+"/loader", &loaders); err != nil {
@@ -59,7 +62,7 @@ func (quilt) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if loader == "" || len(installers) == 0 {
-		return Build{}, errors.New("Quilt no publica ahora un instalador")
+		return Build{}, errors.New(idioma.T("Quilt no publica ahora un instalador"))
 	}
 	i := installers[0]
 	return Build{

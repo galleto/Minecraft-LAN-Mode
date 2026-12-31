@@ -13,6 +13,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // remoteTest es lo que la ventana usa de una prueba.
@@ -34,8 +35,8 @@ var ( // las pruebas los sustituyen
 
 // tryCard ofrece la prueba debajo de las dos tarjetas.
 func (u *ui) tryCard() fyne.CanvasObject {
-	return card(container.NewBorder(nil, nil, nil, centerV(button(core.RemoteTry, theme.SearchIcon(), u.tryRemote)),
-		vbox(2, newLine(core.RemoteTryAsk, 16, colText, true), newLine(core.RemoteTryHelp, 13, colDim, false))))
+	return card(container.NewBorder(nil, nil, nil, centerV(button(idioma.T(core.RemoteTry), theme.SearchIcon(), u.tryRemote)),
+		vbox(2, newLine(idioma.T(core.RemoteTryAsk), 16, colText, true), newLine(idioma.T(core.RemoteTryHelp), 13, colDim, false))))
 }
 
 const tryWidth = 600
@@ -43,8 +44,8 @@ const tryWidth = 600
 // tryRemote mira la conexion y, si hay esperanza, ofrece la prueba de verdad.
 func (u *ui) tryRemote() {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := u.modal(core.RemoteTry, tryWidth, vbox(12, para(core.RemoteLooking), slim(widget.NewProgressBarInfinite())),
-		button("Cancelar", nil, func() { u.closeTop() }))
+	m := u.modal(idioma.T(core.RemoteTry), tryWidth, vbox(12, para(idioma.T(core.RemoteLooking)), slim(widget.NewProgressBarInfinite())),
+		button(idioma.T("Cancelar"), nil, func() { u.closeTop() }))
 	m.onClose = cancel
 	u.async(func() {
 		a := remoteLook(ctx)
@@ -55,11 +56,11 @@ func (u *ui) tryRemote() {
 			m.close()
 			body := vbox(12, answer(a))
 			if a.Verdict == core.RemoteNo {
-				u.modal(core.RemoteTry, tryWidth, body, button("Probar otra vez", nil, func() { u.closeTop(); u.tryRemote() }), primary("Entendido", nil, u.closeTop))
+				u.modal(idioma.T(core.RemoteTry), tryWidth, body, button(idioma.T("Probar otra vez"), nil, func() { u.closeTop(); u.tryRemote() }), primary(idioma.T("Entendido"), nil, u.closeTop))
 				return
 			}
 			body.Add(para(core.RemoteStartText()))
-			u.modal(core.RemoteTry, tryWidth, body, button("Ahora no", nil, u.closeTop), primary(core.RemoteStart, theme.MediaPlayIcon(), func() { u.closeTop(); u.runRemote() }))
+			u.modal(idioma.T(core.RemoteTry), tryWidth, body, button(idioma.T("Ahora no"), nil, u.closeTop), primary(idioma.T(core.RemoteStart), theme.MediaPlayIcon(), func() { u.closeTop(); u.runRemote() }))
 		})
 	})
 }
@@ -80,8 +81,8 @@ func answer(a core.RemoteAnswer) fyne.CanvasObject {
 // runRemote abre la prueba y enseña los enlaces hasta que termina.
 func (u *ui) runRemote() {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := u.modal(core.RemoteTry, tryWidth, vbox(12, para("Preparando la prueba…"), slim(widget.NewProgressBarInfinite())),
-		button("Cancelar", nil, func() { u.closeTop() }))
+	m := u.modal(idioma.T(core.RemoteTry), tryWidth, vbox(12, para(idioma.T("Preparando la prueba…")), slim(widget.NewProgressBarInfinite())),
+		button(idioma.T("Cancelar"), nil, func() { u.closeTop() }))
 	m.onClose = cancel
 	update := make(chan struct{}, 1)
 	changed := func() {
@@ -114,27 +115,27 @@ func (u *ui) showRemote(t remoteTest, update <-chan struct{}) {
 	result, left := container.NewStack(answer(core.RemoteResult(s))), newLine("", 13, colDim, false)
 	links := vbox(8)
 	for i, l := range s.Links {
-		name := "Copiar el enlace"
+		name := idioma.T("Copiar el enlace")
 		if len(s.Links) > 1 {
-			name = fmt.Sprintf("Copiar el enlace %d", i+1)
+			name = fmt.Sprintf(idioma.T("Copiar el enlace %d"), i+1)
 		}
 		links.Add(container.NewBorder(nil, nil, nil, button(name, theme.ContentCopyIcon(), func() {
 			u.fy.Clipboard().SetContent(l.URL)
-			u.toast("Enlace copiado", false)
+			u.toast(idioma.T("Enlace copiado"), false)
 		}), centerV(newLine(l.URL, 13, colText, false))))
 	}
-	how := core.RemoteHow
+	how := idioma.T(core.RemoteHow)
 	if len(s.Links) > 1 {
-		how += " Con que abra uno de los dos, basta."
+		how += idioma.T(" Con que abra uno de los dos, basta.")
 	}
 	steps := vbox(8, para(how), links)
 	if len(s.Links) == 1 && s.Links[0].V6 {
-		steps.Add(hint(core.RemoteNeedsV6))
+		steps.Add(hint(idioma.T(core.RemoteNeedsV6)))
 	}
-	steps.Add(hint(core.RemotePrivate))
+	steps.Add(hint(idioma.T(core.RemotePrivate)))
 	var finish *widget.Button
-	m := u.modal(core.RemoteTry, tryWidth, vbox(14, result, steps, left), func() fyne.CanvasObject {
-		finish = button("Terminar la prueba", nil, u.closeTop)
+	m := u.modal(idioma.T(core.RemoteTry), tryWidth, vbox(14, result, steps, left), func() fyne.CanvasObject {
+		finish = button(idioma.T("Terminar la prueba"), nil, u.closeTop)
 		return finish
 	}())
 	m.canClose = false // Esc no debe cortar la prueba sin querer
@@ -155,12 +156,12 @@ func (u *ui) showRemote(t remoteTest, update <-chan struct{}) {
 		}
 		if s.Ended {
 			steps.Hide()
-			left.set("La prueba terminó y la entrada quedó cerrada.", colDim)
-			finish.SetText("Cerrar")
+			left.set(idioma.T("La prueba terminó y la entrada quedó cerrada."), colDim)
+			finish.SetText(idioma.T("Cerrar"))
 			return
 		}
 		d := max(0, time.Until(s.Until)).Round(time.Second)
-		left.set(fmt.Sprintf("Se cierra sola en %d:%02d", int(d.Minutes()), int(d.Seconds())%60), colDim)
+		left.set(fmt.Sprintf(idioma.T("Se cierra sola en %d:%02d"), int(d.Minutes()), int(d.Seconds())%60), colDim)
 	}
 	draw()
 	go func() {

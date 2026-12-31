@@ -14,6 +14,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/backup"
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/world"
@@ -448,4 +449,16 @@ func TestRemoteScreen(t *testing.T) {
 	if s.ctx.Err() == nil {
 		t.Error("al salir debe cancelarse")
 	}
+}
+
+func TestSwitchLanguage(t *testing.T) {
+	defer idioma.SetEnglish(false)
+	u := newTest(t)
+	testServer(t, u)
+	u.see(t, "Crear servidor", "English")
+	for !strings.Contains(u.top().(*home).menu.items[u.top().(*home).menu.cursor].key, "language") {
+		u.press("down")
+	}
+	u.press("enter")
+	u.see(t, "Create server", "Report a problem", "Español", "move")
 }

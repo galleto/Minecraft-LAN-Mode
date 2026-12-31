@@ -10,6 +10,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // backupsTab guarda, restaura y borra copias del mundo.
@@ -25,9 +26,9 @@ type backupsTab struct {
 
 func newBackupsTab(p *serverPage) *backupsTab {
 	t := &backupsTab{p: p, rows: vbox(6), help: newLine("", 12, colDim, false)}
-	t.now = primary("Hacer una copia", theme.DocumentSaveIcon(), t.create)
+	t.now = primary(idioma.T("Hacer una copia"), theme.DocumentSaveIcon(), t.create)
 	top := card(container.NewBorder(nil, nil, nil, centerV(t.now),
-		centerV(vbox(2, newLine("Copias de seguridad del mundo", 16, colText, true), t.help))))
+		centerV(vbox(2, newLine(idioma.T("Copias de seguridad del mundo"), 16, colText, true), t.help))))
 	t.root = container.NewBorder(top, nil, nil, nil, pad(container.NewVScroll(t.rows), 12, 0))
 	return t
 }
@@ -49,15 +50,15 @@ func (t *backupsTab) load() {
 
 func (t *backupsTab) refresh(v core.Snapshot) {
 	ready := (v.State == core.Stopped || v.State == core.Running) && !v.Saving
-	help := "Se guardan en este equipo y no se borran solas"
+	help := idioma.T("Se guardan en este equipo y no se borran solas")
 	switch {
 	case v.Saving || v.State == core.Working && v.Total > 0:
-		help = "Copiando el mundo…"
+		help = idioma.T("Copiando el mundo…")
 		if v.Total > 0 {
-			help = fmt.Sprintf("Copiando el mundo… %d %%", v.Done*100/v.Total)
+			help = fmt.Sprintf(idioma.T("Copiando el mundo… %d %%"), v.Done*100/v.Total)
 		}
 	case v.State == core.Running:
-		help = "Puedes hacerla sin parar el juego"
+		help = idioma.T("Puedes hacerla sin parar el juego")
 	}
 	t.help.set(help, colDim)
 	if ready != !t.now.Disabled() {
@@ -75,14 +76,14 @@ func (t *backupsTab) refresh(v core.Snapshot) {
 	t.key = key
 	t.rows.Objects = nil
 	if len(t.list) == 0 {
-		t.rows.Add(card(hint("Todavía no hay copias. La app también hace una sola antes de cambiar de versión o de tipo.")))
+		t.rows.Add(card(hint(idioma.T("Todavía no hay copias. La app también hace una sola antes de cambiar de versión o de tipo."))))
 	}
 	if !stopped && len(t.list) > 0 {
-		t.rows.Add(notice("Detén el servidor para restaurar una copia.", colSky))
+		t.rows.Add(notice(idioma.T("Detén el servidor para restaurar una copia."), colSky))
 	}
 	for _, b := range t.list {
 		when, what := b.Label()
-		restore := button("Restaurar", theme.HistoryIcon(), func() { t.restore(b) })
+		restore := button(idioma.T("Restaurar"), theme.HistoryIcon(), func() { t.restore(b) })
 		if !stopped || b.Bad {
 			restore.Disable()
 		}
@@ -102,7 +103,7 @@ func (t *backupsTab) create() {
 			if err != nil {
 				u.fail(err)
 			} else {
-				u.toast("Copia del mundo guardada", false)
+				u.toast(idioma.T("Copia del mundo guardada"), false)
 			}
 			t.load()
 		})
@@ -110,7 +111,7 @@ func (t *backupsTab) create() {
 }
 
 func (t *backupsTab) restore(b core.Backup) {
-	t.p.u.ask("Restaurar esta copia", t.p.srv.RestoreText(b), "Restaurar", false, func() {
+	t.p.u.ask(idioma.T("Restaurar esta copia"), t.p.srv.RestoreText(b), idioma.T("Restaurar"), false, func() {
 		if err := t.p.srv.Restore(b); err != nil {
 			t.p.u.fail(err)
 			return
@@ -121,7 +122,7 @@ func (t *backupsTab) restore(b core.Backup) {
 
 func (t *backupsTab) remove(b core.Backup) {
 	when, _ := b.Label()
-	t.p.u.ask("Borrar copia", "Vas a borrar la copia del "+when+". No se puede deshacer. El mundo actual no se toca.", "Borrar la copia", true, func() {
+	t.p.u.ask(idioma.T("Borrar copia"), idioma.T("Vas a borrar la copia del ")+when+idioma.T(". No se puede deshacer. El mundo actual no se toca."), idioma.T("Borrar la copia"), true, func() {
 		if err := t.p.srv.DeleteBackup(b); err != nil {
 			t.p.u.fail(err)
 		}
@@ -149,7 +150,7 @@ func (t *panelTab) showWall(r firewall.Report) {
 	text := core.FirewallText(r)
 	t.wall.Objects = nil
 	if text != "" {
-		t.wall.Add(notice(text, colGold, container.NewHBox(button("Dejar entrar a mis amigos", nil, t.p.allowWall))))
+		t.wall.Add(notice(text, colGold, container.NewHBox(button(idioma.T("Dejar entrar a mis amigos"), nil, t.p.allowWall))))
 	}
 	visible(t.wall, text != "")
 	t.root.Refresh()
@@ -157,8 +158,8 @@ func (t *panelTab) showWall(r firewall.Report) {
 
 func (p *serverPage) allowWall() {
 	u := p.u
-	u.ask("Dejar entrar a tus amigos", core.FirewallAsk, "Dar permiso", false, func() {
-		m := u.modal("Esperando el permiso", 420, vbox(12, flush(para("Acepta el aviso del sistema para continuar.")), slim(widget.NewProgressBarInfinite())))
+	u.ask(idioma.T("Dejar entrar a tus amigos"), idioma.T(core.FirewallAsk), idioma.T("Dar permiso"), false, func() {
+		m := u.modal(idioma.T("Esperando el permiso"), 420, vbox(12, flush(para(idioma.T("Acepta el aviso del sistema para continuar."))), slim(widget.NewProgressBarInfinite())))
 		m.canClose = false
 		u.async(func() {
 			err := p.srv.AllowFirewall()
@@ -168,7 +169,7 @@ func (p *serverPage) allowWall() {
 					u.fail(err)
 					return
 				}
-				u.toast("Listo: tus amigos ya pueden entrar", false)
+				u.toast(idioma.T("Listo: tus amigos ya pueden entrar"), false)
 				p.checkWall()
 			})
 		})

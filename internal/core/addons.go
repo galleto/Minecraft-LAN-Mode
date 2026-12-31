@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -50,7 +51,7 @@ func (s *Server) AddonKinds() []provider.AddonKind {
 	return provider.AddonsFor(s.Snapshot().Provider)
 }
 
-var errNoKinds = errors.New("este tipo de servidor no usa plugins ni mods")
+var errNoKinds = idioma.Error("este tipo de servidor no usa plugins ni mods")
 
 // Addons lee las carpetas en cada llamada: tambien salen los que el usuario puso a mano.
 func (s *Server) Addons() []Addon {
@@ -92,7 +93,7 @@ type Wanted struct {
 
 // InstallAddon baja en segundo plano un complemento de Modrinth y lo que necesite.
 func (s *Server) InstallAddon(w Wanted) error {
-	return s.addonTask("Buscando "+w.Title, func(ctx context.Context) (string, error) { return s.installAddon(ctx, w) })
+	return s.addonTask(idioma.T("Buscando ")+w.Title, func(ctx context.Context) (string, error) { return s.installAddon(ctx, w) })
 }
 
 func (s *Server) installAddon(ctx context.Context, w Wanted) (string, error) {
@@ -112,12 +113,12 @@ func (s *Server) installAddon(ctx context.Context, w Wanted) (string, error) {
 		return "", err
 	}
 	if title := contentMods(files); title != "" && set.Bedrock && w.Dir == "mods" {
-		return "", fmt.Errorf("%s lo tiene que instalar cada jugador, y en Bedrock no se puede: %w para celulares", title, provider.ErrNoAddon)
+		return "", fmt.Errorf(idioma.T("%s lo tiene que instalar cada jugador, y en Bedrock no se puede: %w para celulares"), title, provider.ErrNoAddon)
 	}
 	if _, err := s.fetchNew(ctx, w.Dir, files, true); err != nil {
 		return "", err
 	}
-	message := w.Title + " está instalado."
+	message := w.Title + idioma.T(" está instalado.")
 	var extra []string
 	everyone := false
 	for _, f := range files {
@@ -127,10 +128,10 @@ func (s *Server) installAddon(ctx context.Context, w Wanted) (string, error) {
 		everyone = everyone || f.ForEveryone
 	}
 	if len(extra) > 0 {
-		message += " También se instaló lo que necesita: " + strings.Join(extra, ", ") + "."
+		message += idioma.T(" También se instaló lo que necesita: ") + strings.Join(extra, ", ") + "."
 	}
 	if everyone {
-		message += " Tus amigos también tienen que instalarlo en su Minecraft."
+		message += idioma.T(" Tus amigos también tienen que instalarlo en su Minecraft.")
 	}
 	return message, nil
 }
@@ -143,7 +144,7 @@ func (s *Server) installPending(ctx context.Context) error {
 	s.mu.Unlock()
 	if p.Pack != nil {
 		if err := s.installPack(ctx, p.Pack.ID); err != nil {
-			return fmt.Errorf("no se pudo instalar el modpack %s: %w", p.Pack.Title, err)
+			return fmt.Errorf(idioma.T("no se pudo instalar el modpack %s: %w"), p.Pack.Title, err)
 		}
 		s.mu.Lock()
 		p = s.profile
@@ -155,7 +156,7 @@ func (s *Server) installPending(ctx context.Context) error {
 	}
 	var missing []string
 	for _, w := range p.Pending {
-		s.say("Buscando " + w.Title)
+		s.say(idioma.T("Buscando ") + w.Title)
 		_, err := s.installAddon(ctx, w)
 		if err != nil && !errors.Is(err, provider.ErrNoAddon) {
 			return err
@@ -172,7 +173,7 @@ func (s *Server) installPending(ctx context.Context) error {
 		}
 	}
 	if len(missing) > 0 {
-		return errors.New("no hay versión compatible de " + strings.Join(missing, ", ") + ". Pulsa Iniciar otra vez para seguir sin eso")
+		return errors.New(idioma.T("no hay versión compatible de ") + strings.Join(missing, ", ") + idioma.T(". Pulsa Iniciar otra vez para seguir sin eso"))
 	}
 	return nil
 }
@@ -180,7 +181,7 @@ func (s *Server) installPending(ctx context.Context) error {
 // UpdateAddons pone al dia los que vinieron de Modrinth. Los que no tengan version se
 // dejan como estan y se dice cuales son.
 func (s *Server) UpdateAddons() error {
-	return s.addonTask("Buscando versiones nuevas", func(ctx context.Context) (string, error) {
+	return s.addonTask(idioma.T("Buscando versiones nuevas"), func(ctx context.Context) (string, error) {
 		v := s.Snapshot()
 		have := map[string]bool{}
 		all := s.Addons()
@@ -190,7 +191,7 @@ func (s *Server) UpdateAddons() error {
 			}
 		}
 		if len(have) == 0 {
-			return "", errors.New("solo se pueden actualizar los que instalaste desde el buscador")
+			return "", errors.New(idioma.T("solo se pueden actualizar los que instalaste desde el buscador"))
 		}
 		var old []string
 		updated := 0
@@ -198,7 +199,7 @@ func (s *Server) UpdateAddons() error {
 			if a.ID == "" {
 				continue
 			}
-			s.say("Revisando " + a.Title)
+			s.say(idioma.T("Revisando ") + a.Title)
 			files, err := provider.ResolveAddon(ctx, v.Provider, v.Version, a.Dir, a.ID, have)
 			if ctx.Err() != nil {
 				return "", ctx.Err()
@@ -216,15 +217,15 @@ func (s *Server) UpdateAddons() error {
 			}
 			updated += n
 		}
-		message := "Ya tenías todo al día."
+		message := idioma.T("Ya tenías todo al día.")
 		if updated > 0 {
-			message = fmt.Sprintf("Listo: %d archivos actualizados.", updated)
+			message = fmt.Sprintf(idioma.T("Listo: %d archivos actualizados."), updated)
 			if updated == 1 {
-				message = "Listo: 1 archivo actualizado."
+				message = idioma.T("Listo: 1 archivo actualizado.")
 			}
 		}
 		if len(old) > 0 {
-			message += " No se encontró versión para la " + v.Version + " de: " + strings.Join(old, ", ") + "."
+			message += idioma.T(" No se encontró versión para la ") + v.Version + idioma.T(" de: ") + strings.Join(old, ", ") + "."
 		}
 		return message, nil
 	})
@@ -346,7 +347,7 @@ func (s *Server) AddFile(path string) (title string, err error) {
 	}
 	name := filepath.Base(path)
 	if !provider.SafeJar(name) {
-		return "", errors.New("elige un archivo .jar")
+		return "", errors.New(idioma.T("elige un archivo .jar"))
 	}
 	kind, j := provider.AddonKind{}, jarInfo{}
 	for _, k := range kinds {
@@ -361,7 +362,7 @@ func (s *Server) AddFile(path string) (title string, err error) {
 	if !j.ok {
 		return "", j.wrong(kinds)
 	}
-	if _, err := s.begin("Añadiendo " + name); err != nil {
+	if _, err := s.begin(idioma.T("Añadiendo ") + name); err != nil {
 		return "", err
 	}
 	defer func() { s.finish("", nil) }()
@@ -420,20 +421,20 @@ func (s *Server) switchFile(dir, file string, on bool) error {
 
 func (s *Server) editAddon(a Addon) (context.Context, error) {
 	if a.Bedrock {
-		return nil, errors.New("lo necesitan los de Bedrock: para quitarlo, desactiva su entrada en Ajustes")
+		return nil, errors.New(idioma.T("lo necesitan los de Bedrock: para quitarlo, desactiva su entrada en Ajustes"))
 	}
 	if _, ok := provider.AddonKindIn(s.Snapshot().Provider, a.Dir); !ok || !provider.SafeJar(a.File) {
-		return nil, errors.New("archivo no válido")
+		return nil, errors.New(idioma.T("archivo no válido"))
 	}
-	return s.begin("Cambiando " + a.Title)
+	return s.begin(idioma.T("Cambiando ") + a.Title)
 }
 
 // RemoveAddonText explica que pasa al quitarlo.
 func (s *Server) RemoveAddonText(a Addon) string {
 	if a.Dir == "mods" && s.HasWorld() {
-		return "Los bloques y objetos que venían de " + a.Title + " desaparecerán del mundo. Antes se guarda una copia del mundo."
+		return idioma.T("Los bloques y objetos que venían de ") + a.Title + idioma.T(" desaparecerán del mundo. Antes se guarda una copia del mundo.")
 	}
-	return "Se borrará " + a.Title + " de este servidor. Su configuración se conserva por si lo vuelves a instalar."
+	return idioma.T("Se borrará ") + a.Title + idioma.T(" de este servidor. Su configuración se conserva por si lo vuelves a instalar.")
 }
 
 // RemoveAddon lo borra en segundo plano. Con mods, copia antes el mundo.
@@ -447,18 +448,18 @@ func (s *Server) RemoveAddon(a Addon) error {
 }
 
 func (s *Server) removeAddon(ctx context.Context, a Addon) (string, error) {
-	message := a.Title + " ya no está en el servidor."
+	message := a.Title + idioma.T(" ya no está en el servidor.")
 	if a.Dir == "mods" && s.HasWorld() {
-		s.say("Copiando el mundo")
-		path, err := s.backupWorld(ctx, "antes de quitar un mod")
+		s.say(idioma.T("Copiando el mundo"))
+		path, err := s.backupWorld(ctx, idioma.T("antes de quitar un mod"))
 		if err != nil {
-			return "", fmt.Errorf("no se quitó porque falló la copia del mundo: %w", err)
+			return "", fmt.Errorf(idioma.T("no se quitó porque falló la copia del mundo: %w"), err)
 		}
-		message += " Copia del mundo: " + path
+		message += idioma.T(" Copia del mundo: ") + path
 	}
 	path := s.addonPath(filepath.Join(s.dir, a.Dir), a.File)
 	if path == "" {
-		return "", errors.New("ese archivo ya no está")
+		return "", errors.New(idioma.T("ese archivo ya no está"))
 	}
 	if err := os.Remove(path); err != nil {
 		return "", err
@@ -476,7 +477,7 @@ func Count(n int) string {
 	case n >= 1_000_000:
 		return fmt.Sprintf("%d M", n/1_000_000)
 	case n >= 1000:
-		return fmt.Sprintf("%d mil", n/1000)
+		return fmt.Sprintf(idioma.T("%d mil"), n/1000)
 	}
 	return fmt.Sprint(n)
 }
@@ -498,9 +499,9 @@ var jarMarks = []struct{ file, what string }{
 
 func (j jarInfo) wrong(kinds []provider.AddonKind) error {
 	if j.forWhat != "" {
-		return fmt.Errorf("es %s, y este servidor usa otro tipo", j.forWhat)
+		return fmt.Errorf(idioma.T("es %s, y este servidor usa otro tipo"), j.forWhat)
 	}
-	return fmt.Errorf("ese archivo no parece un %s de Minecraft", kinds[0].Name)
+	return fmt.Errorf(idioma.T("ese archivo no parece un %s de Minecraft"), kinds[0].Name)
 }
 
 var (
@@ -516,11 +517,11 @@ func readJar(path string, kind provider.AddonKind) (jarInfo, error) {
 		return jarInfo{}, err
 	}
 	if !st.Mode().IsRegular() || st.Size() > maxAddon {
-		return jarInfo{}, errors.New("ese archivo no se puede usar")
+		return jarInfo{}, errors.New(idioma.T("ese archivo no se puede usar"))
 	}
 	z, err := zip.OpenReader(path)
 	if err != nil {
-		return jarInfo{}, errors.New("el archivo .jar está dañado o incompleto")
+		return jarInfo{}, errors.New(idioma.T("el archivo .jar está dañado o incompleto"))
 	}
 	defer z.Close()
 	inside := map[string]*zip.File{}
@@ -540,7 +541,7 @@ func readJar(path string, kind provider.AddonKind) (jarInfo, error) {
 	}
 	for _, m := range jarMarks {
 		if inside[m.file] != nil {
-			return jarInfo{forWhat: m.what}, nil
+			return jarInfo{forWhat: idioma.T(m.what)}, nil
 		}
 	}
 	return jarInfo{}, nil

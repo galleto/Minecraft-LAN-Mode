@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -74,6 +75,7 @@ func Open(dataDir string) (*App, []error, error) {
 	if err := os.MkdirAll(a.serversDir(), 0o755); err != nil {
 		return nil, nil, err
 	}
+	a.loadLanguage()
 	entries, err := os.ReadDir(a.serversDir())
 	if err != nil {
 		return nil, nil, err
@@ -93,7 +95,7 @@ func Open(dataDir string) (*App, []error, error) {
 			err = json.Unmarshal(b, &p)
 		}
 		if err != nil {
-			warnings = append(warnings, fmt.Errorf("no se pudo leer el servidor %q: %w", e.Name(), err))
+			warnings = append(warnings, fmt.Errorf(idioma.T("no se pudo leer el servidor %q: %w"), e.Name(), err))
 			continue
 		}
 		a.servers = append(a.servers, newServer(a, e.Name(), dir, p))
@@ -158,7 +160,7 @@ func (a *App) Create(o CreateOptions) (*Server, error) {
 // archivos antes de que el servidor exista para la app; si falla, no queda nada.
 func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, error) {
 	if !o.AcceptEULA {
-		return nil, errors.New("para crear un servidor tienes que aceptar la EULA de Minecraft: " + config.EULAURL)
+		return nil, errors.New(idioma.T("para crear un servidor tienes que aceptar la EULA de Minecraft: ") + config.EULAURL)
 	}
 	o.Name = strings.TrimSpace(o.Name)
 	if err := o.Settings.Validate(); err != nil {
@@ -168,7 +170,7 @@ func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, er
 		return nil, err
 	}
 	if o.Version == "" {
-		return nil, errors.New("falta elegir la versión de Minecraft")
+		return nil, errors.New(idioma.T("falta elegir la versión de Minecraft"))
 	}
 	if why := BedrockReason(o.Provider, o.Version); o.Bedrock && why != "" {
 		return nil, errors.New("Bedrock " + why)
@@ -178,10 +180,10 @@ func (a *App) create(o *CreateOptions, fill func(dir string) error) (*Server, er
 			return nil, errors.New(why)
 		}
 		if fill != nil {
-			return nil, errors.New("un mundo de Java no se puede abrir en un servidor solo de Bedrock")
+			return nil, errors.New(idioma.T("un mundo de Java no se puede abrir en un servidor solo de Bedrock"))
 		}
 		if o.Gamemode == "spectator" {
-			return nil, errors.New("Bedrock no permite empezar como espectador")
+			return nil, errors.New(idioma.T("Bedrock no permite empezar como espectador"))
 		}
 		o.NonPremium = false // siempre con cuenta de Microsoft
 	}
@@ -271,7 +273,7 @@ func (a *App) Shutdown(timeout time.Duration) error {
 			for _, s := range servers {
 				s.Kill()
 			}
-			return errors.New("un servidor no respondió a tiempo y se cerró a la fuerza; puede haberse perdido el último progreso")
+			return errors.New(idioma.T("un servidor no respondió a tiempo y se cerró a la fuerza; puede haberse perdido el último progreso"))
 		}
 	}
 	return nil

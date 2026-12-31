@@ -13,6 +13,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/doorman"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -42,9 +43,9 @@ const (
 // FarAskText explica que pasara al abrir.
 func FarAskText() string {
 	if firewall.NeedsPermission() {
-		return farAsk + " Tu sistema te pedirá permiso."
+		return idioma.T(farAsk) + idioma.T(" Tu sistema te pedirá permiso.")
 	}
-	return farAsk
+	return idioma.T(farAsk)
 }
 
 type farEntry interface {
@@ -67,10 +68,10 @@ func (s *Server) OpenFar(admin []string) error {
 	switch {
 	case !s.profile.Remote:
 		s.mu.Unlock()
-		return errors.New("este servidor es solo para tu red")
+		return errors.New(idioma.T("este servidor es solo para tu red"))
 	case s.state != Running:
 		s.mu.Unlock()
-		return errors.New("el servidor tiene que estar en línea")
+		return errors.New(idioma.T("el servidor tiene que estar en línea"))
 	case s.farStop != nil:
 		s.mu.Unlock()
 		return nil
@@ -130,11 +131,11 @@ func (s *Server) OpenFar(admin []string) error {
 	s.changed()
 	switch {
 	case late:
-		return errors.New("la entrada no se abrió: se canceló o el servidor se apagó")
+		return errors.New(idioma.T("la entrada no se abrió: se canceló o el servidor se apagó"))
 	case errors.Is(err, cookieremote.ErrVPN):
-		return errors.New("apaga tu VPN y vuelve a intentarlo")
+		return errors.New(idioma.T("apaga tu VPN y vuelve a intentarlo"))
 	case errors.Is(err, cookieremote.ErrNoV6):
-		return errors.New("tu internet no tiene IPv6, y por ahora solo se puede entrar por ahí. Pregunta a tu compañía si te la puede activar")
+		return errors.New(idioma.T("tu internet no tiene IPv6, y por ahora solo se puede entrar por ahí. Pregunta a tu compañía si te la puede activar"))
 	}
 	return err
 }
@@ -201,7 +202,7 @@ func (s *Server) farPort() (int, error) {
 		port++
 	}
 	if port > 65535 {
-		return 0, errors.New("no hay un puerto libre para la entrada")
+		return 0, errors.New(idioma.T("no hay un puerto libre para la entrada"))
 	}
 	if port == p.FarPort {
 		return port, nil
@@ -218,12 +219,12 @@ func FarInvite(v Snapshot) string {
 		return FarBedrockInvite(v)
 	}
 	return javaInvite("", net.JoinHostPort(v.FarAddress, strconv.Itoa(v.FarPort)), v.Version,
-		"Si dice que no estás en la lista, avísame: me sale tu nombre para aceptarte.\nNo compartas la dirección: es la de mi casa.")
+		idioma.T("Si dice que no estás en la lista, avísame: me sale tu nombre para aceptarte.\nNo compartas la dirección: es la de mi casa."))
 }
 
 // FarBedrockInvite es para quien juega en Bedrock, tambien si el servidor es de Java.
 func FarBedrockInvite(v Snapshot) string {
-	return fmt.Sprintf(`¡Entra a mi servidor de Minecraft Bedrock!
+	return fmt.Sprintf(idioma.T(`¡Entra a mi servidor de Minecraft Bedrock!
 
 %s2. Mándame tu nombre de Xbox para ponerte en la lista. Cópialo de tu perfil: importan los espacios y los números del final.
 3. En Minecraft: Jugar > Servidores > Agregar servidor.
@@ -231,22 +232,22 @@ Dirección: %s
 Puerto: %d
 
 Si no te deja entrar, avísame: me sale tu nombre para aceptarte.
-No compartas la dirección: es la de mi casa.`, farFirst, v.FarAddress, v.FarPort)
+No compartas la dirección: es la de mi casa.`), idioma.T(farFirst), v.FarAddress, v.FarPort)
 }
 
 func personalInvite(name, address, version string) string {
-	return javaInvite(name, address, version, "Esta dirección es solo para ti y solo sirve con el nombre "+name+". No se la pases a nadie: con ella entrarían como si fueras tú.")
+	return javaInvite(name, address, version, idioma.T("Esta dirección es solo para ti y solo sirve con el nombre ")+name+idioma.T(". No se la pases a nadie: con ella entrarían como si fueras tú."))
 }
 
 func javaInvite(name, address, version, end string) string {
 	if name != "" {
 		name = ", " + name
 	}
-	return fmt.Sprintf(`¡Entra a mi servidor de Minecraft Java%s!
+	return fmt.Sprintf(idioma.T(`¡Entra a mi servidor de Minecraft Java%s!
 
 %s2. Abre Minecraft Java %s.
 3. Multijugador > Añadir servidor, y pega esta dirección completa:
 %s
 
-%s`, name, farFirst, version, address, end)
+%s`), name, idioma.T(farFirst), version, address, end)
 }

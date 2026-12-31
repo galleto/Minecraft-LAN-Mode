@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Quien puede entrar: la lista (whitelist), quien toco la puerta sin estar en ella y a quien
@@ -47,11 +48,11 @@ type Knock struct {
 
 // KnockText lo cuenta en una linea.
 func KnockText(k Knock) string {
-	from := "desde tu red"
+	from := idioma.T("desde tu red")
 	if k.Far {
-		from = "desde internet"
+		from = idioma.T("desde internet")
 	}
-	return "Intentó entrar " + from + " a las " + k.At.Format("15:04")
+	return idioma.T("Intentó entrar ") + from + idioma.T(" a las ") + k.At.Format("15:04")
 }
 
 // Allowed es alguien de la lista.
@@ -242,10 +243,10 @@ func (s *Server) block(name string) error {
 		return err
 	}
 	if !set.Whitelist {
-		return errors.New("para bloquear a " + name + " enciende antes la whitelist")
+		return errors.New(idioma.T("para bloquear a ") + name + idioma.T(" enciende antes la whitelist"))
 	}
 	if s.Snapshot().State != Running {
-		return errors.New("el servidor tiene que estar en línea")
+		return errors.New(idioma.T("el servidor tiene que estar en línea"))
 	}
 	list, err := s.Allowed()
 	if err != nil {
@@ -281,20 +282,20 @@ func (s *Server) checkFar(name, key string) (why string) {
 	const stranger = "Todavía no estás en la lista de este servidor.\n\nEl dueño ya puede ver que quieres entrar. Cuando te acepte, te mandará una dirección solo para ti."
 	switch {
 	case name == "" && owner == "":
-		return stranger
+		return idioma.T(stranger)
 	case name == "":
 		return ""
 	case CheckPlayerName(name) != nil || name[0] == '.':
-		return "Ese nombre no sirve para este servidor."
+		return idioma.T("Ese nombre no sirve para este servidor.")
 	case owner == "":
 		if s.knock(Knock{Name: name, Far: true}) {
 			go s.changed()
 		}
-		return stranger
+		return idioma.T(stranger)
 	case owner != name:
-		return "Esta dirección es solo para " + owner + ". Entra con ese nombre, igual de mayúsculas, o pide la tuya."
+		return idioma.T("Esta dirección es solo para ") + owner + idioma.T(". Entra con ese nombre, igual de mayúsculas, o pide la tuya.")
 	case isOp(s.dir, name):
-		return "Con cuentas no premium, un admin solo puede entrar desde la casa."
+		return idioma.T("Con cuentas no premium, un admin solo puede entrar desde la casa.")
 	}
 	return ""
 }
@@ -304,7 +305,7 @@ func (s *Server) checkFar(name, key string) (why string) {
 func (s *Server) FriendInvite(name string) (string, error) {
 	v := s.Snapshot()
 	if v.FarAddress == "" {
-		return "", errors.New("abre antes la entrada, en Panel")
+		return "", errors.New(idioma.T("abre antes la entrada, en Panel"))
 	}
 	if name != "" && name[0] == '.' {
 		return FarBedrockInvite(v), nil
@@ -317,10 +318,10 @@ func (s *Server) FriendInvite(name string) (string, error) {
 		return "", err
 	}
 	if !slices.ContainsFunc(list, func(e Allowed) bool { return e.Name == name }) {
-		return "", fmt.Errorf("agrega antes a %s a tu lista", name)
+		return "", fmt.Errorf(idioma.T("agrega antes a %s a tu lista"), name)
 	}
 	if isOp(s.dir, name) {
-		return "", fmt.Errorf("%s es admin, y con cuentas no premium los admins solo entran desde tu casa. Quítale el admin para invitarlo", name)
+		return "", fmt.Errorf(idioma.T("%s es admin, y con cuentas no premium los admins solo entran desde tu casa. Quítale el admin para invitarlo"), name)
 	}
 	s.mu.Lock()
 	p := s.profile
@@ -348,7 +349,7 @@ func readList[T any](path string) ([]T, error) {
 		err = json.Unmarshal(b, &list)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("no se pudo leer %s: %w", filepath.Base(path), err)
+		return nil, fmt.Errorf(idioma.T("no se pudo leer %s: %w"), filepath.Base(path), err)
 	}
 	return list, nil
 }

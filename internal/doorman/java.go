@@ -4,15 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
-var errOdd = errors.New("no habla como Minecraft")
+var errOdd = idioma.Error("no habla como Minecraft")
 
 // java lee la presentacion: a que direccion llama y, si quiere entrar, su nombre.
 func (d *Doorman) java(c net.Conn) {

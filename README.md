@@ -2,6 +2,8 @@
 
 ![CraftEnCasa](docs/capturas/portada.png)
 
+**Español** · [English](README.en.md)
+
 ### ¿Quieres montar un servidor en casa para jugar con tus amigos? Aquí está la solución.
 
 Abre la app, pulsa **Crear e iniciar** y listo: tus amigos entran desde la misma red o, en pruebas, desde su casa.<br>
@@ -33,6 +35,7 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 | **Trae tu mundo** | Importa tu partida de un jugador con tu inventario y tu posición. |
 | **Tu mundo, a salvo** | Copias de seguridad sin parar el juego, y también antes de cada cambio delicado. |
 | **Todo a mano** | Consola en vivo, jugadores, admins, whitelist y ajustes en una sola ventana. |
+| **En español e inglés** | Abre en español, y con **English**, abajo a la izquierda, cambias de idioma. |
 
 ## Descargar
 

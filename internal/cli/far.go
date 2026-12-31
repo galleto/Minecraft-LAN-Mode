@@ -9,6 +9,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type farMsg struct{ err error }
@@ -16,13 +17,13 @@ type farMsg struct{ err error }
 func farState(u *ui, v core.Snapshot) string {
 	switch {
 	case v.FarBusy:
-		return u.spin() + " " + core.FarBusy
+		return u.spin() + " " + idioma.T(core.FarBusy)
 	case v.FarAddress != "" && v.FarPersonal:
-		return "entrada abierta: copia la invitación de cada amigo en Jugadores"
+		return idioma.T("entrada abierta: copia la invitación de cada amigo en Jugadores")
 	case v.FarAddress != "":
-		return u.th.Selected.Render(v.FarAddress) + fmt.Sprintf("  puerto %d", v.FarPort)
+		return u.th.Selected.Render(v.FarAddress) + fmt.Sprintf(idioma.T("  puerto %d"), v.FarPort)
 	}
-	return "entrada cerrada"
+	return idioma.T("entrada cerrada")
 }
 
 // farRows abre y cierra la entrada para los de fuera.
@@ -32,18 +33,18 @@ func (s *serverScreen) farRows(v core.Snapshot) []item {
 	case !v.Remote || v.State != core.Running:
 		return nil
 	case v.FarBusy:
-		return []item{{key: "far", label: "Cancelar la entrada", enter: shut}}
+		return []item{{key: "far", label: idioma.T("Cancelar la entrada"), enter: shut}}
 	case v.FarPersonal && v.FarAddress != "":
-		return append(s.phoneRow(v), item{key: "far", label: core.FarClose, enter: shut})
+		return append(s.phoneRow(v), item{key: "far", label: idioma.T(core.FarClose), enter: shut})
 	case v.FarAddress != "":
-		return append([]item{{key: "invite", label: "Copiar invitación", value: "para tus amigos de lejos", enter: func() tea.Cmd {
-			return tea.Batch(tea.SetClipboard(core.FarInvite(v)), s.u.notify("Invitación enviada al portapapeles. "+core.FarSecret, false))
-		}}}, append(s.phoneRow(v), item{key: "far", label: core.FarClose, enter: shut})...)
+		return append([]item{{key: "invite", label: idioma.T("Copiar invitación"), value: idioma.T("para tus amigos de lejos"), enter: func() tea.Cmd {
+			return tea.Batch(tea.SetClipboard(core.FarInvite(v)), s.u.notify(idioma.T("Invitación enviada al portapapeles. ")+idioma.T(core.FarSecret), false))
+		}}}, append(s.phoneRow(v), item{key: "far", label: idioma.T(core.FarClose), enter: shut})...)
 	}
-	return []item{{key: "far", label: "Dejar entrar a los de lejos", value: "abre la entrada desde internet", enter: func() tea.Cmd {
-		s.u.push(newDialog(s.u, core.FarTitle, core.FarAskText()+" "+core.FarList,
-			item{label: core.FarOpen, enter: func() tea.Cmd { s.u.pop(); return s.openFar() }},
-			item{label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+	return []item{{key: "far", label: idioma.T("Dejar entrar a los de lejos"), value: idioma.T("abre la entrada desde internet"), enter: func() tea.Cmd {
+		s.u.push(newDialog(s.u, idioma.T(core.FarTitle), core.FarAskText()+" "+idioma.T(core.FarList),
+			item{label: idioma.T(core.FarOpen), enter: func() tea.Cmd { s.u.pop(); return s.openFar() }},
+			item{label: idioma.T("Volver"), enter: func() tea.Cmd { s.u.pop(); return nil }}))
 		return nil
 	}}}
 }
@@ -66,7 +67,7 @@ func (s *serverScreen) phoneRow(v core.Snapshot) []item {
 	if v.Pure() || v.Bedrock == 0 {
 		return nil
 	}
-	return []item{{key: "phones", label: "Copiar invitación de Bedrock", value: "celular, tablet o Windows", enter: func() tea.Cmd {
-		return tea.Batch(tea.SetClipboard(core.FarBedrockInvite(v)), s.u.notify("Invitación enviada al portapapeles. "+core.FarSecret, false))
+	return []item{{key: "phones", label: idioma.T("Copiar invitación de Bedrock"), value: idioma.T("celular, tablet o Windows"), enter: func() tea.Cmd {
+		return tea.Batch(tea.SetClipboard(core.FarBedrockInvite(v)), s.u.notify(idioma.T("Invitación enviada al portapapeles. ")+idioma.T(core.FarSecret), false))
 	}}}
 }

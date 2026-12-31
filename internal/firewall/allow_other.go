@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Helper solo hace falta en Windows.
@@ -25,7 +27,7 @@ func allow(ctx context.Context, t Target) error {
 		return ErrDenied
 	}
 	if lines := strings.Fields(string(out)); len(lines) > 0 {
-		return errors.New("no se pudo cambiar el firewall: " + strings.Join(lines, " "))
+		return errors.New(idioma.T("no se pudo cambiar el firewall: ") + strings.Join(lines, " "))
 	}
-	return errors.New("no se pudo cambiar el firewall: " + err.Error())
+	return errors.New(idioma.T("no se pudo cambiar el firewall: ") + err.Error())
 }

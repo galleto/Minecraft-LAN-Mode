@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 func hasUFW() bool {
@@ -55,7 +57,7 @@ func check(ctx context.Context, t Target) Report {
 // Command es la orden que abre el puerto, para ejecutarla con sudo.
 func Command(t Target) ([]string, error) {
 	if t.Subnet == "" {
-		return nil, errors.New("conecta este equipo al WiFi o por cable y vuelve a intentarlo")
+		return nil, errors.New(idioma.T("conecta este equipo al WiFi o por cable y vuelve a intentarlo"))
 	}
 	if hasUFW() {
 		return ufwAllow(t), nil
@@ -63,7 +65,7 @@ func Command(t Target) ([]string, error) {
 	if zone, ok := firewalldZone(context.Background(), t.Iface); ok {
 		return firewalldAllow(t, zone), nil
 	}
-	return nil, errors.New("no se reconoce el firewall de este equipo")
+	return nil, errors.New(idioma.T("no se reconoce el firewall de este equipo"))
 }
 
 func elevated(t Target) ([]string, error) {
@@ -72,7 +74,7 @@ func elevated(t Target) ([]string, error) {
 		return nil, err
 	}
 	if _, err := exec.LookPath("pkexec"); err != nil {
-		return nil, errors.New("falta pkexec para pedir permiso; escribe en una terminal: " + Shell(t))
+		return nil, errors.New(idioma.T("falta pkexec para pedir permiso; escribe en una terminal: ") + Shell(t))
 	}
 	return append([]string{"pkexec"}, argv...), nil
 }

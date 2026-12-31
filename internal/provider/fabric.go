@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type fabric struct{}
@@ -16,7 +17,7 @@ type fabric struct{}
 func (fabric) ID() string   { return "fabric" }
 func (fabric) Name() string { return "Fabric" }
 func (fabric) About() string {
-	return "El más ligero. Lo usan muchos mods modernos y se actualiza rápido"
+	return idioma.T("El más ligero. Lo usan muchos mods modernos y se actualiza rápido")
 }
 
 var fabricURL = "https://meta.fabricmc.net/v2/versions"
@@ -39,7 +40,7 @@ func (fabric) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if d.Downloads.Server == nil {
-		return Build{}, fmt.Errorf("Mojang no publica servidor para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("Mojang no publica servidor para la versión %s"), version)
 	}
 	var loaders []struct {
 		Loader struct {
@@ -51,7 +52,7 @@ func (fabric) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if len(loaders) == 0 {
-		return Build{}, fmt.Errorf("no hay Fabric para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("no hay Fabric para la versión %s"), version)
 	}
 	loader := loaders[0].Loader.Version
 	for _, l := range loaders {
@@ -87,7 +88,7 @@ func (fabric) Resolve(ctx context.Context, version string) (Build, error) {
 			JavaMajor: d.JavaVersion.MajorVersion,
 		}, nil
 	}
-	return Build{}, errors.New("Fabric no ofrece ahora ningún instalador estable")
+	return Build{}, errors.New(idioma.T("Fabric no ofrece ahora ningún instalador estable"))
 }
 
 // addToZip añade un archivo de texto a un .jar.

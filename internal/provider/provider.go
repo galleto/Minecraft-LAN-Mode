@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type Version struct {
@@ -57,10 +58,10 @@ type Style struct {
 
 func Styles() []Style {
 	return []Style{
-		{"normal", "Minecraft normal", "El de siempre, sin nada añadido", "Tus amigos entran con su Minecraft tal cual, y el mundo se puede llevar a cualquier otro tipo.", []string{"vanilla"}},
-		{"plugins", "Con plugins", "Comandos, protecciones, minijuegos…", "Tus amigos entran con su Minecraft tal cual: los plugins solo están en el servidor. Si después los quitas, el mundo sigue abriendo.", []string{"paper", "purpur"}},
-		{"mods", "Con mods", "Criaturas, bloques y máquinas nuevas", "Tus amigos necesitan instalar los mismos mods en su Minecraft, con el mismo tipo. Si después quitas un mod, sus bloques y criaturas desaparecen del mundo.", []string{"fabric", "neoforge", "forge", "quilt"}},
-		{"both", "Plugins y mods", "Las dos cosas. Para quien ya sabe", "Tus amigos necesitan los mismos mods. Mezclar plugins y mods puede dar errores: haz copias del mundo.", []string{"arclight"}},
+		{"normal", idioma.T("Minecraft normal"), idioma.T("El de siempre, sin nada añadido"), idioma.T("Tus amigos entran con su Minecraft tal cual, y el mundo se puede llevar a cualquier otro tipo."), []string{"vanilla"}},
+		{"plugins", idioma.T("Con plugins"), idioma.T("Comandos, protecciones, minijuegos…"), idioma.T("Tus amigos entran con su Minecraft tal cual: los plugins solo están en el servidor. Si después los quitas, el mundo sigue abriendo."), []string{"paper", "purpur"}},
+		{"mods", idioma.T("Con mods"), idioma.T("Criaturas, bloques y máquinas nuevas"), idioma.T("Tus amigos necesitan instalar los mismos mods en su Minecraft, con el mismo tipo. Si después quitas un mod, sus bloques y criaturas desaparecen del mundo."), []string{"fabric", "neoforge", "forge", "quilt"}},
+		{"both", idioma.T("Plugins y mods"), idioma.T("Las dos cosas. Para quien ya sabe"), idioma.T("Tus amigos necesitan los mismos mods. Mezclar plugins y mods puede dar errores: haz copias del mundo."), []string{"arclight"}},
 	}
 }
 
@@ -80,5 +81,5 @@ func Get(id string) (Provider, error) {
 			return p, nil
 		}
 	}
-	return nil, fmt.Errorf("tipo de servidor desconocido: %q", id)
+	return nil, fmt.Errorf(idioma.T("tipo de servidor desconocido: %q"), id)
 }

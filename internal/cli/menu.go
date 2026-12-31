@@ -8,6 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // item es una fila de menu. Con step, las flechas izquierda y derecha cambian su valor.
@@ -141,11 +143,11 @@ func (m *menu) update(msg tea.Msg) tea.Cmd {
 func (m *menu) view(u *ui, w, h int) string {
 	var head []string
 	if m.search != nil {
-		head = append(head, u.th.Dim.Render("Buscar: ")+m.input.View(), "")
+		head = append(head, u.th.Dim.Render(idioma.T("Buscar: "))+m.input.View(), "")
 	}
 	list := m.shown()
 	if len(list) == 0 && m.query() != "" {
-		return strings.Join(append(head, u.th.Dim.Render("No hay resultados con «"+m.query()+"». Esc borra la búsqueda.")), "\n")
+		return strings.Join(append(head, u.th.Dim.Render(idioma.T("No hay resultados con «")+m.query()+idioma.T("». Esc borra la búsqueda."))), "\n")
 	}
 
 	labelW := 0
@@ -200,13 +202,13 @@ func window(u *ui, lines []string, selected, h int) []string {
 	from := min(max(0, selected-h/2), len(lines)-h)
 	above, below := "", ""
 	if from > 0 {
-		above = u.th.Dim.Render(fmt.Sprintf("  ↑ %d más", from))
+		above = u.th.Dim.Render(fmt.Sprintf(idioma.T("  ↑ %d más"), from))
 	}
 	if rest := len(lines) - from - h; rest > 0 {
-		below = u.th.Dim.Render(fmt.Sprintf("  ↓ %d más", rest))
+		below = u.th.Dim.Render(fmt.Sprintf(idioma.T("  ↓ %d más"), rest))
 	}
 	if above == "" {
-		return append(append([]string{}, lines[:h+1]...), u.th.Dim.Render(fmt.Sprintf("  ↓ %d más", len(lines)-h-1)))
+		return append(append([]string{}, lines[:h+1]...), u.th.Dim.Render(fmt.Sprintf(idioma.T("  ↓ %d más"), len(lines)-h-1)))
 	}
 	return append(append([]string{above}, lines[from:from+h]...), below)
 }

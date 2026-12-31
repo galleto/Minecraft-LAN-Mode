@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Una prueba abre una pagina que no enseña nada del equipo. Si a alguien le abre desde
@@ -59,7 +61,7 @@ type Test struct {
 // Start abre la prueba. ctx solo limita la preparacion; despues manda Life o Close.
 func Start(ctx context.Context, opts Options) (*Test, error) {
 	if opts.Life <= 0 || opts.Life > maxLife {
-		return nil, errors.New("duración no válida")
+		return nil, errors.New(idioma.T("duración no válida"))
 	}
 	// Se elige el puerto sin escuchar todavia: Windows preguntaria antes de tiempo.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -101,8 +103,8 @@ func Start(ctx context.Context, opts Options) (*Test, error) {
 }
 
 var (
-	ErrVPN   = errors.New("hay una VPN encendida")
-	ErrNoWay = errors.New("no hay ningún camino que probar")
+	ErrVPN   = idioma.Error("hay una VPN encendida")
+	ErrNoWay = idioma.Error("no hay ningún camino que probar")
 )
 
 func (t *Test) gates(ctx context.Context, port uint16) {

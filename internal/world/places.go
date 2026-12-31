@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Place es una carpeta, un mundo o un .zip que se puede abrir.
@@ -35,30 +37,30 @@ func Places(extra ...Place) []Place {
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "windows":
-		add(filepath.Join(os.Getenv("APPDATA"), ".minecraft", "saves"), "Mis mundos de Minecraft")
+		add(filepath.Join(os.Getenv("APPDATA"), ".minecraft", "saves"), idioma.T("Mis mundos de Minecraft"))
 		for c := 'D'; c <= 'Z'; c++ {
-			add(string(c)+`:\`, "Disco o USB "+string(c)+":")
+			add(string(c)+`:\`, idioma.T("Disco o USB ")+string(c)+":")
 		}
 	case "darwin":
-		add(filepath.Join(home, "Library", "Application Support", "minecraft", "saves"), "Mis mundos de Minecraft")
+		add(filepath.Join(home, "Library", "Application Support", "minecraft", "saves"), idioma.T("Mis mundos de Minecraft"))
 		vols, _ := filepath.Glob("/Volumes/*")
 		for _, v := range vols {
-			add(v, "Disco o USB: "+filepath.Base(v))
+			add(v, idioma.T("Disco o USB: ")+filepath.Base(v))
 		}
 	default:
-		add(filepath.Join(home, ".minecraft", "saves"), "Mis mundos de Minecraft")
+		add(filepath.Join(home, ".minecraft", "saves"), idioma.T("Mis mundos de Minecraft"))
 		user := filepath.Base(home)
 		for _, pattern := range []string{"/run/media/" + user + "/*", "/media/" + user + "/*", "/mnt/*"} {
 			vols, _ := filepath.Glob(pattern)
 			for _, v := range vols {
-				add(v, "Disco o USB: "+filepath.Base(v))
+				add(v, idioma.T("Disco o USB: ")+filepath.Base(v))
 			}
 		}
 	}
-	for _, d := range []string{"Downloads", "Descargas"} {
-		add(filepath.Join(home, d), "Descargas")
+	for _, d := range []string{"Downloads", idioma.T("Descargas")} {
+		add(filepath.Join(home, d), idioma.T("Descargas"))
 	}
-	add(home, "Carpeta personal")
+	add(home, idioma.T("Carpeta personal"))
 	return out
 }
 

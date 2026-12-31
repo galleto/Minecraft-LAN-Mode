@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 )
 
@@ -72,16 +73,16 @@ func newConsoleView(u *ui, s *core.Server, detach func()) *consoleView {
 	c.list.HideSeparators = true
 	c.list.OnSelected = func(widget.ListItemID) { c.list.UnselectAll() }
 
-	c.latest = primary("Ver lo último", theme.MoveDownIcon(), func() { c.list.ScrollToBottom(); c.latest.Hide() })
+	c.latest = primary(idioma.T("Ver lo último"), theme.MoveDownIcon(), func() { c.list.ScrollToBottom(); c.latest.Hide() })
 	c.latest.Hide()
-	c.empty = container.NewCenter(newLine("Aquí saldrán los mensajes cuando inicies el servidor", 14, colDim, false))
+	c.empty = container.NewCenter(newLine(idioma.T("Aquí saldrán los mensajes cuando inicies el servidor"), 14, colDim, false))
 	c.empty.Objects[0].(*line).fixed = true
 
-	c.input = newHistoryEntry("Escribe un comando y pulsa Enter, por ejemplo: time set day", c.run)
-	c.send = primary("Enviar", theme.MailSendIcon(), func() { c.run(c.input.Text) })
+	c.input = newHistoryEntry(idioma.T("Escribe un comando y pulsa Enter, por ejemplo: time set day"), c.run)
+	c.send = primary(idioma.T("Enviar"), theme.MailSendIcon(), func() { c.run(c.input.Text) })
 
 	bar := hbox(6)
-	for _, q := range [][2]string{{"Día", "time set day"}, {"Noche", "time set night"}, {"Sin lluvia", "weather clear"}, {"Guardar mundo", "save-all"}} {
+	for _, q := range [][2]string{{idioma.T("Día"), "time set day"}, {idioma.T("Noche"), "time set night"}, {idioma.T("Sin lluvia"), "weather clear"}, {idioma.T("Guardar mundo"), "save-all"}} {
 		if q[1] == "save-all" && s.Snapshot().Pure() {
 			continue // Bedrock guarda solo y no tiene ese comando
 		}
@@ -89,10 +90,10 @@ func newConsoleView(u *ui, s *core.Server, detach func()) *consoleView {
 		c.quick = append(c.quick, b)
 		bar.Add(b)
 	}
-	copyAll := widget.NewButtonWithIcon("Copiar todo", theme.ContentCopyIcon(), c.copyAll)
+	copyAll := widget.NewButtonWithIcon(idioma.T("Copiar todo"), theme.ContentCopyIcon(), c.copyAll)
 	right := hbox(6, copyAll)
 	if detach != nil {
-		right.Add(button("Abrir en otra ventana", theme.ViewFullScreenIcon(), detach))
+		right.Add(button(idioma.T("Abrir en otra ventana"), theme.ViewFullScreenIcon(), detach))
 	}
 	list := container.New(onResize{c.fit}, container.NewThemeOverride(c.list, bare{lanTheme{}}))
 	screen := container.NewStack(box(rgb(0x0D110D), 12), pad(list, 10, 12), c.empty,
@@ -247,7 +248,7 @@ func (c *consoleView) copyAll() {
 		b.WriteString(strings.TrimSpace(l.Hour+" "+l.Text) + "\n")
 	}
 	c.u.fy.Clipboard().SetContent(b.String())
-	c.u.toast("Mensajes de la consola copiados", false)
+	c.u.toast(idioma.T("Mensajes de la consola copiados"), false)
 }
 
 // historyEntry recupera los comandos anteriores con las flechas.
@@ -304,7 +305,7 @@ func (u *ui) detach(s *core.Server) {
 		w.win.RequestFocus()
 		return
 	}
-	w := &consoleWindow{win: u.fy.NewWindow(s.Snapshot().Name + " — Consola"), view: newConsoleView(u, s, nil)}
+	w := &consoleWindow{win: u.fy.NewWindow(s.Snapshot().Name + idioma.T(" — Consola")), view: newConsoleView(u, s, nil)}
 	u.consoles[s] = w
 	w.win.SetPadded(false)
 	w.win.SetContent(container.NewStack(canvas.NewRectangle(colBack), pad(w.view.root, 14, 14)))

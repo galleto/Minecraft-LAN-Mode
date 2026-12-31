@@ -4,8 +4,9 @@ package firewall
 
 import (
 	"context"
-	"errors"
 	"time"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type State int
@@ -68,7 +69,7 @@ func Check(t Target) Report {
 }
 
 // ErrDenied indica que no se dio permiso de administrador.
-var ErrDenied = errors.New("no se dio permiso, así que el firewall sigue igual")
+var ErrDenied = idioma.Error("no se dio permiso, así que el firewall sigue igual")
 
 // Allow abre el puerto. El sistema pide permiso de administrador en su ventana.
 func Allow(t Target) error {

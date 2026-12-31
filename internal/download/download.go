@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
@@ -53,7 +54,7 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s respondió %d %s", e.Host, e.Code, http.StatusText(e.Code))
+	return fmt.Sprintf(idioma.T("%s respondió %d %s"), e.Host, e.Code, http.StatusText(e.Code))
 }
 
 func get(ctx context.Context, url string) (*http.Response, error) {
@@ -71,7 +72,7 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("no se pudo conectar con %s; revisa tu internet (%w)", req.URL.Host, err)
+		return nil, fmt.Errorf(idioma.T("no se pudo conectar con %s; revisa tu internet (%w)"), req.URL.Host, err)
 	}
 	if r.StatusCode != http.StatusOK {
 		r.Body.Close()
@@ -119,10 +120,10 @@ func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 		h = sha512.New()
 	case "":
 	default:
-		return fmt.Errorf("hash no soportado: %s", f.HashAlgo)
+		return fmt.Errorf(idioma.T("hash no soportado: %s"), f.HashAlgo)
 	}
 	if h != nil && f.Hash == "" {
-		return fmt.Errorf("la fuente no indicó el hash de %s", f.Label)
+		return fmt.Errorf(idioma.T("la fuente no indicó el hash de %s"), f.Label)
 	}
 
 	outer := ctx
@@ -159,13 +160,13 @@ func Fetch(ctx context.Context, f File, dst string, p Progress) error {
 		if outer.Err() != nil {
 			return outer.Err()
 		}
-		return fmt.Errorf("se cortó la descarga de %s: %w", f.Label, err)
+		return fmt.Errorf(idioma.T("se cortó la descarga de %s: %w"), f.Label, err)
 	}
 	if r.ContentLength >= 0 && pw.done != r.ContentLength {
-		return fmt.Errorf("la descarga de %s llegó incompleta", f.Label)
+		return fmt.Errorf(idioma.T("la descarga de %s llegó incompleta"), f.Label)
 	}
 	if h != nil && !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want) {
-		return fmt.Errorf("la descarga de %s no pasó la verificación (%s); inténtalo otra vez", f.Label, algo)
+		return fmt.Errorf(idioma.T("la descarga de %s no pasó la verificación (%s); inténtalo otra vez"), f.Label, algo)
 	}
 	if err := out.Close(); err != nil {
 		return err

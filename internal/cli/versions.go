@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -46,8 +47,8 @@ type versionScreen struct {
 func (v *versionScreen) all() []provider.Version { return v.u.versions[v.prov.ID()] }
 
 func openVersions(u *ui, p provider.Provider, current string, keep bool, pick func(string) tea.Cmd) tea.Cmd {
-	v := &versionScreen{u: u, name: "Versión de " + p.Name(), prov: p, depth: len(u.stack), current: current, pick: pick, keep: keep}
-	v.menu = newSearch(u, "escribe un número, por ejemplo 1.20", v.search)
+	v := &versionScreen{u: u, name: idioma.T("Versión de ") + p.Name(), prov: p, depth: len(u.stack), current: current, pick: pick, keep: keep}
+	v.menu = newSearch(u, idioma.T("escribe un número, por ejemplo 1.20"), v.search)
 	u.push(v)
 	if v.all() == nil {
 		return loadVersions(p)
@@ -60,7 +61,7 @@ func (v *versionScreen) loading() bool { return v.all() == nil && v.err == nil }
 func (v *versionScreen) back() bool    { return v.menu.back() }
 
 func (v *versionScreen) help() []hint {
-	return []hint{{"↑↓", "moverse"}, {"Enter", "elegir"}, {"Escribe", "para buscar"}, {"Esc", "volver"}}
+	return []hint{{"↑↓", idioma.T("moverse")}, {"Enter", idioma.T("elegir")}, {idioma.T("Escribe"), idioma.T("para buscar")}, {"Esc", idioma.T("volver")}}
 }
 
 func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
@@ -71,7 +72,7 @@ func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
 		if v.err = m.err; m.err == nil {
 			return v.fill()
 		}
-		v.menu.set([]item{{label: "Reintentar", enter: func() tea.Cmd { v.err = nil; return loadVersions(v.prov) }}})
+		v.menu.set([]item{{label: idioma.T("Reintentar"), enter: func() tea.Cmd { v.err = nil; return loadVersions(v.prov) }}})
 		return nil
 	}
 	if v.loading() {
@@ -82,7 +83,7 @@ func (v *versionScreen) update(msg tea.Msg) tea.Cmd {
 
 func (v *versionScreen) view(w, h int) string {
 	if v.loading() {
-		return v.u.spin() + " Buscando versiones de " + v.prov.Name() + "…"
+		return v.u.spin() + idioma.T(" Buscando versiones de ") + v.prov.Name() + "…"
 	}
 	if v.err != nil {
 		text := v.u.th.Red.Render(lipgloss.Wrap("✗ "+v.err.Error(), w, ""))
@@ -106,12 +107,12 @@ func (v *versionScreen) choose(id string) func() tea.Cmd {
 func (v *versionScreen) row(ver provider.Version) item {
 	it := item{key: ver.ID, label: ver.ID, enter: v.choose(ver.ID)}
 	if ver.Snapshot {
-		it.value = "snapshot, puede fallar"
+		it.value = idioma.T("snapshot, puede fallar")
 	} else if ver.Beta {
-		it.value = v.prov.Name() + " en pruebas"
+		it.value = v.prov.Name() + idioma.T(" en pruebas")
 	}
 	if ver.ID == v.current {
-		it.value = "versión actual"
+		it.value = idioma.T("versión actual")
 	}
 	return it
 }
@@ -143,16 +144,16 @@ func (v *versionScreen) fill() tea.Cmd {
 	}
 	latest := provider.Latest(v.all())
 	v.menu.set([]item{
-		{key: "latest", label: "Última versión (recomendada)", value: latest, enter: v.choose(latest)},
-		{key: "other", label: "Elegir otra", value: "por familia: " + strings.Join(provider.Families(v.all()), ", "), enter: v.openFamilies},
-		{key: "snap", label: "Snapshots", value: "versiones de prueba", enter: v.openSnapshots, gap: true},
+		{key: "latest", label: idioma.T("Última versión (recomendada)"), value: latest, enter: v.choose(latest)},
+		{key: "other", label: idioma.T("Elegir otra"), value: idioma.T("por familia: ") + strings.Join(provider.Families(v.all()), ", "), enter: v.openFamilies},
+		{key: "snap", label: "Snapshots", value: idioma.T("versiones de prueba"), enter: v.openSnapshots, gap: true},
 	})
 	return nil
 }
 
 func (v *versionScreen) sub(name, note string, items []item) {
 	s := &versionScreen{u: v.u, name: name, note: note, prov: v.prov, depth: v.depth, current: v.current, pick: v.pick}
-	s.menu = newSearch(v.u, "escribe un número, por ejemplo 1.20", s.search)
+	s.menu = newSearch(v.u, idioma.T("escribe un número, por ejemplo 1.20"), s.search)
 	s.menu.items = items
 	v.u.push(s)
 }
@@ -166,14 +167,14 @@ func (v *versionScreen) openFamilies() tea.Cmd {
 				members = append(members, v.row(ver))
 			}
 		}
-		count := fmt.Sprintf("%d versiones, la última es %s", len(members), members[0].label)
+		count := fmt.Sprintf(idioma.T("%d versiones, la última es %s"), len(members), members[0].label)
 		if len(members) == 1 {
 			count = members[0].label
 		}
 		items = append(items, item{key: f, label: f, value: count,
 			enter: func() tea.Cmd { v.sub(f, "", members); return nil }})
 	}
-	v.sub("Elegir otra", "", items)
+	v.sub(idioma.T("Elegir otra"), "", items)
 	return nil
 }
 
@@ -188,6 +189,6 @@ func (v *versionScreen) openSnapshots() tea.Cmd {
 			items = append(items, it)
 		}
 	}
-	v.sub("Snapshots", core.SnapshotWarning, items)
+	v.sub("Snapshots", idioma.T(core.SnapshotWarning), items)
 	return nil
 }

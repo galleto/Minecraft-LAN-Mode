@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/world"
 )
@@ -37,11 +38,11 @@ func openBrowser(u *ui, done func(*world.World) tea.Cmd) tea.Cmd {
 	return b.load()
 }
 
-func (b *browser) title() string { return "Importar mi mundo" }
+func (b *browser) title() string { return idioma.T("Importar mi mundo") }
 func (b *browser) loading() bool { return b.busy != "" }
 
 func (b *browser) help() []hint {
-	return []hint{{"↑↓", "moverse"}, {"Enter", "abrir o elegir"}, {"Escribe", "para buscar"}, {"Pega", "una ruta"}, {"Esc", "volver"}}
+	return []hint{{"↑↓", idioma.T("moverse")}, {"Enter", idioma.T("abrir o elegir")}, {idioma.T("Escribe"), idioma.T("para buscar")}, {idioma.T("Pega"), idioma.T("una ruta")}, {"Esc", idioma.T("volver")}}
 }
 
 func (b *browser) back() bool {
@@ -67,13 +68,13 @@ func (b *browser) dir() string {
 
 // load lee la carpeta sin bloquear la pantalla: una USB puede tardar.
 func (b *browser) load() tea.Cmd {
-	b.busy = "Leyendo la carpeta"
+	b.busy = idioma.T("Leyendo la carpeta")
 	return func() tea.Msg { p, err := b.read(); return placesMsg{b, p, err} }
 }
 
 func (b *browser) read() ([]world.Place, error) {
 	if b.dir() == "" {
-		return world.Places(world.Place{Path: b.u.app.BackupsDir(), Label: "Copias de esta app"}), nil
+		return world.Places(world.Place{Path: b.u.app.BackupsDir(), Label: idioma.T("Copias de esta app")}), nil
 	}
 	return world.List(b.dir())
 }
@@ -84,11 +85,11 @@ func (b *browser) show(places []world.Place, err error) tea.Cmd {
 		if len(b.dirs) > 0 {
 			b.dirs = b.dirs[:len(b.dirs)-1]
 		}
-		return b.u.notify("No se puede abrir esa carpeta: "+err.Error(), true)
+		return b.u.notify(idioma.T("No se puede abrir esa carpeta: ")+err.Error(), true)
 	}
 	items := make([]item, 0, len(places)+1)
 	for _, p := range places {
-		it := item{key: p.Path, icon: b.u.th.Dim.Render("›"), label: printable(p.Label), value: p.Kind, enter: func() tea.Cmd {
+		it := item{key: p.Path, icon: b.u.th.Dim.Render("›"), label: printable(p.Label), value: idioma.T(p.Kind), enter: func() tea.Cmd {
 			if p.Kind == world.KindWorld || p.Kind == world.KindZip {
 				return b.open(p.Path)
 			}
@@ -101,9 +102,9 @@ func (b *browser) show(places []world.Place, err error) tea.Cmd {
 		items = append(items, it)
 	}
 	if b.dir() == "" {
-		items = append(items, item{key: "path", icon: b.u.th.Accent.Render("+"), label: "Escribir o pegar la ruta", gap: true, enter: b.ask})
+		items = append(items, item{key: "path", icon: b.u.th.Accent.Render("+"), label: idioma.T("Escribir o pegar la ruta"), gap: true, enter: b.ask})
 	}
-	b.menu = newSearch(b.u, "escribe parte del nombre", func(q string) []item {
+	b.menu = newSearch(b.u, idioma.T("escribe parte del nombre"), func(q string) []item {
 		var out []item
 		for _, it := range items {
 			if strings.Contains(strings.ToLower(it.label), strings.ToLower(q)) {
@@ -117,7 +118,7 @@ func (b *browser) show(places []world.Place, err error) tea.Cmd {
 }
 
 func (b *browser) ask() tea.Cmd {
-	b.u.push(newPrompt(b.u, "Ruta", "Pega la ruta de la carpeta del mundo o de su .zip:", "", func(p string) (tea.Cmd, error) {
+	b.u.push(newPrompt(b.u, idioma.T("Ruta"), idioma.T("Pega la ruta de la carpeta del mundo o de su .zip:"), "", func(p string) (tea.Cmd, error) {
 		b.u.pop()
 		return b.open(p), nil
 	}))
@@ -125,7 +126,7 @@ func (b *browser) ask() tea.Cmd {
 }
 
 func (b *browser) open(path string) tea.Cmd {
-	b.busy = "Comprobando el mundo"
+	b.busy = idioma.T("Comprobando el mundo")
 	return func() tea.Msg { w, err := world.Open(path); return worldMsg{b, w, err} }
 }
 
@@ -151,11 +152,11 @@ func (b *browser) view(w, h int) string {
 	if b.busy != "" {
 		return b.u.spin() + " " + b.busy + "…"
 	}
-	head := "¿Dónde está tu mundo? El original no se modifica: se copia."
+	head := idioma.T("¿Dónde está tu mundo? El original no se modifica: se copia.")
 	if d := b.dir(); d != "" {
-		head = b.u.th.Dim.Render("En ") + printable(d)
+		head = b.u.th.Dim.Render(idioma.T("En ")) + printable(d)
 		if len(b.menu.items) == 0 {
-			return wrap(head, w) + "\n\nAquí no hay carpetas ni archivos .zip."
+			return wrap(head, w) + idioma.T("\n\nAquí no hay carpetas ni archivos .zip.")
 		}
 	}
 	head = wrap(head, w) + "\n\n"

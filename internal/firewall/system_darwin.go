@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 const socketFilter = "/usr/libexec/ApplicationFirewall/socketfilterfw"
@@ -35,7 +37,7 @@ func check(ctx context.Context, t Target) Report {
 
 func Command(t Target) ([]string, error) {
 	if t.Java == "" {
-		return nil, errors.New("inicia antes el servidor")
+		return nil, errors.New(idioma.T("inicia antes el servidor"))
 	}
 	return []string{"sh", "-c", socketFilter + " --add " + quote(t.Java) + " && " + socketFilter + " --unblockapp " + quote(t.Java)}, nil
 }

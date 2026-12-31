@@ -9,6 +9,8 @@ import (
 	"github.com/huin/goupnp/dcps/internetgateway2"
 	"github.com/huin/goupnp/soap"
 	natpmp "github.com/jackpal/go-nat-pmp"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 const label = "Cookie-remote"
@@ -116,7 +118,7 @@ func (g pmpGate) open(_ context.Context, _ netip.Addr, port uint16, life time.Du
 	r, err := g.c.AddPortMapping("tcp", int(port), int(port), int(life.Seconds()))
 	if err == nil && r.MappedExternalPort != port {
 		g.c.AddPortMapping("tcp", int(port), 0, 0)
-		return errors.New("el módem dio otro puerto")
+		return errors.New(idioma.T("el módem dio otro puerto"))
 	}
 	return err
 }

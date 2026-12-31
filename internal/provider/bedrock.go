@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Plugin es un complemento que la app instala y mantiene al dia.
@@ -39,7 +40,7 @@ func BedrockPlugins(ctx context.Context, version string) ([]Plugin, error) {
 		}
 		d, ok := b.Downloads["spigot"]
 		if !ok || d.SHA256 == "" {
-			return nil, errors.New("GeyserMC no publica " + x.name + " para Paper")
+			return nil, errors.New("GeyserMC no publica " + x.name + idioma.T(" para Paper"))
 		}
 		out = append(out, Plugin{download.File{URL: url + "/downloads/spigot", Label: x.name, HashAlgo: "sha256", Hash: d.SHA256}, x.id, x.save, false})
 	}
@@ -94,7 +95,7 @@ func viaVersion(ctx context.Context, version, latest string) (Plugin, error) {
 			}
 		}
 	}
-	return Plugin{}, errors.New("no hay ViaVersion para la " + version + "; cambia a la última versión de Minecraft para que entren los de Bedrock")
+	return Plugin{}, errors.New(idioma.T("no hay ViaVersion para la ") + version + idioma.T("; cambia a la última versión de Minecraft para que entren los de Bedrock"))
 }
 
 // En Fabric y NeoForge, Geyser y Floodgate son mods.
@@ -120,7 +121,7 @@ func BedrockModVersion(ctx context.Context, serverType string) (string, error) {
 		return "", err
 	}
 	if len(all) == 0 {
-		return "", errors.New("Geyser no tiene versión para " + prov.Name())
+		return "", errors.New(idioma.T("Geyser no tiene versión para ") + prov.Name())
 	}
 	has, err := prov.Versions(ctx, true)
 	if err != nil {
@@ -131,5 +132,5 @@ func BedrockModVersion(ctx context.Context, serverType string) (string, error) {
 			return v.ID, nil
 		}
 	}
-	return "", errors.New(prov.Name() + " todavía no tiene la versión de Minecraft que pide Geyser")
+	return "", errors.New(prov.Name() + idioma.T(" todavía no tiene la versión de Minecraft que pide Geyser"))
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -58,50 +59,50 @@ func (s *serverScreen) rows() []item {
 	var items []item
 	switch v.State {
 	case core.Stopped:
-		items = append(items, item{key: "power", icon: s.u.th.Accent.Render("●"), label: "Iniciar", enter: s.start})
+		items = append(items, item{key: "power", icon: s.u.th.Accent.Render("●"), label: idioma.T("Iniciar"), enter: s.start})
 	case core.Working:
-		items = append(items, item{key: "power", icon: s.u.th.Red.Render("✗"), label: "Cancelar", enter: s.stop})
+		items = append(items, item{key: "power", icon: s.u.th.Red.Render("✗"), label: idioma.T("Cancelar"), enter: s.stop})
 	case core.Starting, core.Running:
-		items = append(items, item{key: "power", icon: s.u.th.Red.Render("○"), label: "Detener", enter: s.stop})
+		items = append(items, item{key: "power", icon: s.u.th.Red.Render("○"), label: idioma.T("Detener"), enter: s.stop})
 	}
-	items = append(items, item{key: "console", label: "Consola", value: "mensajes y comandos",
+	items = append(items, item{key: "console", label: idioma.T("Consola"), value: idioma.T("mensajes y comandos"),
 		enter: func() tea.Cmd { s.u.push(newConsole(s.u, s.srv)); return nil }})
 	if v.State == core.Running {
-		about := "tu lista, admin, expulsar"
+		about := idioma.T("tu lista, admin, expulsar")
 		if n := len(v.Knocks); n > 0 {
-			about = s.u.th.Gold.Render(fmt.Sprintf("▲ %d quieren entrar", n))
+			about = s.u.th.Gold.Render(fmt.Sprintf(idioma.T("▲ %d quieren entrar"), n))
 			if n == 1 {
-				about = s.u.th.Gold.Render("▲ alguien quiere entrar")
+				about = s.u.th.Gold.Render(idioma.T("▲ alguien quiere entrar"))
 			}
 		}
-		items = append(items, item{key: "players", label: "Jugadores", value: about,
+		items = append(items, item{key: "players", label: idioma.T("Jugadores"), value: about,
 			enter: func() tea.Cmd { s.u.push(newPlayers(s.u, s.srv)); return nil }})
 		if a := s.address(v.Port); a != "" {
-			items = append(items, item{key: "copy", label: "Copiar dirección", value: a, enter: func() tea.Cmd {
-				return tea.Batch(tea.SetClipboard(a), s.u.notify("Dirección enviada al portapapeles: "+a, false))
+			items = append(items, item{key: "copy", label: idioma.T("Copiar dirección"), value: a, enter: func() tea.Cmd {
+				return tea.Batch(tea.SetClipboard(a), s.u.notify(idioma.T("Dirección enviada al portapapeles: ")+a, false))
 			}})
 		}
 	}
 	items = append(items, s.farRows(v)...)
 	if v.State == core.Running && core.FirewallText(s.wall) != "" {
-		items = append(items, item{key: "wall", label: "Dejar entrar a mis amigos", value: "permitirlo en el firewall", enter: s.openWall})
+		items = append(items, item{key: "wall", label: idioma.T("Dejar entrar a mis amigos"), value: idioma.T("permitirlo en el firewall"), enter: s.openWall})
 	}
 	if v.State == core.Stopped && s.srv.CanOfferBedrock() {
-		items = append(items, item{key: "bedrock", label: core.BedrockTitle, value: "celular, tablet o Windows", enter: func() tea.Cmd {
-			s.u.push(newDialog(s.u, core.BedrockTitle, s.srv.BedrockAskText(),
-				item{label: "Dejarlos entrar", enter: func() tea.Cmd {
+		items = append(items, item{key: "bedrock", label: idioma.T(core.BedrockTitle), value: idioma.T("celular, tablet o Windows"), enter: func() tea.Cmd {
+			s.u.push(newDialog(s.u, idioma.T(core.BedrockTitle), s.srv.BedrockAskText(),
+				item{label: idioma.T("Dejarlos entrar"), enter: func() tea.Cmd {
 					s.u.pop()
 					if err := s.srv.LetBedrockIn(); err != nil {
 						return s.u.fail(err)
 					}
 					return nil
 				}},
-				item{label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+				item{label: idioma.T("Volver"), enter: func() tea.Cmd { s.u.pop(); return nil }}))
 			return nil
 		}})
 	}
 	if v.State == core.Stopped || v.State == core.Running {
-		items = append(items, item{key: "backups", label: "Copias de seguridad", value: "guardar o restaurar el mundo", enter: func() tea.Cmd {
+		items = append(items, item{key: "backups", label: idioma.T("Copias de seguridad"), value: idioma.T("guardar o restaurar el mundo"), enter: func() tea.Cmd {
 			b := &backupsScreen{u: s.u, srv: s.srv}
 			s.u.push(b)
 			return b.load()
@@ -109,35 +110,35 @@ func (s *serverScreen) rows() []item {
 	}
 	if v.State == core.Stopped {
 		items = append(items,
-			item{key: "settings", label: "Ajustes", value: "nombre, modo, dificultad, puerto…", enter: s.settings})
+			item{key: "settings", label: idioma.T("Ajustes"), value: idioma.T("nombre, modo, dificultad, puerto…"), enter: s.settings})
 	}
 	if kinds := s.srv.AddonKinds(); len(kinds) > 0 && v.State == core.Stopped {
 		label := strings.ToUpper(kinds[0].Many[:1]) + kinds[0].Many[1:]
 		if len(kinds) > 1 {
-			label = "Mods y plugins"
+			label = idioma.T("Mods y plugins")
 		}
-		items = append(items, item{key: "addons", label: label, value: "buscar, instalar o quitar", enter: func() tea.Cmd {
+		items = append(items, item{key: "addons", label: label, value: idioma.T("buscar, instalar o quitar"), enter: func() tea.Cmd {
 			s.u.push(&addonsScreen{u: s.u, srv: s.srv})
 			return nil
 		}})
 	}
 	if v.State == core.Stopped && !v.Pure() {
 		items = append(items,
-			item{key: "version", label: "Cambiar versión", value: v.Version, enter: s.changeVersion},
-			item{key: "type", label: "Cambiar tipo", value: providerName(v.Provider), enter: s.changeType})
+			item{key: "version", label: idioma.T("Cambiar versión"), value: v.Version, enter: s.changeVersion},
+			item{key: "type", label: idioma.T("Cambiar tipo"), value: providerName(v.Provider), enter: s.changeType})
 	}
-	items = append(items, item{key: "report", label: "Reportar un problema", value: "prepara el texto para mandarlo", enter: func() tea.Cmd { return s.u.report(s.srv) }})
-	del := item{key: "delete", label: "Eliminar servidor", value: "borra también su mundo", gap: true, enter: func() tea.Cmd {
+	items = append(items, item{key: "report", label: idioma.T("Reportar un problema"), value: idioma.T("prepara el texto para mandarlo"), enter: func() tea.Cmd { return s.u.report(s.srv) }})
+	del := item{key: "delete", label: idioma.T("Eliminar servidor"), value: idioma.T("borra también su mundo"), gap: true, enter: func() tea.Cmd {
 		s.u.toast = "" // que no quede "detén el servidor" de un intento anterior
 		s.u.push(&deleteScreen{u: s.u, srv: s.srv, copy: true})
 		return nil
 	}}
 	if v.State != core.Stopped {
-		del.value = "detén el servidor primero"
-		del.enter = func() tea.Cmd { return s.u.notify("Detén el servidor antes de eliminarlo", true) }
+		del.value = idioma.T("detén el servidor primero")
+		del.enter = func() tea.Cmd { return s.u.notify(idioma.T("Detén el servidor antes de eliminarlo"), true) }
 	}
 	items = append(items, del)
-	return append(items, item{key: "back", label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }})
+	return append(items, item{key: "back", label: idioma.T("Volver"), enter: func() tea.Cmd { s.u.pop(); return nil }})
 }
 
 func (s *serverScreen) update(msg tea.Msg) tea.Cmd {
@@ -157,7 +158,7 @@ func (s *serverScreen) update(msg tea.Msg) tea.Cmd {
 		if m.err != nil {
 			return s.u.fail(m.err)
 		}
-		return tea.Batch(s.checkWall(), s.u.notify("Listo: tus amigos ya pueden entrar", false))
+		return tea.Batch(s.checkWall(), s.u.notify(idioma.T("Listo: tus amigos ya pueden entrar"), false))
 	}
 	var check tea.Cmd
 	if st := s.srv.Snapshot().State; st != s.state || st == core.Running && !s.checked {
@@ -187,7 +188,7 @@ func (s *serverScreen) brief(w int) string {
 	line := icon + " " + state
 	switch {
 	case v.State == core.Running:
-		line += "  " + s.u.th.Selected.Render(s.address(v.Port)) + fmt.Sprintf("  %d jugando", len(v.Players))
+		line += "  " + s.u.th.Selected.Render(s.address(v.Port)) + fmt.Sprintf(idioma.T("  %d jugando"), len(v.Players))
 	case v.Total > 0:
 		line += fmt.Sprintf("  %s: %d %%", v.Message, v.Done*100/v.Total)
 	case v.Err != nil:
@@ -209,48 +210,48 @@ func (s *serverScreen) card(w int) string {
 		border = u.th.Accent
 		lines = append(lines, "")
 		if v.Remote {
-			lines = append(lines, u.th.Selected.Render(core.FarTitle), farState(u, v), "")
+			lines = append(lines, u.th.Selected.Render(idioma.T(core.FarTitle)), farState(u, v), "")
 			if a := s.address(v.Port); a != "" {
-				lines = append(lines, u.th.Dim.Render("Para ti, en tu casa    "+a))
+				lines = append(lines, u.th.Dim.Render(idioma.T("Para ti, en tu casa    ")+a))
 			}
 		} else {
 			if a := s.address(v.Port); a != "" {
-				lines = append(lines, u.th.Dim.Render("Tus amigos entran con  ")+u.th.Selected.Render(a))
+				lines = append(lines, u.th.Dim.Render(idioma.T("Tus amigos entran con  "))+u.th.Selected.Render(a))
 				for _, ip := range s.ips[1:] {
-					lines = append(lines, u.th.Dim.Render(fmt.Sprintf("  o, si no funciona,    %s:%d", ip, v.Port)))
+					lines = append(lines, u.th.Dim.Render(fmt.Sprintf(idioma.T("  o, si no funciona,    %s:%d"), ip, v.Port)))
 				}
 			} else {
-				lines = append(lines, u.th.Gold.Render("▲ Sin red: conecta este equipo al WiFi o por cable"))
+				lines = append(lines, u.th.Gold.Render(idioma.T("▲ Sin red: conecta este equipo al WiFi o por cable")))
 			}
 			if !v.Pure() {
-				lines = append(lines, u.th.Dim.Render("Tú, en este equipo     ")+fmt.Sprintf("localhost:%d", v.Port))
+				lines = append(lines, u.th.Dim.Render(idioma.T("Tú, en este equipo     "))+fmt.Sprintf("localhost:%d", v.Port))
 			}
 		}
-		playing := "nadie todavía"
+		playing := idioma.T("nadie todavía")
 		if len(v.Players) > 0 {
 			playing = strings.Join(v.Players, ", ")
 		}
-		lines = append(lines, u.th.Dim.Render("Jugando                ")+playing)
+		lines = append(lines, u.th.Dim.Render(idioma.T("Jugando                "))+playing)
 		if v.Pure() && !v.Remote {
-			lines = append(lines, u.th.Dim.Render(wrap(core.BedrockHow, inner)))
+			lines = append(lines, u.th.Dim.Render(wrap(idioma.T(core.BedrockHow), inner)))
 		} else if s.address(v.Port) != "" && !v.Remote {
-			lines = append(lines, u.th.Dim.Render("En Minecraft: Multijugador > Conexión directa"))
+			lines = append(lines, u.th.Dim.Render(idioma.T("En Minecraft: Multijugador > Conexión directa")))
 			if v.Bedrock != 0 {
-				lines = append(lines, "", u.th.Dim.Render("Celular o Windows      ")+u.th.Selected.Render(core.BedrockAddress(s.ips[0], v.Bedrock)),
-					u.th.Dim.Render(wrap(core.BedrockHow, inner)))
+				lines = append(lines, "", u.th.Dim.Render(idioma.T("Celular o Windows      "))+u.th.Selected.Render(core.BedrockAddress(s.ips[0], v.Bedrock)),
+					u.th.Dim.Render(wrap(idioma.T(core.BedrockHow), inner)))
 			}
 		}
 		if text := core.FirewallText(s.wall); text != "" {
 			lines = append(lines, u.th.Gold.Render(wrap("▲ "+text, inner)))
 		}
 		if v.Saving {
-			lines = append(lines, "", u.spin()+" Copiando el mundo…")
+			lines = append(lines, "", u.spin()+idioma.T(" Copiando el mundo…"))
 		}
 	case v.State != core.Stopped:
 		border = u.th.Gold
 		lines = append(lines, "", v.Message+"…")
 		if v.Total > 0 {
-			lines = append(lines, u.bar(v.Done, v.Total, inner), u.th.Dim.Render(core.Size(v.Done)+" de "+core.Size(v.Total)))
+			lines = append(lines, u.bar(v.Done, v.Total, inner), u.th.Dim.Render(core.Size(v.Done)+idioma.T(" de ")+core.Size(v.Total)))
 		}
 	case v.Err != nil:
 		border = u.th.Red
@@ -266,9 +267,9 @@ func (s *serverScreen) start() tea.Cmd {
 	var busy *core.PortBusyError
 	if errors.As(err, &busy) {
 		port := s.srv.FreePort()
-		s.u.push(newDialog(s.u, "Puerto ocupado",
-			fmt.Sprintf("El puerto %d ya lo usa otro programa u otro servidor.", busy.Port),
-			item{label: fmt.Sprintf("Usar el puerto %d, que está libre", port), enter: func() tea.Cmd {
+		s.u.push(newDialog(s.u, idioma.T("Puerto ocupado"),
+			fmt.Sprintf(idioma.T("El puerto %d ya lo usa otro programa u otro servidor."), busy.Port),
+			item{label: fmt.Sprintf(idioma.T("Usar el puerto %d, que está libre"), port), enter: func() tea.Cmd {
 				s.u.pop()
 				set, err := s.srv.Settings()
 				if err == nil {
@@ -283,7 +284,7 @@ func (s *serverScreen) start() tea.Cmd {
 				}
 				return nil
 			}},
-			item{label: "Volver sin iniciar", enter: func() tea.Cmd { s.u.pop(); return nil }}))
+			item{label: idioma.T("Volver sin iniciar"), enter: func() tea.Cmd { s.u.pop(); return nil }}))
 		return nil
 	}
 	if err != nil {
@@ -314,9 +315,9 @@ func (s *serverScreen) settings() tea.Cmd {
 			case err != nil:
 				return toastMsg{err.Error(), true}
 			case path != "":
-				return toastMsg{"Ajustes guardados. Copia del mundo: " + path, false}
+				return toastMsg{idioma.T("Ajustes guardados. Copia del mundo: ") + path, false}
 			}
-			return toastMsg{"Ajustes guardados", false}
+			return toastMsg{idioma.T("Ajustes guardados"), false}
 		}
 	})
 	screen.pure = v.Pure()
@@ -338,7 +339,7 @@ func (s *serverScreen) changeType() tea.Cmd {
 	v := s.srv.Snapshot()
 	pickType(s.u, v.Provider, false, func(p provider.Provider) tea.Cmd {
 		if p.ID() == v.Provider {
-			return s.u.notify("El servidor ya es de tipo "+p.Name(), false)
+			return s.u.notify(idioma.T("El servidor ya es de tipo ")+p.Name(), false)
 		}
 		return openVersions(s.u, p, v.Version, true, func(to string) tea.Cmd { return s.confirmChange(p, to) })
 	})
@@ -348,7 +349,7 @@ func (s *serverScreen) changeType() tea.Cmd {
 func (s *serverScreen) confirmChange(prov provider.Provider, to string) tea.Cmd {
 	v := s.srv.Snapshot()
 	if prov.ID() == "vanilla" && v.Provider == prov.ID() && to == v.Version {
-		return s.u.notify("El servidor ya usa la versión "+to, false)
+		return s.u.notify(idioma.T("El servidor ya usa la versión ")+to, false)
 	}
 	c := s.srv.DescribeChange(s.u.versions[prov.ID()], prov, to)
 	text := c.Text
@@ -356,7 +357,7 @@ func (s *serverScreen) confirmChange(prov provider.Provider, to string) tea.Cmd 
 		text += "\n\n▲ " + r
 	}
 	s.u.push(newDialog(s.u, c.Title, text,
-		item{label: "Cancelar", enter: func() tea.Cmd { s.u.pop(); return nil }},
+		item{label: idioma.T("Cancelar"), enter: func() tea.Cmd { s.u.pop(); return nil }},
 		item{label: c.Button, enter: func() tea.Cmd {
 			s.u.pop()
 			if err := s.srv.Change(prov, to); err != nil {
@@ -376,7 +377,7 @@ type players struct {
 
 func newPlayers(u *ui, srv *core.Server) *players { return &players{u: u, srv: srv} }
 
-func (p *players) title() string { return "Jugadores" }
+func (p *players) title() string { return idioma.T("Jugadores") }
 func (p *players) help() []hint  { return menuHelp }
 
 func (p *players) rows() []item {
@@ -385,12 +386,12 @@ func (p *players) rows() []item {
 	for _, k := range v.Knocks {
 		name, enter := k.Name, func() tea.Cmd { p.knock(k); return nil }
 		if name == "" {
-			name, enter = "Alguien", func() tea.Cmd { p.srv.Forget(""); return p.u.notify(core.KnockNobody, false) }
+			name, enter = idioma.T("Alguien"), func() tea.Cmd { p.srv.Forget(""); return p.u.notify(idioma.T(core.KnockNobody), false) }
 		}
 		items = append(items, item{key: "k:" + k.Name, icon: p.u.th.Gold.Render("▲"), label: name, value: core.KnockText(k), enter: enter})
 	}
 	for _, name := range v.Players {
-		items = append(items, item{key: "p:" + name, icon: p.u.th.Accent.Render("●"), label: name, value: "jugando",
+		items = append(items, item{key: "p:" + name, icon: p.u.th.Accent.Render("●"), label: name, value: idioma.T("jugando"),
 			enter: func() tea.Cmd { p.actions(name); return nil }})
 	}
 	white := "no"
@@ -399,18 +400,18 @@ func (p *players) rows() []item {
 	}
 	names, _ := p.srv.Allowed()
 	for i, a := range names {
-		about := "en tu lista"
+		about := idioma.T("en tu lista")
 		if a.NotYet {
-			about = "en tu lista, aún no ha entrado"
+			about = idioma.T("en tu lista, aún no ha entrado")
 		}
 		items = append(items, item{key: "w:" + a.Name, label: a.Name, value: about, gap: i == 0, enter: func() tea.Cmd { p.actions(a.Name); return nil }})
 	}
 	for _, name := range p.srv.Blocked() {
-		items = append(items, item{key: "b:" + name, icon: p.u.th.Red.Render("✗"), label: name, value: "bloqueado", enter: func() tea.Cmd { p.actions(name); return nil }})
+		items = append(items, item{key: "b:" + name, icon: p.u.th.Red.Render("✗"), label: name, value: idioma.T("bloqueado"), enter: func() tea.Cmd { p.actions(name); return nil }})
 	}
 	return append(items,
-		item{key: "other", label: "Otro jugador…", value: "escribir su nombre", gap: true, enter: func() tea.Cmd {
-			p.u.push(newPrompt(p.u, "Otro jugador", "Nombre del jugador, igual que en el juego:", "", func(n string) (tea.Cmd, error) {
+		item{key: "other", label: idioma.T("Otro jugador…"), value: idioma.T("escribir su nombre"), gap: true, enter: func() tea.Cmd {
+			p.u.push(newPrompt(p.u, idioma.T("Otro jugador"), idioma.T("Nombre del jugador, igual que en el juego:"), "", func(n string) (tea.Cmd, error) {
 				if err := p.srv.CheckPlayer(n); err != nil {
 					return nil, err
 				}
@@ -421,15 +422,15 @@ func (p *players) rows() []item {
 			return nil
 		}},
 		item{key: "white", label: "Whitelist", value: white, enter: func() tea.Cmd {
-			return p.run(func() error { return p.srv.SetWhitelist(white != "sí") })
+			return p.run(func() error { return p.srv.SetWhitelist(white != yesNo(true)) })
 		}},
-		item{key: "back", label: "Volver", gap: true, enter: func() tea.Cmd { p.u.pop(); return nil }})
+		item{key: "back", label: idioma.T("Volver"), gap: true, enter: func() tea.Cmd { p.u.pop(); return nil }})
 }
 
 func (p *players) update(msg tea.Msg) tea.Cmd {
 	if p.srv.Snapshot().State != core.Running {
 		p.u.pop()
-		return p.u.notify("El servidor se apagó", true)
+		return p.u.notify(idioma.T("El servidor se apagó"), true)
 	}
 	p.menu.set(p.rows())
 	return p.menu.update(msg)
@@ -437,14 +438,14 @@ func (p *players) update(msg tea.Msg) tea.Cmd {
 
 func (p *players) view(w, h int) string {
 	p.menu.set(p.rows())
-	head := "Elige un jugador para gestionarlo."
+	head := idioma.T("Elige un jugador para gestionarlo.")
 	v := p.srv.Snapshot()
 	if len(v.Players) == 0 {
-		head = "Todavía no hay nadie jugando."
+		head = idioma.T("Todavía no hay nadie jugando.")
 	}
 	if names, err := p.srv.Allowed(); err == nil && len(names) == 0 && len(v.Knocks) == 0 {
 		if set, err := p.srv.Settings(); err == nil && set.Whitelist {
-			head = core.ListEmpty
+			head = idioma.T(core.ListEmpty)
 		}
 	}
 	head = wrap(head, w)
@@ -459,10 +460,10 @@ func (p *players) knock(k core.Knock) {
 			return p.runQuiet(k.Name+done, func() error { return p.srv.Player(a, k.Name) })
 		}
 	}
-	p.u.push(newDialog(p.u, k.Name, core.KnockText(k)+". "+core.KnockHelp,
-		item{label: core.KnockLet, enter: do(" ya está en tu lista", core.WhitelistAdd)},
-		item{label: core.KnockBlock, enter: do(" está bloqueado", core.Ban)},
-		item{label: "Ahora no", enter: func() tea.Cmd { p.u.pop(); p.srv.Forget(k.Name); return nil }}))
+	p.u.push(newDialog(p.u, k.Name, core.KnockText(k)+". "+idioma.T(core.KnockHelp),
+		item{label: idioma.T(core.KnockLet), enter: do(idioma.T(" ya está en tu lista"), core.WhitelistAdd)},
+		item{label: idioma.T(core.KnockBlock), enter: do(idioma.T(" está bloqueado"), core.Ban)},
+		item{label: idioma.T("Ahora no"), enter: func() tea.Cmd { p.u.pop(); p.srv.Forget(k.Name); return nil }}))
 }
 
 func (p *players) invite(name string) tea.Cmd {
@@ -470,7 +471,7 @@ func (p *players) invite(name string) tea.Cmd {
 	if err != nil {
 		return p.u.fail(err)
 	}
-	return tea.Batch(tea.SetClipboard(text), p.u.notify("Invitación de "+name+" enviada al portapapeles. Mándasela solo a esa persona.", false))
+	return tea.Batch(tea.SetClipboard(text), p.u.notify(idioma.T("Invitación de ")+name+idioma.T(" enviada al portapapeles. Mándasela solo a esa persona."), false))
 }
 
 func (p *players) actions(name string) {
@@ -479,29 +480,29 @@ func (p *players) actions(name string) {
 			p.u.pop()
 			switch a {
 			case core.WhitelistAdd, core.WhitelistRemove:
-				done := map[core.PlayerAction]string{core.WhitelistAdd: " ya está en tu lista", core.WhitelistRemove: " ya no está en tu lista"}[a]
+				done := map[core.PlayerAction]string{core.WhitelistAdd: idioma.T(" ya está en tu lista"), core.WhitelistRemove: idioma.T(" ya no está en tu lista")}[a]
 				return p.runQuiet(name+done, func() error { return p.srv.Player(a, name) })
 			}
 			return p.run(func() error { return p.srv.Player(a, name) })
 		}}
 	}
-	op := do("Hacer admin", core.Op)
+	op := do(idioma.T("Hacer admin"), core.Op)
 	if set, err := p.srv.Settings(); err != nil || set.NonPremium {
 		grant := op.enter
 		op.enter = func() tea.Cmd {
-			p.u.push(newDialog(p.u, "Hacer admin",
-				"En modo no premium, cualquiera que entre con el nombre "+name+" será admin.",
-				item{label: "Cancelar", enter: func() tea.Cmd { p.u.pop(); return nil }},
-				item{label: "Hacer admin a " + name, enter: func() tea.Cmd { p.u.pop(); return grant() }}))
+			p.u.push(newDialog(p.u, idioma.T("Hacer admin"),
+				idioma.T("En modo no premium, cualquiera que entre con el nombre ")+name+idioma.T(" será admin."),
+				item{label: idioma.T("Cancelar"), enter: func() tea.Cmd { p.u.pop(); return nil }},
+				item{label: idioma.T("Hacer admin a ") + name, enter: func() tea.Cmd { p.u.pop(); return grant() }}))
 			return nil
 		}
 	}
-	items := []item{op, do("Quitar admin", core.Deop), do("Expulsar", core.Kick), do("Bloquear", core.Ban), do("Desbloquear", core.Pardon),
-		do("Agregar a tu lista", core.WhitelistAdd), do("Quitar de tu lista", core.WhitelistRemove)}
+	items := []item{op, do(idioma.T("Quitar admin"), core.Deop), do(idioma.T("Expulsar"), core.Kick), do(idioma.T("Bloquear"), core.Ban), do(idioma.T("Desbloquear"), core.Pardon),
+		do(idioma.T("Agregar a tu lista"), core.WhitelistAdd), do(idioma.T("Quitar de tu lista"), core.WhitelistRemove)}
 	if v := p.srv.Snapshot(); v.FarPersonal && v.FarAddress != "" {
-		items = append(items, item{label: "Copiar su invitación", enter: func() tea.Cmd { p.u.pop(); return p.invite(name) }})
+		items = append(items, item{label: idioma.T("Copiar su invitación"), enter: func() tea.Cmd { p.u.pop(); return p.invite(name) }})
 	}
-	p.u.push(newDialog(p.u, name, "¿Qué quieres hacer con "+name+"?", items...))
+	p.u.push(newDialog(p.u, name, idioma.T("¿Qué quieres hacer con ")+name+"?", items...))
 }
 
 func (p *players) runQuiet(done string, send func() error) tea.Cmd {
@@ -519,8 +520,8 @@ func (p *players) run(send func() error) tea.Cmd {
 		case err != nil:
 			return toastMsg{err.Error(), true}
 		case reply == "":
-			return toastMsg{"Comando enviado", false}
+			return toastMsg{idioma.T("Comando enviado"), false}
 		}
-		return toastMsg{"El servidor responde: " + reply, false}
+		return toastMsg{idioma.T("El servidor responde: ") + reply, false}
 	}
 }

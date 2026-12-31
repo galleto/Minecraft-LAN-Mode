@@ -15,6 +15,8 @@ import (
 	"github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
 	"golang.org/x/sys/windows"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 const (
@@ -52,7 +54,7 @@ func openBriefly(ctx context.Context, port int, limit time.Duration, program str
 		if errors.Is(err, windows.ERROR_CANCELLED) {
 			return nil, ErrDenied
 		}
-		return nil, fmt.Errorf("no se pudo abrir el firewall: %w", err)
+		return nil, fmt.Errorf(idioma.T("no se pudo abrir el firewall: %w"), err)
 	}
 	release := func() {
 		windows.SetEvent(stop)
@@ -69,7 +71,7 @@ func openBriefly(ctx context.Context, port int, limit time.Duration, program str
 			var code uint32
 			windows.GetExitCodeProcess(process, &code)
 			release()
-			return nil, fmt.Errorf("no se pudo abrir el firewall (código %#x)", code)
+			return nil, fmt.Errorf(idioma.T("no se pudo abrir el firewall (código %#x)"), code)
 		case s != uint32(windows.WAIT_TIMEOUT):
 			release()
 			return nil, err

@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -69,7 +70,7 @@ func newServerPage(u *ui, s *core.Server) *serverPage {
 	p.addons = newAddonsTab(p)
 
 	bar := hbox(4)
-	for i, t := range []string{"Panel", "Consola", "Jugadores", "Ajustes", "Copias", addonsTitle(s.Snapshot().Provider)} {
+	for i, t := range []string{idioma.T("Panel"), idioma.T("Consola"), idioma.T("Jugadores"), idioma.T("Ajustes"), idioma.T("Copias"), addonsTitle(s.Snapshot().Provider)} {
 		l := tag(t, 14, colDim, true)
 		b := newPress(pad(l, 9, 16), func() { p.open(i) })
 		p.tabs, p.labels = append(p.tabs, b), append(p.labels, l)
@@ -116,18 +117,18 @@ func (p *serverPage) toggle() {
 	case core.Stopped:
 		p.u.start(p.srv)
 	case core.Stopping:
-		p.u.ask("¿Forzar el apagado?", "El servidor aún está guardando. Si lo fuerzas, puede perderse lo último que se haya jugado.", "Forzar apagado", true, func() {
+		p.u.ask(idioma.T("¿Forzar el apagado?"), idioma.T("El servidor aún está guardando. Si lo fuerzas, puede perderse lo último que se haya jugado."), idioma.T("Forzar apagado"), true, func() {
 			if err := p.srv.Kill(); err != nil {
 				p.u.fail(err)
 			}
 		})
 	default:
 		if n := len(p.srv.Snapshot().Players); n > 0 {
-			who := "Hay una persona jugando"
+			who := idioma.T("Hay una persona jugando")
 			if n > 1 {
-				who = fmt.Sprintf("Hay %d personas jugando", n)
+				who = fmt.Sprintf(idioma.T("Hay %d personas jugando"), n)
 			}
-			p.u.ask("¿Detener el servidor?", who+". Se guardará el mundo y saldrá del juego.", "Detener", true, p.stop)
+			p.u.ask(idioma.T("¿Detener el servidor?"), who+idioma.T(". Se guardará el mundo y saldrá del juego."), idioma.T("Detener"), true, p.stop)
 			return
 		}
 		p.stop()
@@ -159,21 +160,21 @@ func (p *serverPage) paint(v core.Snapshot) {
 	}
 	switch v.State {
 	case core.Stopped:
-		p.power.set("green", "Iniciar", theme.MediaPlayIcon())
+		p.power.set("green", idioma.T("Iniciar"), theme.MediaPlayIcon())
 	case core.Working:
-		p.power.set("gold", "Cancelar", theme.CancelIcon())
+		p.power.set("gold", idioma.T("Cancelar"), theme.CancelIcon())
 	case core.Stopping:
-		p.power.set("gold", "Guardando…", theme.DocumentSaveIcon())
+		p.power.set("gold", idioma.T("Guardando…"), theme.DocumentSaveIcon())
 	default:
-		p.power.set("red", "Detener", theme.MediaStopIcon())
+		p.power.set("red", idioma.T("Detener"), theme.MediaStopIcon())
 	}
 	if title := addonsTitle(v.Provider); p.labels[addonsIndex].full != title {
 		p.labels[addonsIndex].set(title, p.labels[addonsIndex].text.Color)
 		p.root.Refresh()
 	}
-	players, tone := "Jugadores", colDim
+	players, tone := idioma.T("Jugadores"), colDim
 	if n := len(v.Knocks); n > 0 {
-		players = fmt.Sprintf("Jugadores (%d)", n)
+		players = fmt.Sprintf(idioma.T("Jugadores (%d)"), n)
 	}
 	if p.tab == playersIndex {
 		tone = colText
@@ -259,51 +260,51 @@ func newPanelTab(p *serverPage) *panelTab {
 	t.problem = container.NewStack()
 	t.problem.Hide()
 
-	t.addrTitle = newLine("Tus amigos entran con", 13, colDim, false)
+	t.addrTitle = newLine(idioma.T("Tus amigos entran con"), 13, colDim, false)
 	t.addr = newLine("", 30, colText, true)
 	t.addr.text.TextStyle.Monospace = true
 	t.local, t.others = newLine("", 13, colDim, false), newLine("", 13, colDim, false)
-	t.seen = newLine("En Minecraft: Multijugador > Conexión directa", 13, colDim, false)
+	t.seen = newLine(idioma.T("En Minecraft: Multijugador > Conexión directa"), 13, colDim, false)
 	t.seen.Hide()
 	t.wall = container.NewStack()
 	t.wall.Hide()
-	t.copyBtn = primary("Copiar", theme.ContentCopyIcon(), func() {
+	t.copyBtn = primary(idioma.T("Copiar"), theme.ContentCopyIcon(), func() {
 		t.p.u.fy.Clipboard().SetContent(t.addr.full)
-		t.copyBtn.SetText("¡Copiada!")
-		t.p.u.toast("Dirección copiada: "+t.addr.full+". Pégasela a tus amigos.", false)
+		t.copyBtn.SetText(idioma.T("¡Copiada!"))
+		t.p.u.toast(idioma.T("Dirección copiada: ")+t.addr.full+idioma.T(". Pégasela a tus amigos."), false)
 	})
 	t.address = card(container.NewBorder(nil, nil, nil, centerV(t.copyBtn), vbox(4, t.addrTitle, t.addr, t.seen, t.local, t.others)))
 
 	t.homeAddr, t.homePhone = newLine("", 13, colText, true), newLine("", 12, colDim, false)
-	t.home = card(container.NewBorder(nil, nil, nil, centerV(button("Copiar", theme.ContentCopyIcon(), func() {
+	t.home = card(container.NewBorder(nil, nil, nil, centerV(button(idioma.T("Copiar"), theme.ContentCopyIcon(), func() {
 		t.p.u.fy.Clipboard().SetContent(t.addr.full)
-		t.p.u.toast("Copiada. "+core.FarNotIt, false)
-	})), vbox(2, newLine(core.FarMine, 12, colDim, false), t.homeAddr, t.homePhone, newLine(core.FarNotIt, 11, colDim, false))))
+		t.p.u.toast(idioma.T("Copiada. ")+idioma.T(core.FarNotIt), false)
+	})), vbox(2, newLine(idioma.T(core.FarMine), 12, colDim, false), t.homeAddr, t.homePhone, newLine(idioma.T(core.FarNotIt), 11, colDim, false))))
 	t.home.Hide()
 
 	t.bedrockAddr = newLine("", 20, colText, true)
-	t.bedrock = card(vbox(6, newLine("Desde celular, tablet o Minecraft para Windows", 13, colDim, false), t.bedrockAddr,
-		flush(para(core.BedrockHow)), hint(core.BedrockConsoles)))
+	t.bedrock = card(vbox(6, newLine(idioma.T("Desde celular, tablet o Minecraft para Windows"), 13, colDim, false), t.bedrockAddr,
+		flush(para(idioma.T(core.BedrockHow))), hint(idioma.T(core.BedrockConsoles))))
 	t.bedrock.Hide()
-	t.offerBtn = button("Dejarlos entrar", nil, t.letBedrockIn)
+	t.offerBtn = button(idioma.T("Dejarlos entrar"), nil, t.letBedrockIn)
 	t.offerHelp = newLine("", 12, colDim, false)
-	t.offer = card(container.NewBorder(nil, nil, nil, centerV(t.offerBtn), centerV(vbox(1, newLine(core.AddBedrock, 14, colText, true), t.offerHelp))))
+	t.offer = card(container.NewBorder(nil, nil, nil, centerV(t.offerBtn), centerV(vbox(1, newLine(idioma.T(core.AddBedrock), 14, colText, true), t.offerHelp))))
 	t.offer.Hide()
-	t.modsHint = card(container.NewBorder(nil, nil, nil, centerV(button("Ver los mods", nil, func() { t.p.open(addonsIndex) })),
-		centerV(vbox(1, newLine("Tus amigos necesitan los mismos mods", 14, colText, true), newLine("Pásaselos en un archivo antes de que entren", 12, colDim, false)))))
+	t.modsHint = card(container.NewBorder(nil, nil, nil, centerV(button(idioma.T("Ver los mods"), nil, func() { t.p.open(addonsIndex) })),
+		centerV(vbox(1, newLine(idioma.T("Tus amigos necesitan los mismos mods"), 14, colText, true), newLine(idioma.T("Pásaselos en un archivo antes de que entren"), 12, colDim, false)))))
 	t.modsHint.Hide()
 
-	t.playing, t.names = newLine("Jugando ahora", 16, colText, true), vbox(6)
+	t.playing, t.names = newLine(idioma.T("Jugando ahora"), 16, colText, true), vbox(6)
 	t.version, t.mode, t.diff = newLine("", 14, colText, false), newLine("", 14, colText, false), newLine("", 14, colText, false)
 	t.ram, t.account = newLine("", 14, colText, false), newLine("", 14, colText, false)
-	t.change = button("Cambiar versión", nil, func() { t.p.changeVersion() })
-	t.changeType = button("Cambiar tipo", nil, func() { t.p.changeType() })
+	t.change = button(idioma.T("Cambiar versión"), nil, func() { t.p.changeVersion() })
+	t.changeType = button(idioma.T("Cambiar tipo"), nil, func() { t.p.changeType() })
 	fact := func(name string, v fyne.CanvasObject, extra fyne.CanvasObject) fyne.CanvasObject {
 		return container.NewBorder(nil, nil, fixedWidth(92, centerV(newLine(name, 13, colDim, false))), extra, centerV(v))
 	}
-	facts := card(vbox(9, newLine("Detalles", 16, colText, true),
-		fact("Versión", t.version, nil), fact("Modo", t.mode, nil), fact("Dificultad", t.diff, nil), fact("Memoria", t.ram, nil), fact("Cuentas", t.account, nil), hbox(6, t.changeType, t.change)))
-	t.warning = notice(core.NonPremiumWarning, colGold)
+	facts := card(vbox(9, newLine(idioma.T("Detalles"), 16, colText, true),
+		fact(idioma.T("Versión"), t.version, nil), fact(idioma.T("Modo"), t.mode, nil), fact(idioma.T("Dificultad"), t.diff, nil), fact(idioma.T("Memoria"), t.ram, nil), fact(idioma.T("Cuentas"), t.account, nil), hbox(6, t.changeType, t.change)))
+	t.warning = notice(idioma.T(core.NonPremiumWarning), colGold)
 	t.far = newFarCard(p)
 	t.door = container.NewStack()
 	t.door.Hide()
@@ -329,20 +330,20 @@ func (t *panelTab) load() {
 	t.mode.set(core.Label(core.Gamemodes, set.Gamemode), colText)
 	t.diff.set(core.Label(core.Difficulties, set.Difficulty), colText)
 	t.ram.set(gigas(set.RAMMB), colText)
-	account := "Solo premium"
+	account := idioma.T("Solo premium")
 	if set.NonPremium {
-		account = "Premium y no premium"
+		account = idioma.T("Premium y no premium")
 	}
 	if t.p.srv.Snapshot().Pure() {
-		account = "De Microsoft, gratuitas"
-		t.ram.set("La que necesite", colText)
+		account = idioma.T("De Microsoft, gratuitas")
+		t.ram.set(idioma.T("La que necesite"), colText)
 	}
 	t.account.set(account, colText)
 	visible(t.warning, set.NonPremium && !set.Remote) // a distancia lo cuida el portero
 }
 
 func (t *panelTab) letBedrockIn() {
-	t.p.u.ask(core.AddBedrock, t.p.srv.BedrockAskText(), "Dejarlos entrar", false, func() {
+	t.p.u.ask(idioma.T(core.AddBedrock), t.p.srv.BedrockAskText(), idioma.T("Dejarlos entrar"), false, func() {
 		if err := t.p.srv.LetBedrockIn(); err != nil {
 			t.p.u.fail(err)
 		}
@@ -372,7 +373,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	if working {
 		message := v.Message
 		if v.Saving {
-			message = "Copiando el mundo, sin parar el juego"
+			message = idioma.T("Copiando el mundo, sin parar el juego")
 		}
 		t.message.set(message+"…", colText)
 		known := v.Total > 0
@@ -381,7 +382,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		count := ""
 		if known {
 			t.bar.SetValue(float64(v.Done) / float64(v.Total))
-			count = core.Size(v.Done) + " de " + core.Size(v.Total)
+			count = core.Size(v.Done) + idioma.T(" de ") + core.Size(v.Total)
 		}
 		t.count.set(count, colDim)
 	} else {
@@ -403,7 +404,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		if problem != "" {
 			var extra []fyne.CanvasObject
 			if v.Err != nil {
-				extra = append(extra, container.NewHBox(button("Ver la consola", nil, func() { t.p.open(1) }), button("Reportar", nil, func() { t.p.u.report(t.p.srv) })))
+				extra = append(extra, container.NewHBox(button(idioma.T("Ver la consola"), nil, func() { t.p.open(1) }), button(idioma.T("Reportar"), nil, func() { t.p.u.report(t.p.srv) })))
 			}
 			t.problem.Add(notice(problem, color, extra...))
 		}
@@ -416,14 +417,14 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		door = text + "."
 	} else if v.State == core.Running && t.listOn {
 		if names, err := t.p.srv.Allowed(); err == nil && len(names) == 0 {
-			door = core.ListEmpty
+			door = idioma.T(core.ListEmpty)
 		}
 	}
 	if door != t.doorText {
 		t.doorText = door
 		t.door.Objects = nil
 		if door != "" {
-			t.door.Add(notice(door, colGold, container.NewHBox(primary("Ir a Jugadores", nil, func() { t.p.open(playersIndex) }))))
+			t.door.Add(notice(door, colGold, container.NewHBox(primary(idioma.T("Ir a Jugadores"), nil, func() { t.p.open(playersIndex) }))))
 		}
 		visible(t.door, door != "")
 		t.root.Refresh()
@@ -434,9 +435,9 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	}
 	ips := localAddresses()
 	online := v.State == core.Running
-	title, addr, others := "Tus amigos entrarán con", "Sin red", ""
+	title, addr, others := idioma.T("Tus amigos entrarán con"), idioma.T("Sin red"), ""
 	if online {
-		title = "Tus amigos entran con"
+		title = idioma.T("Tus amigos entran con")
 	}
 	full := func(ip string) string {
 		if v.Pure() {
@@ -451,13 +452,13 @@ func (t *panelTab) refresh(v core.Snapshot) {
 			for _, ip := range ips[1:] {
 				o = append(o, full(ip))
 			}
-			others = "Si no les funciona: " + strings.Join(o, " o ")
+			others = idioma.T("Si no les funciona: ") + strings.Join(o, idioma.T(" o "))
 		}
 	} else {
-		title = "Conecta este equipo al WiFi o por cable"
+		title = idioma.T("Conecta este equipo al WiFi o por cable")
 	}
 	if addr != t.addr.full {
-		t.copyBtn.SetText("Copiar")
+		t.copyBtn.SetText(idioma.T("Copiar"))
 	}
 	t.addrTitle.set(title, colDim)
 	c := colText
@@ -466,10 +467,10 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	}
 	t.addr.set(addr, c)
 	if v.Pure() {
-		t.local.set(fmt.Sprintf("Puerto: %d", t.port), colText)
-		t.seen.set(core.BedrockHow, colDim)
+		t.local.set(fmt.Sprintf(idioma.T("Puerto: %d"), t.port), colText)
+		t.seen.set(idioma.T(core.BedrockHow), colDim)
 	} else {
-		t.local.set(fmt.Sprintf("Tú, en este equipo: localhost:%d", t.port), colDim)
+		t.local.set(fmt.Sprintf(idioma.T("Tú, en este equipo: localhost:%d"), t.port), colDim)
 	}
 	t.others.set(others, colDim)
 	visible(t.others, others != "")
@@ -483,7 +484,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		if v.Pure() {
 			mine = core.BedrockAddress(ips[0], t.port)
 		} else if t.bedrockOn {
-			phone = "Desde tu celular: " + core.BedrockAddress(ips[0], t.bedrockPort)
+			phone = idioma.T("Desde tu celular: ") + core.BedrockAddress(ips[0], t.bedrockPort)
 		}
 		t.homeAddr.set(mine, colText)
 		t.homePhone.set(phone, colDim)
@@ -504,9 +505,9 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		visible(t.offer, show)
 		t.root.Refresh()
 	}
-	help := core.BedrockShort + ", en el mismo mundo"
+	help := idioma.T(core.BedrockShort) + idioma.T(", en el mismo mundo")
 	if v.State != core.Stopped {
-		help = "Detén el servidor para activarlo"
+		help = idioma.T("Detén el servidor para activarlo")
 		t.offerBtn.Disable()
 	} else {
 		t.offerBtn.Enable()
@@ -524,7 +525,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		visible(t.seen, show)
 		t.root.Refresh()
 	}
-	t.playing.set(fmt.Sprintf("Jugando ahora  %d de %d", len(v.Players), t.max), colText)
+	t.playing.set(fmt.Sprintf(idioma.T("Jugando ahora  %d de %d"), len(v.Players), t.max), colText)
 	key := fmt.Sprint(v.State, v.Players)
 	if key != t.shown {
 		t.shown = key
@@ -533,17 +534,17 @@ func (t *panelTab) refresh(v core.Snapshot) {
 			t.names.Add(container.NewBorder(nil, nil, avatar(n, 24), nil, pad(centerV(newLine(n, 14, colText, false)), 0, 8)))
 		}
 		if len(v.Players) == 0 {
-			text := "Todavía no hay nadie. Pásales la dirección a tus amigos."
+			text := idioma.T("Todavía no hay nadie. Pásales la dirección a tus amigos.")
 			if v.Remote {
-				text = "Todavía no hay nadie. Mándales la invitación a tus amigos."
+				text = idioma.T("Todavía no hay nadie. Mándales la invitación a tus amigos.")
 			}
 			switch v.State {
 			case core.Stopped:
-				text = "Inicia el servidor para que puedan entrar."
+				text = idioma.T("Inicia el servidor para que puedan entrar.")
 			case core.Working, core.Starting:
-				text = "En un momento podrán entrar."
+				text = idioma.T("En un momento podrán entrar.")
 			case core.Stopping:
-				text = "El servidor se está apagando."
+				text = idioma.T("El servidor se está apagando.")
 			}
 			t.names.Add(hint(text))
 		}
@@ -591,29 +592,29 @@ func (p *serverPage) changeType() {
 			}
 			title := x.Name()
 			if i == 0 && len(style.Types) > 1 {
-				title += " · recomendado"
+				title += idioma.T(" · recomendado")
 			}
 			rows.Add(choiceCard(title, x.About(), nil, x.ID() == v.Provider, func() {
 				m.close()
 				if x.ID() == v.Provider {
-					p.u.toast("El servidor ya es de tipo "+x.Name(), false)
+					p.u.toast(idioma.T("El servidor ya es de tipo ")+x.Name(), false)
 					return
 				}
 				p.toType(x)
 			}))
 		}
 	}
-	m = p.u.modal("Tipo de servidor", 560, fixedHeight(440, container.NewVScroll(pad(vbox(8, flush(para(core.TypesText)), rows), 1, 6))), button("Cancelar", nil, func() { m.close() }))
+	m = p.u.modal(idioma.T("Tipo de servidor"), 560, fixedHeight(440, container.NewVScroll(pad(vbox(8, flush(para(idioma.T(core.TypesText))), rows), 1, 6))), button(idioma.T("Cancelar"), nil, func() { m.close() }))
 }
 
 // toType propone pasar a otro tipo de servidor, a ser posible en la misma version.
 func (p *serverPage) toType(x provider.Provider) {
 	v := p.srv.Snapshot()
 	if v.State != core.Stopped {
-		p.u.toast("Detén el servidor para cambiar su tipo", true)
+		p.u.toast(idioma.T("Detén el servidor para cambiar su tipo"), true)
 		return
 	}
-	wait := p.u.modal("Buscando versiones de "+x.Name(), 380, slim(widget.NewProgressBarInfinite()))
+	wait := p.u.modal(idioma.T("Buscando versiones de ")+x.Name(), 380, slim(widget.NewProgressBarInfinite()))
 	p.u.loadVersions(x, func(all []provider.Version, err error) {
 		wait.close()
 		if err != nil {
@@ -621,7 +622,7 @@ func (p *serverPage) toType(x provider.Provider) {
 		} else if _, ok := provider.Find(all, v.Version); ok {
 			p.confirmChange(x, v.Version)
 		} else {
-			p.u.toast(x.Name()+" no tiene la versión "+v.Version+": elige otra", false)
+			p.u.toast(x.Name()+idioma.T(" no tiene la versión ")+v.Version+idioma.T(": elige otra"), false)
 			p.u.pickVersion(x, v.Version, func(to string) { p.confirmChange(x, to) })
 		}
 	})
@@ -630,7 +631,7 @@ func (p *serverPage) toType(x provider.Provider) {
 func (p *serverPage) confirmChange(prov provider.Provider, to string) {
 	v := p.srv.Snapshot()
 	if prov.ID() == "vanilla" && v.Provider == prov.ID() && to == v.Version {
-		p.u.toast("El servidor ya usa la versión "+to, false)
+		p.u.toast(idioma.T("El servidor ya usa la versión ")+to, false)
 		return
 	}
 	c := p.srv.DescribeChange(p.u.versions[prov.ID()], prov, to)
@@ -659,17 +660,17 @@ func (p *serverPage) delete() {
 	u, s := p.u, p.srv
 	name := s.Snapshot().Name
 	keep := s.HasWorld()
-	loss := notice("Sin copia, el mundo se pierde para siempre.", colRed)
+	loss := notice(idioma.T("Sin copia, el mundo se pierde para siempre."), colRed)
 	loss.Hide()
-	body := vbox(12, flush(para("Vas a eliminar «"+name+"»: se borran el servidor y su mundo de este equipo. No se puede deshacer.")))
+	body := vbox(12, flush(para(idioma.T("Vas a eliminar «")+name+idioma.T("»: se borran el servidor y su mundo de este equipo. No se puede deshacer."))))
 	if keep {
 		body.Add(container.NewBorder(nil, nil, nil, centerV(newToggle(true, func(on bool) { keep = on; visible(loss, !on) })),
-			vbox(0, newLine("Guardar antes una copia del mundo", 14, colText, true), newLine("Queda en la carpeta backups de la app", 12, colDim, false))))
+			vbox(0, newLine(idioma.T("Guardar antes una copia del mundo"), 14, colText, true), newLine(idioma.T("Queda en la carpeta backups de la app"), 12, colDim, false))))
 		body.Add(loss)
 	}
 	var m *modal
-	m = u.modal("Eliminar servidor", 500, body, button("Cancelar", nil, func() { m.close() }),
-		danger("Eliminar para siempre", theme.DeleteIcon(), func() {
+	m = u.modal(idioma.T("Eliminar servidor"), 500, body, button(idioma.T("Cancelar"), nil, func() { m.close() }),
+		danger(idioma.T("Eliminar para siempre"), theme.DeleteIcon(), func() {
 			m.close()
 			u.async(func() {
 				path, err := u.app.Delete(s, keep)
@@ -679,9 +680,9 @@ func (p *serverPage) delete() {
 					case err != nil:
 						u.fail(err)
 					case path != "":
-						u.toast("Servidor eliminado. Copia del mundo: "+path, false)
+						u.toast(idioma.T("Servidor eliminado. Copia del mundo: ")+path, false)
 					default:
-						u.toast("Servidor eliminado", false)
+						u.toast(idioma.T("Servidor eliminado"), false)
 					}
 				})
 			})

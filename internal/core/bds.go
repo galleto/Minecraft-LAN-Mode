@@ -26,6 +26,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/config"
 	"github.com/galleto/CraftEnCasa/internal/doorman"
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
@@ -115,7 +116,7 @@ func (s *Server) prepareBDS(ctx context.Context) (string, error) {
 		installed = ""
 	}
 
-	s.say("Revisando la versión de Bedrock")
+	s.say(idioma.T("Revisando la versión de Bedrock"))
 	prov, err := provider.Get(provider.BedrockID)
 	if err != nil {
 		return "", err
@@ -141,12 +142,12 @@ func (s *Server) prepareBDS(ctx context.Context) (string, error) {
 	}
 	if archive != "" {
 		if s.HasWorld() {
-			s.say("Copiando el mundo antes de actualizar")
-			if _, err := s.backupWorld(ctx, "antes de actualizar a Bedrock "+latest); err != nil {
-				return "", fmt.Errorf("no se actualizó porque falló la copia del mundo: %w", err)
+			s.say(idioma.T("Copiando el mundo antes de actualizar"))
+			if _, err := s.backupWorld(ctx, idioma.T("antes de actualizar a Bedrock ")+latest); err != nil {
+				return "", fmt.Errorf(idioma.T("no se actualizó porque falló la copia del mundo: %w"), err)
 			}
 		}
-		s.say("Instalando Bedrock " + latest)
+		s.say(idioma.T("Instalando Bedrock ") + latest)
 		if err := os.Remove(mark); err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
@@ -196,7 +197,7 @@ func (s *Server) installBDS(ctx context.Context, archive string) error {
 	z, err := zip.OpenReader(archive)
 	if err != nil {
 		os.Remove(archive) // se vuelve a bajar
-		return errors.New("la descarga de Bedrock está dañada; inténtalo otra vez")
+		return errors.New(idioma.T("la descarga de Bedrock está dañada; inténtalo otra vez"))
 	}
 	defer z.Close()
 	root, err := os.OpenRoot(s.dir)
@@ -215,7 +216,7 @@ func (s *Server) installBDS(ctx context.Context, archive string) error {
 		}
 		name := filepath.FromSlash(f.Name)
 		if !filepath.IsLocal(name) || strings.HasPrefix(f.Name, "worlds/") {
-			return errors.New("la descarga de Bedrock trae archivos que no se esperaban")
+			return errors.New(idioma.T("la descarga de Bedrock trae archivos que no se esperaban"))
 		}
 		if f.FileInfo().IsDir() {
 			continue
@@ -226,7 +227,7 @@ func (s *Server) installBDS(ctx context.Context, archive string) error {
 			}
 		}
 		if err := unzipTo(root, f, name); err != nil {
-			return fmt.Errorf("no se pudo instalar Bedrock: %w", err)
+			return fmt.Errorf(idioma.T("no se pudo instalar Bedrock: %w"), err)
 		}
 	}
 	return config.UpdateRawProperties(props, mine)
@@ -367,7 +368,7 @@ func checkGamertag(name string) error {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" _-#", r)
 	}
 	if n := len([]rune(name)); n == 0 || n > 20 || strings.TrimSpace(name) != name || strings.ContainsFunc(name, bad) {
-		return fmt.Errorf("%q no es un nombre de Xbox válido", name)
+		return fmt.Errorf(idioma.T("%q no es un nombre de Xbox válido"), name)
 	}
 	return nil
 }
@@ -388,7 +389,7 @@ func (s *Server) bedrockPlayer(a PlayerAction, name string) error {
 		return nil
 	default:
 		if !slices.Contains(s.Snapshot().Players, name) {
-			return errors.New(name + " tiene que estar jugando en este momento")
+			return errors.New(name + idioma.T(" tiene que estar jugando en este momento"))
 		}
 	}
 	return s.Command(command + ` "` + name + `"`)
@@ -434,7 +435,7 @@ func (s *Server) bedrockFiles(ctx context.Context) ([]backup.File, error) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-limit:
-			return nil, errors.New("el servidor no respondió al guardar; inténtalo otra vez")
+			return nil, errors.New(idioma.T("el servidor no respondió al guardar; inténtalo otra vez"))
 		}
 	}
 }
@@ -446,12 +447,12 @@ func parseBedrockFiles(base, level, line string) ([]backup.File, error) {
 	for _, x := range strings.Split(line, ", ") {
 		i := strings.LastIndexByte(x, ':')
 		if i < 0 {
-			return nil, errors.New("no se entendió la lista de archivos del mundo")
+			return nil, errors.New(idioma.T("no se entendió la lista de archivos del mundo"))
 		}
 		size, err := strconv.ParseInt(x[i+1:], 10, 64)
 		name := filepath.FromSlash(x[:i])
 		if err != nil || size < 0 || !filepath.IsLocal(name) || !strings.HasPrefix(x[:i], level+"/") {
-			return nil, errors.New("no se entendió la lista de archivos del mundo")
+			return nil, errors.New(idioma.T("no se entendió la lista de archivos del mundo"))
 		}
 		out = append(out, backup.File{Path: filepath.Join(base, name), Name: x[:i], Size: size})
 	}

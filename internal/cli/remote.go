@@ -13,6 +13,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 var remoteLook = core.RemoteLook // las pruebas lo sustituyen
@@ -46,11 +47,11 @@ func openRemote(u *ui) tea.Cmd {
 }
 
 func (s *remoteScreen) look() tea.Cmd {
-	s.busy = core.RemoteLooking
+	s.busy = idioma.T(core.RemoteLooking)
 	return func() tea.Msg { return remoteLookMsg{remoteLook(s.ctx)} }
 }
 
-func (s *remoteScreen) title() string { return core.RemoteTry }
+func (s *remoteScreen) title() string { return idioma.T(core.RemoteTry) }
 func (s *remoteScreen) help() []hint  { return menuHelp }
 
 func (s *remoteScreen) close() {
@@ -61,7 +62,7 @@ func (s *remoteScreen) close() {
 }
 
 func (s *remoteScreen) start() tea.Cmd {
-	s.busy = "Preparando la prueba…"
+	s.busy = idioma.T("Preparando la prueba…")
 	var admin []string
 	run := func() tea.Msg {
 		t, err := core.StartRemoteTest(s.ctx, admin, nil)
@@ -84,16 +85,16 @@ func (s *remoteScreen) tick() tea.Cmd {
 }
 
 func (s *remoteScreen) rows() []item {
-	back := item{key: "back", label: "Volver", enter: func() tea.Cmd { s.u.pop(); return nil }}
+	back := item{key: "back", label: idioma.T("Volver"), enter: func() tea.Cmd { s.u.pop(); return nil }}
 	if s.busy != "" {
-		back.label = "Cancelar"
+		back.label = idioma.T("Cancelar")
 		return []item{back}
 	}
 	if s.test == nil {
 		if s.a.Verdict == core.RemoteNo {
-			return []item{{key: "again", label: "Probar otra vez", enter: s.look}, back}
+			return []item{{key: "again", label: idioma.T("Probar otra vez"), enter: s.look}, back}
 		}
-		return []item{{key: "go", label: core.RemoteStart, enter: s.start}, back}
+		return []item{{key: "go", label: idioma.T(core.RemoteStart), enter: s.start}, back}
 	}
 	st := s.test.Status()
 	if st.Ended {
@@ -101,11 +102,11 @@ func (s *remoteScreen) rows() []item {
 	}
 	var out []item
 	for i, l := range st.Links {
-		out = append(out, item{key: fmt.Sprint("link", i), label: "Copiar enlace", value: l.URL, enter: func() tea.Cmd {
-			return tea.Batch(tea.SetClipboard(l.URL), s.u.notify("Enlace enviado al portapapeles", false))
+		out = append(out, item{key: fmt.Sprint("link", i), label: idioma.T("Copiar enlace"), value: l.URL, enter: func() tea.Cmd {
+			return tea.Batch(tea.SetClipboard(l.URL), s.u.notify(idioma.T("Enlace enviado al portapapeles"), false))
 		}})
 	}
-	back.label = "Terminar la prueba"
+	back.label = idioma.T("Terminar la prueba")
 	return append(out, back)
 }
 
@@ -150,7 +151,7 @@ func (s *remoteScreen) view(w, h int) string {
 		switch {
 		case s.test != nil && !s.test.Status().Ended:
 			left := max(0, time.Until(s.test.Status().Until)).Round(time.Second)
-			text += "\n\n" + wrap(core.RemoteHow+" "+core.RemotePrivate, min(w, 76)) + "\n" + s.u.th.Dim.Render(fmt.Sprintf("Se cierra sola en %v", left))
+			text += "\n\n" + wrap(idioma.T(core.RemoteHow)+" "+idioma.T(core.RemotePrivate), min(w, 76)) + "\n" + s.u.th.Dim.Render(fmt.Sprintf(idioma.T("Se cierra sola en %v"), left))
 		case s.test == nil && a.Verdict != core.RemoteNo:
 			text += "\n\n" + wrap(core.RemoteStartText(), min(w, 76))
 		}

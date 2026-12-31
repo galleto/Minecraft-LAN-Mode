@@ -9,20 +9,21 @@ import (
 	"fyne.io/fyne/v2/layout"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // placePage es el primer paso: elegir si se juega en casa o a distancia.
 func (c *createPage) placePage() fyne.CanvasObject {
-	title := "Nuevo servidor"
+	title := idioma.T("Nuevo servidor")
 	if len(c.u.app.Servers()) == 0 {
-		title = "Crea tu primer servidor"
+		title = idioma.T("Crea tu primer servidor")
 	}
-	local := placeCard(logo(96), core.PlaceLocal, core.LocalHelp, "", func() { c.place(true) })
+	local := placeCard(logo(96), idioma.T(core.PlaceLocal), idioma.T(core.LocalHelp), "", func() { c.place(true) })
 	local.stroke = colGreen
-	remote := placeCard(pixels(drawRemote(), 96), core.PlaceRemote, core.RemoteHelp, core.RemoteSoon,
+	remote := placeCard(pixels(drawRemote(), 96), idioma.T(core.PlaceRemote), idioma.T(core.RemoteHelp), idioma.T(core.RemoteSoon),
 		c.placeFar)
 	return container.NewVScroll(vbox(16,
-		pad(vbox(2, newLine(title, 27, colCream, true), newLine(core.PlaceAsk, 14, colCreamD, false)), 4, 2),
+		pad(vbox(2, newLine(title, 27, colCream, true), newLine(idioma.T(core.PlaceAsk), 14, colCreamD, false)), 4, 2),
 		pad(container.New(columns{16}, local, remote), 1, 1), c.u.tryCard()))
 }
 
@@ -46,7 +47,7 @@ func (c *createPage) placeFar() {
 func placeMark(far bool) fyne.CanvasObject {
 	art, name := logo(22), core.MarkLocal
 	if far {
-		art, name = pixels(drawRemote(), 22), core.MarkRemote
+		art, name = pixels(drawRemote(), 22), idioma.T(core.MarkRemote)
 	}
 	return container.NewCenter(vbox(1, container.NewCenter(art), container.NewCenter(tag(name, 10, colCreamD, false))))
 }

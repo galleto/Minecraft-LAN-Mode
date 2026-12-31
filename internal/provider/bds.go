@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // BedrockID es el servidor oficial de Bedrock, de Mojang. No sale en All: sus mundos no
@@ -19,7 +20,7 @@ type bedrock struct{}
 
 func (bedrock) ID() string    { return BedrockID }
 func (bedrock) Name() string  { return "Bedrock" }
-func (bedrock) About() string { return "El servidor oficial de Bedrock" }
+func (bedrock) About() string { return idioma.T("El servidor oficial de Bedrock") }
 
 // Mojang publica aqui las descargas que enseña su pagina.
 var linksURL = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
@@ -32,9 +33,9 @@ func BedrockSystem() string { return bedrockSystem(runtime.GOOS, runtime.GOARCH)
 func bedrockSystem(system, arch string) string {
 	switch {
 	case system == "darwin":
-		return "Mojang no hace servidor de Bedrock para Mac"
+		return idioma.T("Mojang no hace servidor de Bedrock para Mac")
 	case system != "windows" && system != "linux", system == "linux" && arch != "amd64":
-		return "Mojang no hace servidor de Bedrock para este equipo"
+		return idioma.T("Mojang no hace servidor de Bedrock para este equipo")
 	}
 	return ""
 }
@@ -63,7 +64,7 @@ func bedrockLink(ctx context.Context) (link, version string, err error) {
 		}
 		return l.DownloadURL, m[1], nil
 	}
-	return "", "", errors.New("Mojang no publica ahora mismo el servidor de Bedrock; inténtalo más tarde")
+	return "", "", errors.New(idioma.T("Mojang no publica ahora mismo el servidor de Bedrock; inténtalo más tarde"))
 }
 
 // Versions solo ofrece la ultima: los celulares se actualizan solos y no entran a otra.
@@ -81,7 +82,7 @@ func (bedrock) Resolve(ctx context.Context, version string) (Build, error) {
 		return Build{}, err
 	}
 	if v != version {
-		return Build{}, errors.New("Mojang ya no publica el servidor de Bedrock " + version)
+		return Build{}, errors.New(idioma.T("Mojang ya no publica el servidor de Bedrock ") + version)
 	}
 	return Build{Jar: download.File{URL: link, Label: "Bedrock " + v}}, nil
 }

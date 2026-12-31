@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Los plugins y mods se buscan en Modrinth: no pide cuenta y publica el hash de cada
@@ -71,12 +72,12 @@ type Topic struct{ ID, Label string }
 // Topics son las categorias de Modrinth que ayudan a elegir.
 func Topics(kind string) []Topic {
 	if kind == "modpack" {
-		return []Topic{{"", "Populares"}, {"adventure", "Aventura"}, {"technology", "Tecnología"}, {"magic", "Magia"}, {"quests", "Misiones"}, {"combat", "Combate"}, {"lightweight", "Ligeros"}}
+		return []Topic{{"", idioma.T("Populares")}, {"adventure", idioma.T("Aventura")}, {"technology", idioma.T("Tecnología")}, {"magic", idioma.T("Magia")}, {"quests", idioma.T("Misiones")}, {"combat", idioma.T("Combate")}, {"lightweight", idioma.T("Ligeros")}}
 	}
 	if kind == "plugin" {
-		return []Topic{{"", "Populares"}, {"management", "Administrar"}, {"economy", "Economía"}, {"minigame", "Minijuegos"}, {"game-mechanics", "Jugabilidad"}, {"social", "Social"}, {"optimization", "Rendimiento"}}
+		return []Topic{{"", idioma.T("Populares")}, {"management", idioma.T("Administrar")}, {"economy", idioma.T("Economía")}, {"minigame", idioma.T("Minijuegos")}, {"game-mechanics", idioma.T("Jugabilidad")}, {"social", "Social"}, {"optimization", idioma.T("Rendimiento")}}
 	}
-	return []Topic{{"", "Populares"}, {"mobs", "Criaturas"}, {"adventure", "Aventura"}, {"technology", "Tecnología"}, {"magic", "Magia"}, {"decoration", "Decoración"}, {"worldgen", "Mundo"}, {"optimization", "Rendimiento"}}
+	return []Topic{{"", idioma.T("Populares")}, {"mobs", idioma.T("Criaturas")}, {"adventure", idioma.T("Aventura")}, {"technology", idioma.T("Tecnología")}, {"magic", idioma.T("Magia")}, {"decoration", idioma.T("Decoración")}, {"worldgen", idioma.T("Mundo")}, {"optimization", idioma.T("Rendimiento")}}
 }
 
 // Addon es un resultado de la busqueda.
@@ -98,7 +99,7 @@ func (a Addon) ForEveryone() bool { return a.ClientSide == "required" }
 func SearchAddons(ctx context.Context, serverType, version string, q Query) ([]Addon, error) {
 	kind, ok := AddonKindIn(serverType, q.Dir)
 	if !ok {
-		return nil, errors.New("este tipo de servidor no usa plugins ni mods")
+		return nil, errors.New(idioma.T("este tipo de servidor no usa plugins ni mods"))
 	}
 	var loaders []string
 	for _, l := range kind.loaders {
@@ -163,14 +164,14 @@ type modrinthVersion struct {
 }
 
 // ErrNoAddon indica que no hay archivo para esa version de Minecraft.
-var ErrNoAddon = errors.New("no hay versión compatible")
+var ErrNoAddon = idioma.Error("no hay versión compatible")
 
 // ResolveAddon busca el archivo adecuado y todo lo que necesita. installed son los que
 // ya estan en el servidor: no se repiten.
 func ResolveAddon(ctx context.Context, serverType, version, dir, id string, installed map[string]bool) ([]AddonFile, error) {
 	kind, ok := AddonKindIn(serverType, dir)
 	if !ok {
-		return nil, errors.New("este tipo de servidor no usa plugins ni mods")
+		return nil, errors.New(idioma.T("este tipo de servidor no usa plugins ni mods"))
 	}
 	loaders, _ := json.Marshal(kind.loaders)
 	games, _ := json.Marshal([]string{version})
@@ -185,7 +186,7 @@ func ResolveAddon(ctx context.Context, serverType, version, dir, id string, inst
 		}
 		seen[id] = true
 		if len(seen) > 40 {
-			return errors.New("necesita demasiados complementos")
+			return errors.New(idioma.T("necesita demasiados complementos"))
 		}
 		base := modrinthURL + "/project/" + url.PathEscape(id)
 		var p struct {
@@ -204,7 +205,7 @@ func ResolveAddon(ctx context.Context, serverType, version, dir, id string, inst
 			v = all[0] // cada compilacion es para el Bedrock del momento
 		}
 		if !ok {
-			return fmt.Errorf("%s: %w con la %s en este tipo de servidor", p.Title, ErrNoAddon, version)
+			return fmt.Errorf(idioma.T("%s: %w con la %s en este tipo de servidor"), p.Title, ErrNoAddon, version)
 		}
 		for _, d := range v.Dependencies {
 			if d.Type != "required" && d.Type != "incompatible" {
@@ -224,12 +225,12 @@ func ResolveAddon(ctx context.Context, serverType, version, dir, id string, inst
 			}
 			if d.Type == "incompatible" {
 				if installed[d.Project] && d.Project != id {
-					return fmt.Errorf("%s no es compatible con otro %s que ya tienes instalado", p.Title, kind.Name)
+					return fmt.Errorf(idioma.T("%s no es compatible con otro %s que ya tienes instalado"), p.Title, kind.Name)
 				}
 				continue
 			}
 			if err := add(d.Project, true); err != nil {
-				return fmt.Errorf("%s necesita otro %s: %w", p.Title, kind.Name, err)
+				return fmt.Errorf(idioma.T("%s necesita otro %s: %w"), p.Title, kind.Name, err)
 			}
 		}
 		f, err := v.file()
@@ -269,10 +270,10 @@ func (v modrinthVersion) file() (AddonFile, error) {
 	}
 	u, err := url.Parse(f.URL)
 	if err != nil || u.Scheme != "https" || u.Host != modrinthFiles {
-		return AddonFile{}, errors.New("la descarga no viene de Modrinth")
+		return AddonFile{}, errors.New(idioma.T("la descarga no viene de Modrinth"))
 	}
 	if !SafeJar(f.Filename) {
-		return AddonFile{}, errors.New("no es un archivo .jar")
+		return AddonFile{}, errors.New(idioma.T("no es un archivo .jar"))
 	}
 	return AddonFile{File: download.File{URL: f.URL, HashAlgo: "sha512", Hash: f.Hashes.SHA512}, Version: v.Number, Name: f.Filename}, nil
 }

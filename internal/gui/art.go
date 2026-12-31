@@ -9,6 +9,8 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // cookie es el logo: un dibujo propio de 16x16. Cada letra es un color del sabor.
@@ -217,7 +219,7 @@ func secretLogo(size float32, under *line) *press {
 		now = (now + 1) % len(flavors)
 		img.Image = drawCookie(flavors[now])
 		img.Refresh()
-		under.set(flavors[now].name, colGold)
+		under.set(idioma.T(flavors[now].name), colGold)
 		visible(under, now != 0)
 	}
 	return p

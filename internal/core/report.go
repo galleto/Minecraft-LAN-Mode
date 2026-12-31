@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 	"github.com/galleto/CraftEnCasa/internal/version"
@@ -39,16 +40,16 @@ var (
 func (a *App) Report(s *Server, what string) string {
 	var b strings.Builder
 	if what = strings.TrimSpace(what); what == "" {
-		what = "(cuenta aquí qué hacías y qué pasó)"
+		what = idioma.T("(cuenta aquí qué hacías y qué pasó)")
 	}
-	fmt.Fprintf(&b, "**Qué pasó**\n%s\n\n**Equipo**\n- CraftEnCasa %s\n- %s %s, %d núcleos, %.1f GB de RAM\n",
+	fmt.Fprintf(&b, idioma.T("**Qué pasó**\n%s\n\n**Equipo**\n- CraftEnCasa %s\n- %s %s, %d núcleos, %.1f GB de RAM\n"),
 		what, version.Version, runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), float64(sysinfo.MemoryMB())/1024)
 	var names []string
 	if s != nil {
 		v := s.Snapshot()
-		fmt.Fprintf(&b, "\n**Servidor**\n- %s %s, %s\n", v.Provider, v.Version, strings.ToLower(v.State.String()))
+		fmt.Fprintf(&b, idioma.T("\n**Servidor**\n- %s %s, %s\n"), v.Provider, v.Version, strings.ToLower(v.State.String()))
 		if set, err := s.Settings(); err == nil {
-			fmt.Fprintf(&b, "- RAM %d MB, Bedrock: %v, no premium: %v\n", set.RAMMB, set.Bedrock, set.NonPremium)
+			fmt.Fprintf(&b, idioma.T("- RAM %d MB, Bedrock: %v, no premium: %v\n"), set.RAMMB, set.Bedrock, set.NonPremium)
 			names = append(names, set.Name)
 		}
 		if v.Err != nil {
@@ -61,7 +62,7 @@ func (a *App) Report(s *Server, what string) string {
 			}
 			off := ""
 			if !x.On {
-				off = " (apagado)"
+				off = idioma.T(" (apagado)")
 			}
 			fmt.Fprintf(&b, "- %s %s%s\n", x.Title, x.Version, off)
 		}
@@ -79,7 +80,7 @@ func (a *App) Report(s *Server, what string) string {
 			}
 		}
 		if last = last[max(0, len(last)-reportLines):]; len(last) > 0 {
-			fmt.Fprintf(&b, "\n**Últimas líneas de la consola**\n```\n%s\n```\n", strings.ReplaceAll(strings.Join(last, "\n"), "```", "'''"))
+			fmt.Fprintf(&b, idioma.T("\n**Últimas líneas de la consola**\n```\n%s\n```\n"), strings.ReplaceAll(strings.Join(last, "\n"), "```", "'''"))
 		}
 	}
 	return a.anonymous(b.String(), names)
@@ -105,7 +106,7 @@ func (a *App) anonymous(text string, names []string) string {
 		}
 		return "(ip)"
 	})
-	text = farRE.ReplaceAllString(text, "(dirección)")
+	text = farRE.ReplaceAllString(text, idioma.T("(dirección)"))
 	text = ip6RE.ReplaceAllString(text, "(ip)")
 	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) }) // primero los largos
 	for _, n := range slices.Compact(names) {
@@ -125,7 +126,7 @@ func (a *App) anonymous(text string, names []string) string {
 // de la consola.
 func IssueURL(report string) string {
 	link := func(body string) string {
-		return issuesURL + "?" + url.Values{"title": {"Reporte: "}, "body": {body}}.Encode()
+		return issuesURL + "?" + url.Values{"title": {idioma.T("Reporte: ")}, "body": {body}}.Encode()
 	}
 	head, log, ok := strings.Cut(report, "```\n")
 	for ok && len(link(head+"```\n"+log)) > maxIssueURL {

@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/version"
 )
@@ -142,7 +143,7 @@ func (u *ui) build() {
 	brand := container.NewBorder(nil, nil, secretLogo(52, taste), nil,
 		pad(centerV(vbox(-1, newLine("CraftEnCasa", 15, colCream, true), author, taste)), 0, 9))
 
-	plus := newLine("Nuevo servidor", 14, colGreen, true)
+	plus := newLine(idioma.T("Nuevo servidor"), 14, colGreen, true)
 	u.newRow = newPress(pad(container.NewBorder(nil, nil, container.NewCenter(widget.NewIcon(theme.NewColoredResource(theme.ContentAddIcon(), theme.ColorNamePrimary))), nil, pad(plus, 0, 8)), 12, 12), u.openCreate)
 	u.newRow.stroke = colLine
 	u.newRow.radius = 10
@@ -162,8 +163,11 @@ func (u *ui) build() {
 		p.hover = colRaised
 		links.Add(p)
 	}
-	help := newPress(pad(tag("Reportar un problema", 12, colCreamD, true), 5, 10), func() { u.report(u.selected) })
+	help := newPress(pad(tag(idioma.T("Reportar un problema"), 12, colCreamD, true), 5, 10), func() { u.report(u.selected) })
 	help.hover = colRaised
+	language := newPress(pad(tag(idioma.Other(), 12, colGreen, true), 5, 10), u.switchLanguage)
+	language.hover = colRaised
+	links.Add(language)
 	foot := vbox(4, pad(u.newRow, 0, 0), container.NewCenter(help), container.NewCenter(links))
 
 	side := container.NewStack(canvas.NewRectangle(colSide),
@@ -221,7 +225,7 @@ func (u *ui) refresh() {
 		r.name.set(v.Name, colCream)
 		sub := v.State.String() + " · " + v.Version
 		if v.State == core.Running && len(v.Players) > 0 {
-			sub = fmt.Sprintf("%s · %d jugando", v.State, len(v.Players))
+			sub = fmt.Sprintf(idioma.T("%s · %d jugando"), v.State, len(v.Players))
 		}
 		tone := colCreamD
 		if text := waiting(v); text != "" {
@@ -269,11 +273,11 @@ func waiting(v core.Snapshot) string {
 	case n == 0:
 		return ""
 	case n == 1 && v.Knocks[0].Name != "":
-		return v.Knocks[0].Name + " quiere entrar"
+		return v.Knocks[0].Name + idioma.T(" quiere entrar")
 	case n == 1:
-		return "Alguien quiere entrar"
+		return idioma.T("Alguien quiere entrar")
 	default:
-		return fmt.Sprintf("%d quieren entrar", n)
+		return fmt.Sprintf(idioma.T("%d quieren entrar"), n)
 	}
 }
 
@@ -288,9 +292,9 @@ func (u *ui) announce(s *core.Server, v core.Snapshot) {
 		}
 		who := k.Name
 		if who == "" {
-			who = "Alguien"
+			who = idioma.T("Alguien")
 		}
-		text := who + " quiere entrar a " + v.Name + ". Decide en Jugadores."
+		text := who + idioma.T(" quiere entrar a ") + v.Name + idioma.T(". Decide en Jugadores.")
 		u.toast(text, false)
 		u.fy.SendNotification(fyne.NewNotification("CraftEnCasa", text))
 	}
@@ -424,7 +428,7 @@ func (u *ui) askWith(title string, body fyne.CanvasObject, yes string, dangerous
 	if dangerous {
 		ok.Importance = widget.DangerImportance
 	}
-	m = u.modal(title, 480, body, button("Cancelar", nil, func() { m.close() }), ok)
+	m = u.modal(title, 480, body, button(idioma.T("Cancelar"), nil, func() { m.close() }), ok)
 	return m
 }
 
@@ -457,8 +461,8 @@ func (u *ui) start(s *core.Server) {
 		return
 	}
 	port := s.FreePort()
-	u.ask("Puerto ocupado", fmt.Sprintf("El puerto %d ya lo usa otro programa u otro servidor. El %d está libre.", busy.Port, port),
-		fmt.Sprintf("Usar el puerto %d", port), false, func() {
+	u.ask(idioma.T("Puerto ocupado"), fmt.Sprintf(idioma.T("El puerto %d ya lo usa otro programa u otro servidor. El %d está libre."), busy.Port, port),
+		fmt.Sprintf(idioma.T("Usar el puerto %d"), port), false, func() {
 			set, err := s.Settings()
 			if err == nil {
 				set.Port = port
@@ -476,20 +480,51 @@ func (u *ui) start(s *core.Server) {
 		})
 }
 
+// switchLanguage cambia el idioma y vuelve a dibujar la ventana. Los servidores siguen igual.
+func (u *ui) switchLanguage() {
+	change := func() {
+		if err := u.app.SwitchLanguage(); err != nil {
+			u.fail(err)
+			return
+		}
+		for _, w := range u.consoles {
+			w.win.Close()
+		}
+		s := u.selected
+		u.pages, u.create, u.sideRows = map[*core.Server]*serverPage{}, nil, nil
+		u.build()
+		if s != nil && u.app.Has(s) {
+			u.open(s)
+		} else {
+			u.openCreate()
+		}
+	}
+	if u.unsaved() {
+		u.ask(idioma.T("Tienes cambios sin guardar"), idioma.T("Hay ajustes que no has guardado."), idioma.T("Descartar"), true, change)
+		return
+	}
+	change()
+}
+
+func (u *ui) unsaved() bool {
+	for _, p := range u.pages {
+		if p.settings.dirty() {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *ui) quit() {
 	if u.quitting {
 		return
 	}
-	unsaved := false
-	for _, p := range u.pages {
-		unsaved = unsaved || p.settings.dirty()
-	}
 	active := u.app.Active()
 	switch {
 	case active:
-		u.ask("¿Cerrar la app?", "Hay servidores encendidos o trabajando. Se guardarán los mundos y se apagarán; quien esté jugando saldrá.", "Guardar y cerrar", false, u.shutdown)
-	case unsaved:
-		u.ask("¿Cerrar la app?", "Hay ajustes que no has guardado.", "Cerrar sin guardar", true, u.shutdown)
+		u.ask(idioma.T("¿Cerrar la app?"), idioma.T("Hay servidores encendidos o trabajando. Se guardarán los mundos y se apagarán; quien esté jugando saldrá."), idioma.T("Guardar y cerrar"), false, u.shutdown)
+	case u.unsaved():
+		u.ask(idioma.T("¿Cerrar la app?"), idioma.T("Hay ajustes que no has guardado."), idioma.T("Cerrar sin guardar"), true, u.shutdown)
 	default:
 		u.shutdown()
 	}
@@ -499,7 +534,7 @@ func (u *ui) shutdown() {
 	u.quitting = true
 	remote := u.remote
 	if u.app.Active() {
-		m := u.modal("Guardando los mundos", 420, vbox(12, flush(para("La app se cerrará sola al terminar.")), slim(widget.NewProgressBarInfinite())))
+		m := u.modal(idioma.T("Guardando los mundos"), 420, vbox(12, flush(para(idioma.T("La app se cerrará sola al terminar."))), slim(widget.NewProgressBarInfinite())))
 		m.canClose = false
 	}
 	u.async(func() {
@@ -508,7 +543,7 @@ func (u *ui) shutdown() {
 		}
 		err := u.app.Shutdown(shutdownTimeout)
 		if err != nil {
-			fyne.LogError("Al apagar los servidores", err)
+			fyne.LogError(idioma.T("Al apagar los servidores"), err)
 		}
 		fyne.Do(func() { u.win.Close() })
 	})

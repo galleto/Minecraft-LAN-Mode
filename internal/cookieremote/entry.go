@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Entry deja abierto el camino hasta un programa que ya escucha en este equipo.
@@ -26,7 +28,7 @@ type EntryOptions struct {
 	Changed func() // cambio la direccion o se cerro
 }
 
-var ErrNoV6 = errors.New("esta conexión no tiene IPv6")
+var ErrNoV6 = idioma.Error("esta conexión no tiene IPv6")
 
 var (
 	look       = Look // las pruebas los sustituyen
@@ -37,7 +39,7 @@ var (
 // Open abre el camino. ctx solo limita la preparacion; despues manda Life o Close.
 func Open(ctx context.Context, opts EntryOptions) (*Entry, error) {
 	if opts.Port < 1024 || opts.Port > 65535 || opts.Life <= 0 {
-		return nil, errors.New("opciones no válidas")
+		return nil, errors.New(idioma.T("opciones no válidas"))
 	}
 	r := look(ctx)
 	switch {

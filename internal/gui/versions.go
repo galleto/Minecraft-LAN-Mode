@@ -9,20 +9,21 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
 // pickVersion deja elegir version sin saberse los numeros.
 func (u *ui) pickVersion(prov provider.Provider, current string, pick func(string)) {
-	body := container.NewStack(container.NewCenter(vbox(10, tag("Buscando versiones de "+prov.Name()+"…", 14, colDim, false), widget.NewProgressBarInfinite())))
+	body := container.NewStack(container.NewCenter(vbox(10, tag(idioma.T("Buscando versiones de ")+prov.Name()+"…", 14, colDim, false), widget.NewProgressBarInfinite())))
 	var m *modal
-	m = u.modal("Elegir versión de "+prov.Name(), 640, fixedHeight(400, body), button("Cancelar", nil, func() { m.close() }))
+	m = u.modal(idioma.T("Elegir versión de ")+prov.Name(), 640, fixedHeight(400, body), button(idioma.T("Cancelar"), nil, func() { m.close() }))
 	var load func()
 	load = func() {
 		u.loadVersions(prov, func(all []provider.Version, err error) {
 			stopSpin(body)
 			if err != nil {
-				body.Objects = []fyne.CanvasObject{container.NewVBox(notice(capital(err.Error())+".", colRed, container.NewHBox(button("Reintentar", nil, load))))}
+				body.Objects = []fyne.CanvasObject{container.NewVBox(notice(capital(err.Error())+".", colRed, container.NewHBox(button(idioma.T("Reintentar"), nil, load))))}
 			} else {
 				body.Objects = []fyne.CanvasObject{versionPicker(all, current, func(id string) { m.close(); pick(id) })}
 			}
@@ -34,17 +35,17 @@ func (u *ui) pickVersion(prov provider.Provider, current string, pick func(strin
 
 func versionPicker(all []provider.Version, current string, pick func(string)) fyne.CanvasObject {
 	latest := provider.Latest(all)
-	title := "Última versión"
+	title := idioma.T("Última versión")
 	for _, v := range all {
 		if !v.Snapshot {
 			if v.Beta { // la mas nueva aun esta en pruebas en este tipo de servidor
-				title = "Versión recomendada"
+				title = idioma.T("Versión recomendada")
 			}
 			break
 		}
 	}
 	top := newPress(pad(container.NewBorder(nil, nil, nil, tag(latest, 20, colInk, true),
-		vbox(0, newLine(title, 16, colInk, true), newLine("La mejor para empezar", 12, colInk, false))), 10, 16), func() { pick(latest) })
+		vbox(0, newLine(title, 16, colInk, true), newLine(idioma.T("La mejor para empezar"), 12, colInk, false))), 10, 16), func() { pick(latest) })
 	top.fill, top.hover, top.radius = colGreen, rgb(0x86DA62), 10
 
 	rows := vbox(3)
@@ -53,24 +54,24 @@ func versionPicker(all []provider.Version, current string, pick func(string)) fy
 	show := func(list []provider.Version, warn bool) {
 		rows.Objects, note.Objects = nil, nil
 		if warn {
-			note.Add(notice(core.SnapshotWarning, colGold))
+			note.Add(notice(idioma.T(core.SnapshotWarning), colGold))
 		}
 		for _, v := range list[:min(len(list), 250)] {
 			text, c := "", colDim
 			switch {
 			case v.ID == current:
-				text, c = "versión actual", colGreen
+				text, c = idioma.T("versión actual"), colGreen
 			case v.ID == latest:
-				text = "recomendada"
+				text = idioma.T("recomendada")
 			case v.Beta:
-				text, c = "en pruebas", colGold
+				text, c = idioma.T("en pruebas"), colGold
 			case v.Snapshot:
 				text = "snapshot"
 			}
 			rows.Add(newPress(pad(container.NewBorder(nil, nil, nil, tag(text, 12, c, false), newLine(v.ID, 14, colText, false)), 7, 12), func() { pick(v.ID) }))
 		}
 		if len(list) == 0 {
-			rows.Add(pad(hint("No hay versiones con ese número."), 8, 8))
+			rows.Add(pad(hint(idioma.T("No hay versiones con ese número.")), 8, 8))
 		}
 		rows.Refresh()
 		note.Refresh()
@@ -123,7 +124,7 @@ func versionPicker(all []provider.Version, current string, pick func(string)) fy
 	}
 	add("Snapshots", snaps, true)
 
-	search.SetPlaceHolder("Buscar un número, por ejemplo 1.20")
+	search.SetPlaceHolder(idioma.T("Buscar un número, por ejemplo 1.20"))
 	search.OnChanged = func(q string) {
 		if quiet {
 			return

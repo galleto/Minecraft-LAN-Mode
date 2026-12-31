@@ -17,6 +17,7 @@ import (
 
 	"github.com/galleto/CraftEnCasa/internal/config"
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
@@ -42,16 +43,16 @@ const (
 func BedrockReason(serverType, version string) string {
 	switch {
 	case serverType == "vanilla":
-		return "necesita Paper; actívalo en la pantalla principal del servidor y la app lo cambia sola"
+		return idioma.T("necesita Paper; actívalo en la pantalla principal del servidor y la app lo cambia sola")
 	case provider.BedrockMods(serverType):
 		if !atLeast(version, 26, 1, 0) {
-			return "con mods necesita la versión más reciente de Minecraft"
+			return idioma.T("con mods necesita la versión más reciente de Minecraft")
 		}
 		return ""
 	case serverType != "paper":
-		return "solo funciona con Paper, Fabric o NeoForge; puedes usar \"Cambiar tipo\""
+		return idioma.T("solo funciona con Paper, Fabric o NeoForge; puedes usar \"Cambiar tipo\"")
 	case !atLeast(version, 1, 20, 5):
-		return "necesita Minecraft 1.20.5 o más reciente"
+		return idioma.T("necesita Minecraft 1.20.5 o más reciente")
 	}
 	return ""
 }
@@ -63,7 +64,7 @@ func bedrockProblem(ctx context.Context, serverType, version string) string {
 		return why
 	}
 	if need, err := provider.BedrockModVersion(ctx, serverType); err == nil && need != version {
-		return "con mods necesita Minecraft " + need + ", y este servidor es " + version
+		return idioma.T("con mods necesita Minecraft ") + need + idioma.T(", y este servidor es ") + version
 	}
 	return ""
 }
@@ -96,17 +97,17 @@ func (s *Server) CanOfferBedrock() bool {
 // BedrockAskText explica lo que hara LetBedrockIn.
 func (s *Server) BedrockAskText() string {
 	if s.Snapshot().Provider == "vanilla" {
-		return "Tu servidor pasará de Vanilla a Paper, que permite juntar a los dos; el mundo se conserva. " + BedrockAsk
+		return idioma.T("Tu servidor pasará de Vanilla a Paper, que permite juntar a los dos; el mundo se conserva. ") + idioma.T(BedrockAsk)
 	}
-	return BedrockAsk
+	return idioma.T(BedrockAsk)
 }
 
 // LetBedrockIn hace en segundo plano todo lo necesario, incluido pasar a Paper.
 func (s *Server) LetBedrockIn() error {
 	if !s.CanOfferBedrock() {
-		return errors.New("este servidor no puede recibir jugadores de Bedrock")
+		return errors.New(idioma.T("este servidor no puede recibir jugadores de Bedrock"))
 	}
-	ctx, err := s.begin("Preparando la entrada de Bedrock")
+	ctx, err := s.begin(idioma.T("Preparando la entrada de Bedrock"))
 	if err != nil {
 		return err
 	}
@@ -115,7 +116,7 @@ func (s *Server) LetBedrockIn() error {
 }
 
 func (s *Server) letBedrockIn(ctx context.Context) (string, error) {
-	message := "Listo: al iniciar el servidor podrán entrar los de Bedrock."
+	message := idioma.T("Listo: al iniciar el servidor podrán entrar los de Bedrock.")
 	if v := s.Snapshot(); v.Provider == "vanilla" {
 		paper, err := provider.Get("paper")
 		if err != nil {
@@ -127,12 +128,12 @@ func (s *Server) letBedrockIn(ctx context.Context) (string, error) {
 		}
 		message += " " + changed
 	} else if s.HasWorld() {
-		s.say("Copiando el mundo")
-		path, err := s.backupWorld(ctx, "antes de dejar entrar a Bedrock")
+		s.say(idioma.T("Copiando el mundo"))
+		path, err := s.backupWorld(ctx, idioma.T("antes de dejar entrar a Bedrock"))
 		if err != nil {
 			return "", err
 		}
-		message += " Copia del mundo: " + path
+		message += idioma.T(" Copia del mundo: ") + path
 	}
 	set, err := s.Settings()
 	if err != nil {
@@ -192,7 +193,7 @@ func (s *Server) prepareBedrock(ctx context.Context, set Settings) (int, error) 
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
-	s.say("Revisando lo necesario para Bedrock")
+	s.say(idioma.T("Revisando lo necesario para Bedrock"))
 	var plugins []provider.Plugin
 	var err error
 	if provider.BedrockMods(p.Provider) {
@@ -236,7 +237,7 @@ func (s *Server) prepareBedrock(ctx context.Context, set Settings) (int, error) 
 		port++
 	}
 	if port > 65535 {
-		return 0, errors.New("no hay un puerto libre para Bedrock")
+		return 0, errors.New(idioma.T("no hay un puerto libre para Bedrock"))
 	}
 	if port != p.BedrockPort {
 		p.BedrockPort = port
@@ -247,12 +248,12 @@ func (s *Server) prepareBedrock(ctx context.Context, set Settings) (int, error) 
 	return port, s.configureBedrock(set, port)
 }
 
-var errBedrockVersion = errors.New("para que entren los de Bedrock")
+var errBedrockVersion = idioma.Error("para que entren los de Bedrock")
 
 // bedrockMods instala o pone al dia Geyser y Floodgate como mods.
 func (s *Server) bedrockMods(ctx context.Context, p profile) error {
 	if why := bedrockProblem(ctx, p.Provider, p.Version); why != "" {
-		return fmt.Errorf("%w, %s. Cambia la versión, o desactiva la entrada de Bedrock en Ajustes", errBedrockVersion, strings.TrimPrefix(why, "con mods "))
+		return fmt.Errorf(idioma.T("%w, %s. Cambia la versión, o desactiva la entrada de Bedrock en Ajustes"), errBedrockVersion, strings.TrimPrefix(why, idioma.T("con mods ")))
 	}
 	have := map[string]bool{}
 	for _, a := range s.Addons() {
@@ -353,5 +354,5 @@ func (a *App) usedPorts(except *Server) map[int]bool {
 
 // BedrockAddress es la direccion y el puerto, que Bedrock pide por separado.
 func BedrockAddress(ip string, port int) string {
-	return ip + "  puerto " + strconv.Itoa(port)
+	return ip + idioma.T("  puerto ") + strconv.Itoa(port)
 }

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 )
 
@@ -26,7 +27,7 @@ type console struct {
 }
 
 func newConsole(u *ui, srv *core.Server) *console {
-	c := &console{u: u, srv: srv, log: viewport.New(), input: u.newInput("escribe un comando, por ejemplo: time set day")}
+	c := &console{u: u, srv: srv, log: viewport.New(), input: u.newInput(idioma.T("escribe un comando, por ejemplo: time set day"))}
 	c.log.SoftWrap = true
 	c.input.CharLimit = 1000
 	c.resize()
@@ -35,11 +36,11 @@ func newConsole(u *ui, srv *core.Server) *console {
 	return c
 }
 
-func (c *console) title() string { return "Consola" }
+func (c *console) title() string { return idioma.T("Consola") }
 
 func (c *console) help() []hint {
-	return []hint{{"Esc", "volver al menú sin detener el servidor"}, {"Enter", "enviar"},
-		{"↑↓", "comandos anteriores"}, {"RePág/AvPág", "ver mensajes"}}
+	return []hint{{"Esc", idioma.T("volver al menú sin detener el servidor")}, {"Enter", idioma.T("enviar")},
+		{"↑↓", idioma.T("comandos anteriores")}, {idioma.T("RePág/AvPág"), idioma.T("ver mensajes")}}
 }
 
 func (c *console) resize() {
@@ -139,13 +140,13 @@ func (c *console) view(w, h int) string {
 		c.log.GotoBottom()
 		c.unseen = false
 	} else if c.unseen {
-		head += c.u.th.Gold.Render("   ↓ Hay mensajes nuevos: pulsa AvPág")
+		head += c.u.th.Gold.Render(idioma.T("   ↓ Hay mensajes nuevos: pulsa AvPág"))
 	} else {
-		head += c.u.th.Dim.Render("   Viendo mensajes anteriores")
+		head += c.u.th.Dim.Render(idioma.T("   Viendo mensajes anteriores"))
 	}
 	body := c.log.View()
 	if len(c.lines) == 0 {
-		c.log.SetContent(c.u.th.Dim.Render("Aquí saldrán los mensajes cuando inicies el servidor."))
+		c.log.SetContent(c.u.th.Dim.Render(idioma.T("Aquí saldrán los mensajes cuando inicies el servidor.")))
 		body = c.log.View()
 	}
 	return head + "\n" + c.u.box(body, c.u.th.Dim, w) + "\n" + c.u.box(c.input.View(), c.u.th.Accent, w)

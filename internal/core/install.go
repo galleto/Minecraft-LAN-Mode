@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/java"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
@@ -44,7 +45,7 @@ func (s *Server) launchArgs(serverType string) ([]string, error) {
 	}
 	var x struct{ Args []string }
 	if err := json.Unmarshal(b, &x); err != nil || len(x.Args) == 0 {
-		return nil, fmt.Errorf("el archivo %s está dañado: bórralo e inicia otra vez para reinstalar", launchFile)
+		return nil, fmt.Errorf(idioma.T("el archivo %s está dañado: bórralo e inicia otra vez para reinstalar"), launchFile)
 	}
 	return x.Args, nil
 }
@@ -61,7 +62,7 @@ func (s *Server) runInstaller(ctx context.Context, b provider.Build, jar, dst st
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	s.say("Instalando " + b.Jar.Label + "; puede tardar unos minutos")
+	s.say(idioma.T("Instalando ") + b.Jar.Label + idioma.T("; puede tardar unos minutos"))
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	if jar, err = filepath.Abs(jar); err != nil { // el instalador trabaja en otra carpeta
@@ -74,13 +75,13 @@ func (s *Server) runInstaller(ctx context.Context, b provider.Build, jar, dst st
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return errors.New("la instalación tardó demasiado; revisa tu internet e inténtalo otra vez")
+			return errors.New(idioma.T("la instalación tardó demasiado; revisa tu internet e inténtalo otra vez"))
 		}
 		return ctx.Err()
 	}
 	if err != nil {
 		lines := strings.Split(strings.TrimSpace(logline.Clean(strings.ReplaceAll(string(out), "\n", " / "))), " / ")
-		return fmt.Errorf("no se pudo instalar %s: %s", b.Jar.Label, strings.Join(lines[max(0, len(lines)-3):], " / "))
+		return fmt.Errorf(idioma.T("no se pudo instalar %s: %s"), b.Jar.Label, strings.Join(lines[max(0, len(lines)-3):], " / "))
 	}
 	args, err := installedArgs(tmp)
 	if err != nil {
@@ -122,7 +123,7 @@ func installedArgs(dir string) ([]string, error) {
 	if len(found) == 1 {
 		return []string{"-jar", filepath.Base(found[0])}, nil
 	}
-	return nil, errors.New("el instalador terminó, pero no se encuentra cómo iniciar el servidor")
+	return nil, errors.New(idioma.T("el instalador terminó, pero no se encuentra cómo iniciar el servidor"))
 }
 
 // moveTree pasa los archivos de from a to, sin tocar los demas que ya hubiera.

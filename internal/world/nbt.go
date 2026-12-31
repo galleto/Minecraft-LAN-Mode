@@ -6,9 +6,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // NBT es el formato de level.dat y de los datos de cada jugador. Se conserva todo
@@ -50,7 +51,7 @@ const (
 	maxDepth = 512       // el mismo limite que Minecraft
 )
 
-var errNBT = errors.New("archivo de datos de Minecraft dañado")
+var errNBT = idioma.Error("archivo de datos de Minecraft dañado")
 
 func (c compound) get(name string) (tag, bool) {
 	for _, f := range c {
@@ -313,7 +314,7 @@ func encode(b *bytes.Buffer, kind byte, v any) error {
 		put(int32(len(v)))
 		put(v)
 	default:
-		return fmt.Errorf("tipo NBT %d no soportado", kind)
+		return fmt.Errorf(idioma.T("tipo NBT %d no soportado"), kind)
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/config"
 	"github.com/galleto/CraftEnCasa/internal/doorman"
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/java"
 	"github.com/galleto/CraftEnCasa/internal/lan"
 	"github.com/galleto/CraftEnCasa/internal/logline"
@@ -35,7 +36,7 @@ const (
 )
 
 func (s State) String() string {
-	return [...]string{"Apagado", "Preparando", "Iniciando", "En línea", "Deteniendo"}[s]
+	return [...]string{idioma.T("Apagado"), idioma.T("Preparando"), idioma.T("Iniciando"), idioma.T("En línea"), idioma.T("Deteniendo")}[s]
 }
 
 const (
@@ -101,7 +102,7 @@ type Snapshot struct {
 type PortBusyError struct{ Port int }
 
 func (e *PortBusyError) Error() string {
-	return fmt.Sprintf("el puerto %d ya lo usa otro programa u otro servidor", e.Port)
+	return fmt.Sprintf(idioma.T("el puerto %d ya lo usa otro programa u otro servidor"), e.Port)
 }
 
 type Server struct {
@@ -191,7 +192,7 @@ func (s *Server) begin(message string) (context.Context, error) {
 	s.mu.Lock()
 	if s.state != Stopped {
 		s.mu.Unlock()
-		return nil, errors.New("primero detén el servidor o espera a que termine")
+		return nil, errors.New(idioma.T("primero detén el servidor o espera a que termine"))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.state, s.message, s.err, s.done, s.total = Working, message, nil, 0, 0
@@ -204,7 +205,7 @@ func (s *Server) begin(message string) (context.Context, error) {
 func (s *Server) finish(message string, err error) {
 	s.mu.Lock()
 	if errors.Is(err, context.Canceled) {
-		message, err = "Cancelado", nil
+		message, err = idioma.T("Cancelado"), nil
 	}
 	s.cancel()
 	s.hush()
@@ -239,7 +240,7 @@ func (s *Server) hush() {
 
 func (s *Server) progress(label string, done, total int64) {
 	s.mu.Lock()
-	s.message, s.done, s.total = "Descargando "+label, done, total
+	s.message, s.done, s.total = idioma.T("Descargando ")+label, done, total
 	s.mu.Unlock()
 	s.changed()
 }
@@ -251,7 +252,7 @@ func (s *Server) Start() error {
 		return err
 	}
 	if !config.EULAAccepted(s.dir) {
-		return errors.New("falta aceptar la EULA de Minecraft: " + config.EULAURL)
+		return errors.New(idioma.T("falta aceptar la EULA de Minecraft: ") + config.EULAURL)
 	}
 	pure := s.pure()
 	if set.Remote { // por si se apago la lista editando el archivo
@@ -262,7 +263,7 @@ func (s *Server) Start() error {
 	if s.Snapshot().State == Stopped && (lan.PortBusy(set.Port) || pure && lan.UDPBusy(set.Port)) {
 		return &PortBusyError{set.Port}
 	}
-	ctx, err := s.begin("Preparando")
+	ctx, err := s.begin(idioma.T("Preparando"))
 	if err != nil {
 		return err
 	}
@@ -370,7 +371,7 @@ func (s *Server) fetch(ctx context.Context, b provider.Build, jar string) error 
 // el mundo; si algo de eso falla, el servidor se queda como estaba.
 // Con el mismo tipo y version, baja la compilacion mas reciente.
 func (s *Server) Change(prov provider.Provider, version string) error {
-	ctx, err := s.begin("Preparando " + prov.Name() + " " + version)
+	ctx, err := s.begin(idioma.T("Preparando ") + prov.Name() + " " + version)
 	if err != nil {
 		return err
 	}
@@ -380,7 +381,7 @@ func (s *Server) Change(prov provider.Provider, version string) error {
 
 func (s *Server) change(ctx context.Context, prov provider.Provider, version string) (message string, err error) {
 	if s.pure() != (prov.ID() == provider.BedrockID) {
-		return "", errors.New("los mundos de Java y de Bedrock son distintos: crea otro servidor")
+		return "", errors.New(idioma.T("los mundos de Java y de Bedrock son distintos: crea otro servidor"))
 	}
 	set, err := s.Settings()
 	if err != nil {
@@ -402,14 +403,14 @@ func (s *Server) change(ctx context.Context, prov provider.Provider, version str
 	if _, err := java.Ensure(ctx, s.app.javaDir(), build.JavaMajor, s.progress); err != nil {
 		return "", err
 	}
-	message = "Ahora usa " + prov.Name() + " " + version + "."
+	message = idioma.T("Ahora usa ") + prov.Name() + " " + version + "."
 	if s.HasWorld() {
-		s.say("Copiando el mundo")
-		path, err := s.backupWorld(ctx, "antes de cambiar a "+prov.Name()+" "+version)
+		s.say(idioma.T("Copiando el mundo"))
+		path, err := s.backupWorld(ctx, idioma.T("antes de cambiar a ")+prov.Name()+" "+version)
 		if err != nil {
-			return "", fmt.Errorf("no se cambió la versión porque falló la copia del mundo: %w", err)
+			return "", fmt.Errorf(idioma.T("no se cambió la versión porque falló la copia del mundo: %w"), err)
 		}
-		message += " Copia del mundo: " + path
+		message += idioma.T(" Copia del mundo: ") + path
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -421,7 +422,7 @@ func (s *Server) change(ctx context.Context, prov provider.Provider, version str
 	}
 	if !splitsWorld(prov.ID()) {
 		if err := s.joinDims(); err != nil {
-			return "", fmt.Errorf("no se pudo ordenar el mundo: %w", err)
+			return "", fmt.Errorf(idioma.T("no se pudo ordenar el mundo: %w"), err)
 		}
 	}
 	if p.Provider != prov.ID() {
@@ -508,7 +509,7 @@ func (s *Server) launch(program string, set Settings) error {
 	s.mu.Lock()
 	if err := cmd.Start(); err != nil {
 		s.mu.Unlock()
-		return fmt.Errorf("no se pudo iniciar el servidor: %w", err)
+		return fmt.Errorf(idioma.T("no se pudo iniciar el servidor: %w"), err)
 	}
 	s.cmd, s.stdin, s.port, s.log, s.crashed, s.noPort, s.accepting, s.java = cmd, stdin, set.Port, nil, false, false, false, program
 	s.bedrock, s.offline, s.knocks, s.lastID = 0, set.NonPremium, nil, playerEntry{}
@@ -524,9 +525,9 @@ func (s *Server) launch(program string, set Settings) error {
 			s.wifi.Find(func() int { return doorman.UDPPort(pid, set.Port) })
 		}
 	}
-	s.state, s.message, s.done, s.total = Starting, "Cargando el mundo", 0, 0
+	s.state, s.message, s.done, s.total = Starting, idioma.T("Cargando el mundo"), 0, 0
 	if _, err := os.Stat(filepath.Join(s.dir, "libraries")); err != nil && !pure {
-		s.message = "Preparando el servidor; la primera vez tarda más"
+		s.message = idioma.T("Preparando el servidor; la primera vez tarda más")
 	}
 	s.mu.Unlock()
 	s.changed()
@@ -560,7 +561,7 @@ func (s *Server) launch(program string, set Settings) error {
 			return
 		}
 		if failed {
-			s.finish("", errors.New("el servidor se cerró por un error; mira las últimas líneas de la consola"))
+			s.finish("", errors.New(idioma.T("el servidor se cerró por un error; mira las últimas líneas de la consola")))
 			return
 		}
 		s.finish("", nil)
@@ -646,10 +647,10 @@ func (s *Server) Stop() error {
 		s.cancel()
 	case Starting, Running:
 		s.hush()
-		s.state, s.message = Stopping, "Guardando el mundo"
+		s.state, s.message = Stopping, idioma.T("Guardando el mundo")
 		_, err = io.WriteString(s.stdin, "stop\n")
 	case Stopped:
-		err = errors.New("el servidor ya está apagado")
+		err = errors.New(idioma.T("el servidor ya está apagado"))
 	}
 	s.mu.Unlock()
 	s.changed()
@@ -661,7 +662,7 @@ func (s *Server) Kill() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cmd == nil {
-		return errors.New("el servidor no está encendido")
+		return errors.New(idioma.T("el servidor no está encendido"))
 	}
 	s.state = Stopping
 	return s.cmd.Process.Kill()
@@ -671,14 +672,14 @@ func (s *Server) Kill() error {
 func (s *Server) Command(c string) error {
 	c = strings.TrimPrefix(strings.TrimSpace(c), "/")
 	if c == "" || strings.ContainsFunc(c, isControl) {
-		return errors.New("comando vacío o no válido")
+		return errors.New(idioma.T("comando vacío o no válido"))
 	}
 	if c == "stop" {
 		return s.Stop()
 	}
 	if f := strings.Fields(strings.ToLower(c)); len(f) > 1 && s.Snapshot().Remote {
 		if name := strings.TrimPrefix(f[0], "minecraft:"); (name == "allowlist" || name == "whitelist") && f[1] == "off" {
-			return errors.New(FarAdded)
+			return errors.New(idioma.T(FarAdded))
 		}
 	}
 	if s.pure() {
@@ -697,7 +698,7 @@ func (s *Server) send(c string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != Running {
-		return errors.New("el servidor tiene que estar en línea")
+		return errors.New(idioma.T("el servidor tiene que estar en línea"))
 	}
 	_, err := io.WriteString(s.stdin, c+"\n")
 	return err
@@ -706,7 +707,7 @@ func (s *Server) send(c string) error {
 // SetWhitelist la activa o desactiva, con el servidor encendido o apagado.
 func (s *Server) SetWhitelist(on bool) error {
 	if !on && s.Snapshot().Remote {
-		return errors.New(FarAdded)
+		return errors.New(idioma.T(FarAdded))
 	}
 	if s.pure() && s.Snapshot().State == Running {
 		set, err := s.Settings()
@@ -741,7 +742,7 @@ func (s *Server) worldDir() (string, error) {
 		level = "world"
 	}
 	if !filepath.IsLocal(level) || filepath.Clean(level) == "." {
-		return "", errors.New("level-name apunta fuera de la carpeta del servidor")
+		return "", errors.New(idioma.T("level-name apunta fuera de la carpeta del servidor"))
 	}
 	if s.pure() {
 		return filepath.Join(s.dir, "worlds", level), nil
@@ -769,10 +770,10 @@ func (s *Server) UpdateSettings(set Settings) (backupPath string, err error) {
 	}
 	if v := s.Snapshot(); set.Bedrock {
 		if why := BedrockReason(v.Provider, v.Version); why != "" {
-			return "", errors.New("no pueden entrar jugadores de Bedrock: " + why)
+			return "", errors.New(idioma.T("no pueden entrar jugadores de Bedrock: ") + why)
 		}
 	}
-	ctx, err := s.begin("Guardando ajustes")
+	ctx, err := s.begin(idioma.T("Guardando ajustes"))
 	if err != nil {
 		return "", err
 	}
@@ -784,18 +785,18 @@ func (s *Server) UpdateSettings(set Settings) (backupPath string, err error) {
 	}
 	if s.HasWorld() {
 		if set.Seed != old.Seed || set.WorldType != old.WorldType {
-			return "", errors.New("la semilla y el tipo de mundo solo se pueden elegir antes de crear el mundo")
+			return "", errors.New(idioma.T("la semilla y el tipo de mundo solo se pueden elegir antes de crear el mundo"))
 		}
 		reason := ""
 		switch {
 		case set.NonPremium != old.NonPremium:
-			reason = "antes de cambiar entre premium y no premium"
+			reason = idioma.T("antes de cambiar entre premium y no premium")
 		case set.Bedrock && !old.Bedrock:
-			reason = "antes de dejar entrar a Bedrock"
+			reason = idioma.T("antes de dejar entrar a Bedrock")
 		}
 		if reason != "" {
 			if backupPath, err = s.backupWorld(ctx, reason); err != nil {
-				return "", fmt.Errorf("no se cambió nada porque falló la copia del mundo: %w", err)
+				return "", fmt.Errorf(idioma.T("no se cambió nada porque falló la copia del mundo: %w"), err)
 			}
 		}
 	}

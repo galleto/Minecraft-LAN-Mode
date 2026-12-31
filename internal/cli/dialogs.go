@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // dialog explica algo y ofrece unas pocas opciones.
@@ -29,7 +30,7 @@ func (d *dialog) view(w, h int) string {
 	// En ventanas pequeñas se recorta el texto, nunca las opciones.
 	lines := strings.Split(lipgloss.Wrap(d.text, min(w, 76), ""), "\n")
 	if room := max(1, h-1-min(len(d.menu.items), 4)); len(lines) > room {
-		lines = append(lines[:room-1:room-1], "… (agranda la ventana para leerlo todo)")
+		lines = append(lines[:room-1:room-1], idioma.T("… (agranda la ventana para leerlo todo)"))
 	}
 	return strings.Join(lines, "\n") + "\n\n" + d.menu.view(d.u, w, h-len(lines)-1)
 }
@@ -58,7 +59,9 @@ func newPrompt(u *ui, name, question, value string, done func(string) (tea.Cmd, 
 }
 
 func (p *prompt) title() string { return p.name }
-func (p *prompt) help() []hint  { return []hint{{"Enter", "aceptar"}, {"Esc", "cancelar"}} }
+func (p *prompt) help() []hint {
+	return []hint{{"Enter", idioma.T("aceptar")}, {"Esc", idioma.T("cancelar")}}
+}
 
 func (p *prompt) update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "enter" {
@@ -86,11 +89,11 @@ func (p *prompt) view(w, h int) string {
 
 // newPicker elige uno de varios valores.
 func newPicker(u *ui, name string, opts []core.Option, current string, pick func(string)) *dialog {
-	d := &dialog{u: u, name: name, text: "Elige una opción:"}
+	d := &dialog{u: u, name: name, text: idioma.T("Elige una opción:")}
 	for _, o := range opts {
-		it := item{key: o.Value, label: o.Label, enter: func() tea.Cmd { u.pop(); pick(o.Value); return nil }}
+		it := item{key: o.Value, label: idioma.T(o.Label), enter: func() tea.Cmd { u.pop(); pick(o.Value); return nil }}
 		if o.Value == current {
-			it.value = "actual"
+			it.value = idioma.T("actual")
 		}
 		d.menu.items = append(d.menu.items, it)
 	}

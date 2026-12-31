@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Info es lo que se sabe de un mundo antes de importarlo.
@@ -88,11 +90,11 @@ func CleanPath(p string) string {
 func Open(p string) (*World, error) {
 	p = CleanPath(p)
 	if !filepath.IsAbs(p) {
-		return nil, errors.New("escribe la ruta completa de la carpeta o del .zip")
+		return nil, errors.New(idioma.T("escribe la ruta completa de la carpeta o del .zip"))
 	}
 	st, err := os.Stat(p)
 	if err != nil {
-		return nil, fmt.Errorf("no se encuentra %s", p)
+		return nil, fmt.Errorf(idioma.T("no se encuentra %s"), p)
 	}
 	if !st.IsDir() && filepath.Base(p) == "level.dat" {
 		p = filepath.Dir(p)
@@ -105,14 +107,14 @@ func Open(p string) (*World, error) {
 	switch {
 	case st.IsDir():
 		if locked(filepath.Join(p, "session.lock")) {
-			return nil, errors.New("ese mundo está abierto ahora mismo; sal de él en Minecraft y vuelve a intentarlo")
+			return nil, errors.New(idioma.T("ese mundo está abierto ahora mismo; sal de él en Minecraft y vuelve a intentarlo"))
 		}
 		w.fsys = os.DirFS(p)
 		w.findDims(os.DirFS(filepath.Dir(p)), filepath.Base(p))
 	case strings.EqualFold(filepath.Ext(p), ".zip"):
 		z, err := zip.OpenReader(p)
 		if err != nil {
-			return nil, errors.New("el .zip está dañado o no es un .zip de verdad")
+			return nil, errors.New(idioma.T("el .zip está dañado o no es un .zip de verdad"))
 		}
 		w.close = z.Close
 		for _, f := range z.File { // algunos programas de Windows separan con "\\"
@@ -134,7 +136,7 @@ func Open(p string) (*World, error) {
 			name = path.Base(dir)
 		}
 	default:
-		return nil, errors.New("tiene que ser la carpeta del mundo o un .zip")
+		return nil, errors.New(idioma.T("tiene que ser la carpeta del mundo o un .zip"))
 	}
 	if err := w.inspect(name); err != nil {
 		w.Close()
@@ -169,16 +171,16 @@ func findInZip(z *zip.Reader) (string, error) {
 	})
 	switch {
 	case err != nil:
-		return "", errors.New("el .zip está dañado")
+		return "", errors.New(idioma.T("el .zip está dañado"))
 	case len(found) == 0:
-		return "", errors.New("en ese .zip no hay ningún mundo de Minecraft Java (falta level.dat)")
+		return "", errors.New(idioma.T("en ese .zip no hay ningún mundo de Minecraft Java (falta level.dat)"))
 	case len(found) > 1:
 		// Paper guarda aparte el Nether y el End: siguen siendo un solo mundo.
 		main := slices.MinFunc(found, func(a, b string) int { return len(a) - len(b) })
 		if !slices.ContainsFunc(found, func(d string) bool { return d != main && d != main+netherSuffix && d != main+endSuffix }) {
 			return main, nil
 		}
-		return "", errors.New("ese .zip trae varios mundos; descomprímelo y elige la carpeta de uno")
+		return "", errors.New(idioma.T("ese .zip trae varios mundos; descomprímelo y elige la carpeta de uno"))
 	}
 	return found[0], nil
 }
@@ -218,21 +220,21 @@ func IsWorld(dir string) bool {
 func (w *World) inspect(name string) error {
 	f, err := w.fsys.Open("level.dat")
 	if err != nil {
-		return errors.New("ahí no hay un mundo de Minecraft Java: falta level.dat")
+		return errors.New(idioma.T("ahí no hay un mundo de Minecraft Java: falta level.dat"))
 	}
 	head := make([]byte, 8)
 	n, _ := io.ReadFull(f, head)
 	f.Close()
 	if st, err := fs.Stat(w.fsys, "db"); err == nil && st.IsDir() || isBedrock(head[:n]) {
-		return errors.New("es un mundo de Minecraft Bedrock; solo se pueden importar mundos de Java")
+		return errors.New(idioma.T("es un mundo de Minecraft Bedrock; solo se pueden importar mundos de Java"))
 	}
 	root, err := w.readNBT("level.dat")
 	if err != nil {
-		return errors.New("el level.dat de ese mundo está dañado")
+		return errors.New(idioma.T("el level.dat de ese mundo está dañado"))
 	}
 	data := root.compound("Data")
 	if data == nil {
-		return errors.New("el level.dat no es de un mundo de Minecraft Java")
+		return errors.New(idioma.T("el level.dat no es de un mundo de Minecraft Java"))
 	}
 
 	w.Name = data.string("LevelName")
@@ -261,7 +263,7 @@ func (w *World) inspect(name string) error {
 	w.NoDims = w.ServerType != "" && len(w.dims) == 0 && !inside("DIM-1") && !inside("DIM1") && !inside("dimensions/minecraft/the_nether")
 	return w.each(func(_ fs.FS, p, _ string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("no se puede leer todo el mundo: %w", err)
+			return fmt.Errorf(idioma.T("no se puede leer todo el mundo: %w"), err)
 		}
 		if d.Type().IsRegular() {
 			info, err := d.Info()
@@ -334,11 +336,11 @@ func (w *World) detectMods(root, data compound) {
 	entries, _ := fs.ReadDir(w.fsys, "dimensions")
 	for _, e := range entries {
 		if e.IsDir() && e.Name() != "minecraft" {
-			add("dimensión de " + e.Name())
+			add(idioma.T("dimensión de ") + e.Name())
 		}
 	}
 	if m, _ := data.int("WasModded"); m == 1 && len(w.Mods) == 0 && w.ServerType == "" {
-		add("Minecraft modificado")
+		add(idioma.T("Minecraft modificado"))
 	}
 }
 
@@ -381,7 +383,7 @@ func (w *World) CopyTo(ctx context.Context, dst string, progress func(done, tota
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return fmt.Errorf("copiando %s: %w", p, err)
+			return fmt.Errorf(idioma.T("copiando %s: %w"), p, err)
 		}
 		return out.Close()
 	})

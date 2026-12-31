@@ -8,15 +8,18 @@ import (
 	"strings"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Forge y NeoForge publican un instalador que arma el servidor en la carpeta.
 
 type forge struct{}
 
-func (forge) ID() string    { return "forge" }
-func (forge) Name() string  { return "Forge" }
-func (forge) About() string { return "El clásico: el de los mods de la 1.12.2, 1.16.5 o 1.20.1" }
+func (forge) ID() string   { return "forge" }
+func (forge) Name() string { return "Forge" }
+func (forge) About() string {
+	return idioma.T("El clásico: el de los mods de la 1.12.2, 1.16.5 o 1.20.1")
+}
 
 var (
 	forgeURL    = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
@@ -58,7 +61,7 @@ func (forge) Resolve(ctx context.Context, version string) (Build, error) {
 		build = promos[version+"-latest"]
 	}
 	if build == "" {
-		return Build{}, fmt.Errorf("no hay Forge para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("no hay Forge para la versión %s"), version)
 	}
 	full := version + "-" + build
 	return installer(ctx, version, "Forge "+full, forgeMaven+full+"/forge-"+full+"-installer.jar")
@@ -75,7 +78,7 @@ func installer(ctx context.Context, version, label, url string) (Build, error) {
 	}
 	sum = strings.TrimSpace(sum)
 	if b, err := hex.DecodeString(sum); err != nil || len(b) != 32 {
-		return Build{}, fmt.Errorf("no se pudo verificar %s", label)
+		return Build{}, fmt.Errorf(idioma.T("no se pudo verificar %s"), label)
 	}
 	return Build{Jar: download.File{URL: url, Label: label, HashAlgo: "sha256", Hash: sum},
 		JavaMajor: d.JavaVersion.MajorVersion, Install: []string{"--installServer"}}, nil
@@ -86,7 +89,7 @@ type neoforge struct{}
 func (neoforge) ID() string   { return "neoforge" }
 func (neoforge) Name() string { return "NeoForge" }
 func (neoforge) About() string {
-	return "El sucesor de Forge, para mods grandes de la 1.20.2 en adelante"
+	return idioma.T("El sucesor de Forge, para mods grandes de la 1.20.2 en adelante")
 }
 
 // neoBuilds da la mejor compilacion por version del juego. Las suyas empiezan por la del
@@ -147,7 +150,7 @@ func (neoforge) Resolve(ctx context.Context, version string) (Build, error) {
 	}
 	v := builds[version]
 	if v == "" {
-		return Build{}, fmt.Errorf("no hay NeoForge para la versión %s", version)
+		return Build{}, fmt.Errorf(idioma.T("no hay NeoForge para la versión %s"), version)
 	}
 	return installer(ctx, version, "NeoForge "+v, neoMaven+v+"/neoforge-"+v+"-installer.jar")
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/backup"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/world"
@@ -135,19 +136,19 @@ func (s *Server) copied(done, total int64) {
 // que tarde la copia. Apagar el servidor la cancela.
 func (s *Server) Backup() (string, error) {
 	if !s.HasWorld() {
-		return "", errors.New("este servidor todavía no tiene mundo; inícialo una vez")
+		return "", errors.New(idioma.T("este servidor todavía no tiene mundo; inícialo una vez"))
 	}
 	if s.Snapshot().State == Running {
 		return s.backupOnline()
 	}
-	ctx, err := s.begin("Copiando el mundo")
+	ctx, err := s.begin(idioma.T("Copiando el mundo"))
 	if err != nil {
 		return "", err
 	}
 	path, err := s.backupWorld(ctx, "")
 	s.finish("", nil)
 	if errors.Is(err, context.Canceled) {
-		err = errors.New("copia cancelada")
+		err = errors.New(idioma.T("copia cancelada"))
 	}
 	return path, err
 }
@@ -166,7 +167,7 @@ func (s *Server) backupOnline() (path string, err error) {
 	s.mu.Lock()
 	if s.state != Running || s.saving != nil {
 		s.mu.Unlock()
-		return "", errors.New("ya se está haciendo una copia")
+		return "", errors.New(idioma.T("ya se está haciendo una copia"))
 	}
 	s.saving, s.done, s.total = cancel, 0, 0
 	s.mu.Unlock()
@@ -182,7 +183,7 @@ func (s *Server) backupOnline() (path string, err error) {
 		s.changed()
 	}()
 
-	canceled := errors.New("la copia se canceló porque el servidor se apagó")
+	canceled := errors.New(idioma.T("la copia se canceló porque el servidor se apagó"))
 	if s.pure() {
 		files, err := s.bedrockFiles(ctx)
 		if err == nil {
@@ -213,7 +214,7 @@ func (s *Server) backupOnline() (path string, err error) {
 	case <-ctx.Done():
 		return "", canceled
 	case <-time.After(saveTimeout):
-		return "", errors.New("el servidor no respondió al guardar; inténtalo otra vez")
+		return "", errors.New(idioma.T("el servidor no respondió al guardar; inténtalo otra vez"))
 	}
 	path, err = s.backupWorld(ctx, "")
 	if errors.Is(err, context.Canceled) {
@@ -257,16 +258,20 @@ func (s *Server) Backups() ([]Backup, error) {
 // Label dice cuando y por que se hizo la copia.
 func (b Backup) Label() (when, what string) {
 	months := [...]string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
-	when = fmt.Sprintf("%d %s %d, %s", b.Time.Day(), months[b.Time.Month()-1], b.Time.Year(), b.Time.Format("15:04"))
+	month := months[b.Time.Month()-1]
+	if idioma.English() {
+		month = b.Time.Format("Jan")
+	}
+	when = fmt.Sprintf("%d %s %d, %s", b.Time.Day(), month, b.Time.Year(), b.Time.Format("15:04"))
 	what = b.Reason
 	if what == "" {
-		what = "copia manual"
+		what = idioma.T("copia manual")
 	}
 	if b.Provider == "" {
-		what = "copia del mundo"
+		what = idioma.T("copia del mundo")
 	}
 	if b.Bad {
-		what = "dañada"
+		what = idioma.T("dañada")
 	}
 	return when, what
 }
@@ -275,23 +280,23 @@ func (b Backup) Label() (when, what string) {
 func (s *Server) RestoreText(b Backup) string {
 	when, _ := b.Label()
 	v := s.Snapshot()
-	text := "El mundo volverá a como estaba el " + when + "."
+	text := idioma.T("El mundo volverá a como estaba el ") + when + "."
 	if s.HasWorld() {
-		text += " Lo jugado después se quita, pero antes se guarda una copia del mundo actual."
+		text += idioma.T(" Lo jugado después se quita, pero antes se guarda una copia del mundo actual.")
 	}
 	if b.Provider != "" && !v.Pure() && (b.Provider != v.Provider || b.Version != v.Version) {
 		name := b.Provider
 		if p, err := provider.Get(b.Provider); err == nil {
 			name = p.Name()
 		}
-		text += fmt.Sprintf("\n\nLa copia es de %s %s: el servidor volverá también a esa versión.", name, b.Version)
+		text += fmt.Sprintf(idioma.T("\n\nLa copia es de %s %s: el servidor volverá también a esa versión."), name, b.Version)
 	}
 	if set, err := s.Settings(); err == nil && b.Provider != "" && set.NonPremium != b.NonPremium {
 		mode := "premium"
 		if b.NonPremium {
-			mode = "no premium"
+			mode = idioma.T("no premium")
 		}
-		text += "\n\nCuando se hizo, el servidor estaba en modo " + mode + ". Cambia ese ajuste para que los jugadores recuperen su inventario."
+		text += idioma.T("\n\nCuando se hizo, el servidor estaba en modo ") + mode + idioma.T(". Cambia ese ajuste para que los jugadores recuperen su inventario.")
 	}
 	return text
 }
@@ -299,7 +304,7 @@ func (s *Server) RestoreText(b Backup) string {
 // ownBackup evita tocar nada que no sea una copia de este servidor.
 func (s *Server) ownBackup(b Backup) error {
 	if filepath.Dir(b.Path) != s.backupsDir() || !strings.EqualFold(filepath.Ext(b.Path), ".zip") {
-		return errors.New("esa copia no es de este servidor")
+		return errors.New(idioma.T("esa copia no es de este servidor"))
 	}
 	return nil
 }
@@ -318,9 +323,9 @@ func (s *Server) Restore(b Backup) error {
 		return err
 	}
 	if s.pure() != (b.Provider == provider.BedrockID) {
-		return errors.New("esa copia es de la otra edición de Minecraft: los mundos de Java y de Bedrock son distintos")
+		return errors.New(idioma.T("esa copia es de la otra edición de Minecraft: los mundos de Java y de Bedrock son distintos"))
 	}
-	ctx, err := s.begin("Restaurando la copia")
+	ctx, err := s.begin(idioma.T("Restaurando la copia"))
 	if err != nil {
 		return err
 	}
@@ -338,7 +343,7 @@ func (s *Server) restore(ctx context.Context, b Backup) (message string, err err
 		return "", err
 	}
 	if world.InUse(target) {
-		return "", errors.New("otro programa tiene abierto el mundo de este servidor; ciérralo antes")
+		return "", errors.New(idioma.T("otro programa tiene abierto el mundo de este servidor; ciérralo antes"))
 	}
 	root, err := os.OpenRoot(s.dir)
 	if err != nil {
@@ -354,21 +359,21 @@ func (s *Server) restore(ctx context.Context, b Backup) (message string, err err
 		return "", err
 	}
 	if s.HasWorld() {
-		s.say("Copiando el mundo actual")
-		if _, err := s.backupWorld(ctx, "antes de restaurar otra copia"); err != nil {
-			return "", fmt.Errorf("no se restauró nada porque falló la copia del mundo actual: %w", err)
+		s.say(idioma.T("Copiando el mundo actual"))
+		if _, err := s.backupWorld(ctx, idioma.T("antes de restaurar otra copia")); err != nil {
+			return "", fmt.Errorf(idioma.T("no se restauró nada porque falló la copia del mundo actual: %w"), err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	s.say("Restaurando la copia")
+	s.say(idioma.T("Restaurando la copia"))
 	if err := s.swapWorld(root, target, main); err != nil {
-		return "", fmt.Errorf("no se pudo restaurar; el mundo sigue como estaba: %w", err)
+		return "", fmt.Errorf(idioma.T("no se pudo restaurar; el mundo sigue como estaba: %w"), err)
 	}
 
 	when, _ := b.Label()
-	message = "Mundo restaurado: " + when + "."
+	message = idioma.T("Mundo restaurado: ") + when + "."
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
@@ -380,7 +385,7 @@ func (s *Server) restore(ctx context.Context, b Backup) (message string, err err
 		if err := s.saveProfile(p); err != nil {
 			return "", err
 		}
-		message += " Vuelve a usar la versión " + b.Version + "."
+		message += idioma.T(" Vuelve a usar la versión ") + b.Version + "."
 	}
 	return message, s.write(set)
 }

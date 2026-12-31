@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Donde esta cada cosa segun la version del mundo:
@@ -55,7 +57,7 @@ func (w *World) findOwner(data compound) error {
 			return nil
 		}
 		if err != nil {
-			return errors.New("los datos del dueño del mundo están dañados")
+			return errors.New(idioma.T("los datos del dueño del mundo están dañados"))
 		}
 		w.owner = p
 	}
@@ -93,7 +95,7 @@ func dashed(h string) string {
 func setPlayerID(p *compound, id string) error {
 	b, err := hex.DecodeString(strings.ReplaceAll(id, "-", ""))
 	if err != nil || len(b) != 16 {
-		return fmt.Errorf("identificador de jugador no válido: %q", id)
+		return fmt.Errorf(idioma.T("identificador de jugador no válido: %q"), id)
 	}
 	var v [4]int32
 	for i := range v {
@@ -116,7 +118,7 @@ func (w *World) GiveOwnerTo(dst, id string) error {
 		return nil
 	}
 	if !uuidRE.MatchString(id) {
-		return fmt.Errorf("identificador de jugador no válido: %q", id)
+		return fmt.Errorf(idioma.T("identificador de jugador no válido: %q"), id)
 	}
 	root, err := os.OpenRoot(dst)
 	if err != nil {

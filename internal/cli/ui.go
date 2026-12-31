@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 )
 
@@ -86,7 +87,7 @@ type ui struct {
 // devuelve Ctrl+C a su efecto normal si hay que terminar de apagar fuera de ella.
 func Run(ctx context.Context, release func(), app *core.App, warnings []error, o Options) error {
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) || os.Getenv("TERM") == "dumb" {
-		return errors.New("abre este programa en una ventana de terminal")
+		return errors.New(idioma.T("abre este programa en una ventana de terminal"))
 	}
 	o.ASCII = o.ASCII || needsASCII(os.Getenv)
 
@@ -129,7 +130,7 @@ func Run(ctx context.Context, release func(), app *core.App, warnings []error, o
 	}
 	release()
 	if app.Active() {
-		fmt.Println("Guardando y apagando los servidores. No cierres esta ventana...")
+		fmt.Println(idioma.T("Guardando y apagando los servidores. No cierres esta ventana..."))
 		return errors.Join(err, app.Shutdown(shutdownTimeout))
 	}
 	return errors.Join(err, u.err)
@@ -281,13 +282,13 @@ func (u *ui) handle(msg tea.Msg) tea.Cmd {
 }
 
 func (u *ui) confirmQuit() {
-	text := "¿Cerrar la app?"
+	text := idioma.T("¿Cerrar la app?")
 	if u.app.Active() {
-		text = "Hay servidores encendidos. Se guardarán los mundos y se apagarán."
+		text = idioma.T("Hay servidores encendidos. Se guardarán los mundos y se apagarán.")
 	}
-	u.push(newDialog(u, "Salir", text,
-		item{label: "Salir", enter: u.quit},
-		item{label: "Seguir aquí", enter: func() tea.Cmd { u.pop(); return nil }}))
+	u.push(newDialog(u, idioma.T("Salir"), text,
+		item{label: idioma.T("Salir"), enter: u.quit},
+		item{label: idioma.T("Seguir aquí"), enter: func() tea.Cmd { u.pop(); return nil }}))
 }
 
 // quit guarda y apaga todo sin cerrar la pantalla hasta terminar.
@@ -356,7 +357,7 @@ func (u *ui) render() string {
 
 func (u *ui) draw() string {
 	if u.w < minWidth || u.h < minHeight {
-		return fmt.Sprintf("Agranda la ventana\n(mínimo %dx%d)", minWidth, minHeight)
+		return fmt.Sprintf(idioma.T("Agranda la ventana\n(mínimo %dx%d)"), minWidth, minHeight)
 	}
 	w := min(u.w-4, maxWidth)
 	top, help := u.top(), []hint(nil)
@@ -406,7 +407,7 @@ func (u *ui) draw() string {
 }
 
 func (u *ui) quitView() string {
-	out := []string{u.spin() + " " + u.th.Bold.Render("Guardando los mundos y apagando"), "", "No cierres esta ventana.", ""}
+	out := []string{u.spin() + " " + u.th.Bold.Render(idioma.T("Guardando los mundos y apagando")), "", idioma.T("No cierres esta ventana."), ""}
 	for _, s := range u.app.Servers() {
 		v := s.Snapshot()
 		icon, text := u.status(v.State)
@@ -420,7 +421,7 @@ func (u *ui) helpLine(hints []hint, w int) string {
 	var lines []string
 	line := ""
 	for _, h := range hints {
-		part := u.th.Key.Render(h.key) + " " + u.th.Dim.Render(h.does)
+		part := u.th.Key.Render(h.key) + " " + u.th.Dim.Render(idioma.T(h.does))
 		switch {
 		case line == "":
 			line = part

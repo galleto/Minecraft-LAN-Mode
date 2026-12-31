@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // PlayerAction es un comando que se aplica a un jugador.
@@ -68,7 +70,7 @@ func (s *Server) player(a PlayerAction, name string) error {
 		switch a {
 		case WhitelistAdd, WhitelistRemove, Op, Ban:
 			if !s.hasJoined(name) {
-				return fmt.Errorf("%s tiene que entrar al servidor al menos una vez antes, aunque la whitelist no lo deje pasar", name)
+				return fmt.Errorf(idioma.T("%s tiene que entrar al servidor al menos una vez antes, aunque la whitelist no lo deje pasar"), name)
 			}
 		}
 		return s.Command(string(a) + " " + name)
@@ -77,7 +79,7 @@ func (s *Server) player(a PlayerAction, name string) error {
 		switch a {
 		case WhitelistAdd, WhitelistRemove:
 			if s.Snapshot().State != Running {
-				return errors.New("el servidor tiene que estar en línea")
+				return errors.New(idioma.T("el servidor tiene que estar en línea"))
 			}
 			if err := s.editWhitelist(name, offlineUUID(name), a == WhitelistAdd); err != nil {
 				return err
@@ -85,7 +87,7 @@ func (s *Server) player(a PlayerAction, name string) error {
 			return s.Command("whitelist reload")
 		case Op, Ban:
 			if !s.hasJoined(name) {
-				return fmt.Errorf("%s tiene que entrar al servidor al menos una vez antes (escribe el nombre igual que en el juego, con sus mayúsculas)", name)
+				return fmt.Errorf(idioma.T("%s tiene que entrar al servidor al menos una vez antes (escribe el nombre igual que en el juego, con sus mayúsculas)"), name)
 			}
 		}
 	}

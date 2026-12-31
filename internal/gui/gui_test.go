@@ -20,6 +20,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/cookieremote"
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/firewall"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
 	"github.com/galleto/CraftEnCasa/internal/world"
@@ -759,4 +760,17 @@ func TestTryRemote(t *testing.T) {
 	startRemote = func(context.Context, func()) (remoteTest, error) { return nil, errors.New("no hay camino") }
 	u.runRemote()
 	see(t, u, "No hay camino")
+}
+
+func TestSwitchLanguage(t *testing.T) {
+	defer idioma.SetEnglish(false)
+	u := newTest(t, 0)
+	u.switchLanguage()
+	if !idioma.English() || u.create == nil || len(u.pages) != 0 {
+		t.Error("no se dibujó otra vez en inglés")
+	}
+	u.switchLanguage()
+	if idioma.English() {
+		t.Error("no volvió al español")
+	}
 }

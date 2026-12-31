@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/galleto/CraftEnCasa/internal/download"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 // Pack es un modpack de Modrinth, con lo que necesita para funcionar.
@@ -70,7 +71,7 @@ func ResolvePack(ctx context.Context, id string) (Pack, error) {
 			}
 		}
 	}
-	return Pack{}, errors.New(p.Title + " no tiene una versión que esta app pueda instalar")
+	return Pack{}, errors.New(p.Title + idioma.T(" no tiene una versión que esta app pueda instalar"))
 }
 
 func (v modrinthVersion) packFile() (download.File, error) {
@@ -83,7 +84,7 @@ func (v modrinthVersion) packFile() (download.File, error) {
 	}
 	u, err := url.Parse(f.URL)
 	if err != nil || u.Scheme != "https" || u.Host != modrinthFiles {
-		return download.File{}, errors.New("la descarga no viene de Modrinth")
+		return download.File{}, errors.New(idioma.T("la descarga no viene de Modrinth"))
 	}
 	return download.File{URL: f.URL, HashAlgo: "sha512", Hash: f.Hashes.SHA512}, nil
 }

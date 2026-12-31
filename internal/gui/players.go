@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
+	"github.com/galleto/CraftEnCasa/internal/idioma"
 )
 
 type playersTab struct {
@@ -29,8 +30,8 @@ type playersTab struct {
 
 func newPlayersTab(p *serverPage) *playersTab {
 	t := &playersTab{p: p, list: vbox(6), allowed: vbox(6), doors: container.NewStack(), blocked: container.NewStack(), other: widget.NewEntry()}
-	t.other.SetPlaceHolder("Nombre, igual que en el juego")
-	t.add = primary("Agregar", theme.ContentAddIcon(), t.addOther)
+	t.other.SetPlaceHolder(idioma.T("Nombre, igual que en el juego"))
+	t.add = primary(idioma.T("Agregar"), theme.ContentAddIcon(), t.addOther)
 	t.more = button("", theme.MoreHorizontalIcon(), t.manageOther)
 	t.other.OnSubmitted = func(string) { t.addOther() }
 	t.white = newToggle(false, func(on bool) {
@@ -39,14 +40,14 @@ func newPlayersTab(p *serverPage) *playersTab {
 		}
 		p.reload()
 	})
-	help := "Agrega a un amigo con el nombre que usa en Minecraft. Importan las mayúsculas."
+	help := idioma.T("Agrega a un amigo con el nombre que usa en Minecraft. Importan las mayúsculas.")
 	if p.srv.Snapshot().Pure() {
-		help = "Agrega a un amigo con su nombre de Xbox, igual que sale en su perfil: importan los espacios y los números del final."
+		help = idioma.T("Agrega a un amigo con su nombre de Xbox, igual que sale en su perfil: importan los espacios y los números del final.")
 	}
 	head := container.NewBorder(nil, nil, nil, container.NewCenter(t.white),
-		centerV(vbox(1, newLine(core.ListTitle, 16, colText, true), newLine("Whitelist: solo entran los que estén aquí", 12, colDim, false))))
+		centerV(vbox(1, newLine(idioma.T(core.ListTitle), 16, colText, true), newLine(idioma.T("Whitelist: solo entran los que estén aquí"), 12, colDim, false))))
 	t.body = vbox(12, t.doors,
-		section("Jugando ahora", t.list),
+		section(idioma.T("Jugando ahora"), t.list),
 		card(vbox(12, head, t.allowed, hint(help), container.NewBorder(nil, nil, nil, hbox(6, t.add, t.more), t.other))),
 		t.blocked)
 	t.root = container.NewVScroll(t.body)
@@ -96,18 +97,18 @@ func (t *playersTab) refresh(v core.Snapshot) {
 
 	t.doors.Objects = nil
 	if len(v.Knocks) > 0 {
-		rows := vbox(8, newLine(core.KnockTitle, 16, colGold, true))
+		rows := vbox(8, newLine(idioma.T(core.KnockTitle), 16, colGold, true))
 		for _, k := range v.Knocks {
 			drop := button("", theme.CancelIcon(), func() { t.p.srv.Forget(k.Name) })
 			if k.Name == "" {
-				rows.Add(container.NewBorder(nil, nil, nil, drop, flush(para(core.KnockNobody))))
+				rows.Add(container.NewBorder(nil, nil, nil, drop, flush(para(idioma.T(core.KnockNobody)))))
 				continue
 			}
 			rows.Add(playerRow(k.Name, core.KnockText(k),
-				primary(core.KnockLet, theme.ConfirmIcon(), func() { t.do(core.WhitelistAdd, k.Name) }),
-				button(core.KnockBlock, nil, func() { t.do(core.Ban, k.Name) }), drop))
+				primary(idioma.T(core.KnockLet), theme.ConfirmIcon(), func() { t.do(core.WhitelistAdd, k.Name) }),
+				button(idioma.T(core.KnockBlock), nil, func() { t.do(core.Ban, k.Name) }), drop))
 		}
-		rows.Add(hint(core.KnockHelp))
+		rows.Add(hint(idioma.T(core.KnockHelp)))
 		frame := box(mix(colCard, colGold, .10), 12)
 		frame.StrokeColor, frame.StrokeWidth = alpha(colGold, 150), 1.5
 		t.doors.Add(container.NewStack(frame, pad(rows, 16, 18)))
@@ -118,12 +119,12 @@ func (t *playersTab) refresh(v core.Snapshot) {
 	for _, name := range v.Players {
 		more := button("", theme.MoreHorizontalIcon(), nil)
 		more.OnTapped = func() { t.menu(name, more) }
-		t.list.Add(playerRow(name, "", button("Hacer admin", nil, func() { t.do(core.Op, name) }), button("Expulsar", nil, func() { t.do(core.Kick, name) }), more))
+		t.list.Add(playerRow(name, "", button(idioma.T("Hacer admin"), nil, func() { t.do(core.Op, name) }), button(idioma.T("Expulsar"), nil, func() { t.do(core.Kick, name) }), more))
 	}
 	if len(v.Players) == 0 {
-		text := "Todavía no hay nadie jugando."
+		text := idioma.T("Todavía no hay nadie jugando.")
 		if !online {
-			text = "Inicia el servidor para gestionar a los jugadores."
+			text = idioma.T("Inicia el servidor para gestionar a los jugadores.")
 		}
 		t.list.Add(hint(text))
 	}
@@ -133,20 +134,20 @@ func (t *playersTab) refresh(v core.Snapshot) {
 	case err != nil:
 		t.allowed.Add(notice(capital(err.Error()), colRed))
 	case !t.set.Whitelist:
-		t.allowed.Add(notice(core.ListOff, colGold))
+		t.allowed.Add(notice(idioma.T(core.ListOff), colGold))
 	case len(names) == 0:
-		t.allowed.Add(notice(core.ListEmpty, colGold))
+		t.allowed.Add(notice(idioma.T(core.ListEmpty), colGold))
 	}
 	for _, a := range names {
 		sub := ""
 		if a.NotYet {
-			sub = core.ListNotYet
+			sub = idioma.T(core.ListNotYet)
 		}
 		var buttons []fyne.CanvasObject
 		if v.FarPersonal && v.FarAddress != "" {
-			buttons = append(buttons, button("Copiar su invitación", theme.ContentCopyIcon(), func() { t.invite(a.Name) }))
+			buttons = append(buttons, button(idioma.T("Copiar su invitación"), theme.ContentCopyIcon(), func() { t.invite(a.Name) }))
 		}
-		buttons = append(buttons, act(button("Quitar", nil, func() { t.do(core.WhitelistRemove, a.Name) })))
+		buttons = append(buttons, act(button(idioma.T("Quitar"), nil, func() { t.do(core.WhitelistRemove, a.Name) })))
 		t.allowed.Add(playerRow(a.Name, sub, buttons...))
 	}
 
@@ -154,9 +155,9 @@ func (t *playersTab) refresh(v core.Snapshot) {
 	if len(blocked) > 0 {
 		rows := vbox(6)
 		for _, name := range blocked {
-			rows.Add(playerRow(name, "No entra ni te avisa si lo intenta", act(button("Desbloquear", nil, func() { t.do(core.Pardon, name) }))))
+			rows.Add(playerRow(name, idioma.T("No entra ni te avisa si lo intenta"), act(button(idioma.T("Desbloquear"), nil, func() { t.do(core.Pardon, name) }))))
 		}
-		t.blocked.Add(section("Bloqueados", rows))
+		t.blocked.Add(section(idioma.T("Bloqueados"), rows))
 	}
 	visible(t.blocked, len(blocked) > 0)
 	t.root.Refresh()
@@ -169,7 +170,7 @@ func (t *playersTab) invite(name string) {
 		return
 	}
 	t.p.u.fy.Clipboard().SetContent(text)
-	t.p.u.toast("Invitación de "+name+" copiada. Mándasela solo a esa persona.", false)
+	t.p.u.toast(idioma.T("Invitación de ")+name+idioma.T(" copiada. Mándasela solo a esa persona."), false)
 }
 
 func (t *playersTab) addOther() {
@@ -195,18 +196,18 @@ func (t *playersTab) menu(name string, at fyne.CanvasObject) {
 		return fyne.NewMenuItem(label, func() { t.do(a, name) })
 	}
 	m := fyne.NewMenu("",
-		item("Hacer admin", core.Op), item("Quitar admin", core.Deop), fyne.NewMenuItemSeparator(),
-		item("Agregar a tu lista", core.WhitelistAdd), item("Quitar de tu lista", core.WhitelistRemove), fyne.NewMenuItemSeparator(),
-		item("Expulsar", core.Kick), item("Bloquear", core.Ban), item("Desbloquear", core.Pardon))
+		item(idioma.T("Hacer admin"), core.Op), item(idioma.T("Quitar admin"), core.Deop), fyne.NewMenuItemSeparator(),
+		item(idioma.T("Agregar a tu lista"), core.WhitelistAdd), item(idioma.T("Quitar de tu lista"), core.WhitelistRemove), fyne.NewMenuItemSeparator(),
+		item(idioma.T("Expulsar"), core.Kick), item(idioma.T("Bloquear"), core.Ban), item(idioma.T("Desbloquear"), core.Pardon))
 	widget.ShowPopUpMenuAtRelativePosition(m, t.p.u.win.Canvas(), fyne.NewPos(0, at.Size().Height+2), at)
 }
 
 func (t *playersTab) do(a core.PlayerAction, name string) {
 	switch {
 	case a == core.Op && t.set.NonPremium:
-		t.p.u.ask("Hacer admin", "En modo no premium, cualquiera que entre con el nombre "+name+" será admin.", "Hacer admin a "+name, false, func() { t.send(a, name) })
+		t.p.u.ask(idioma.T("Hacer admin"), idioma.T("En modo no premium, cualquiera que entre con el nombre ")+name+idioma.T(" será admin."), idioma.T("Hacer admin a ")+name, false, func() { t.send(a, name) })
 	case a == core.Ban:
-		t.p.u.ask("Bloquear", name+" no podrá entrar, y no te avisaré si lo intenta. Puedes desbloquearlo cuando quieras.", "Bloquear a "+name, true, func() { t.send(a, name) })
+		t.p.u.ask(idioma.T("Bloquear"), name+idioma.T(" no podrá entrar, y no te avisaré si lo intenta. Puedes desbloquearlo cuando quieras."), idioma.T("Bloquear a ")+name, true, func() { t.send(a, name) })
 	default:
 		t.send(a, name)
 	}
@@ -218,20 +219,20 @@ func (t *playersTab) send(a core.PlayerAction, name string) {
 		reply, err := s.Ask(func() error { return s.Player(a, name) })
 		switch { // recargar la whitelist no dice a quien se añadio
 		case a == core.WhitelistAdd:
-			reply = name + " ya está en tu lista. Dile que entre."
+			reply = name + idioma.T(" ya está en tu lista. Dile que entre.")
 			if s.Snapshot().FarPersonal {
-				reply = name + " ya está en tu lista. Si juega desde otra casa, copia su invitación y mándasela."
+				reply = name + idioma.T(" ya está en tu lista. Si juega desde otra casa, copia su invitación y mándasela.")
 			}
 		case a == core.WhitelistRemove:
-			reply = name + " ya no está en tu lista"
+			reply = name + idioma.T(" ya no está en tu lista")
 		case a == core.Ban:
-			reply = name + " está bloqueado"
+			reply = name + idioma.T(" está bloqueado")
 		case a == core.Pardon:
-			reply = name + " ya no está bloqueado"
+			reply = name + idioma.T(" ya no está bloqueado")
 		case reply == "":
-			reply = "Comando enviado"
+			reply = idioma.T("Comando enviado")
 		default:
-			reply = "El servidor responde: " + reply
+			reply = idioma.T("El servidor responde: ") + reply
 		}
 		fyne.Do(func() {
 			t.refresh(s.Snapshot())
