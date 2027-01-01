@@ -2,19 +2,15 @@ Crea un servidor de Minecraft en tu casa y juega con tus amigos, desde Java o de
 
 ## Novedades
 
-- **Para dejarlo toda la semana:** la entrada a distancia ya no saca a nadie a las 12 horas. Te avisa antes de cerrarse, y puedes dejarla abierta hasta apagar el servidor.
-- **Si el servidor se cae, vuelve solo** y te avisa.
-- **Dirección más estable:** en Windows y Mac ya no debería cambiar cada día. Si cambia, te avisa. Quizá tengas que mandar la invitación una vez más.
-- **Menos memoria** en servidores de Java vacíos.
-- **Arreglado:** con Cookie-saver, el servidor seguía anunciándose en tu red después de apagarlo.
+- **Modpacks de CurseForge:** baja su Server Pack, un solo archivo, y la app instala lo demás. Está en Nuevo servidor > Modpack > Usar un archivo.
+- **Arreglado:** algunos modpacks, como Better MC, abrían una pestaña del navegador por cada mod que les faltaba. Ahora la app te avisa antes de crear el servidor y te dice cómo conseguirlo completo.
+- **El mundo del modpack sale como es:** se respeta su tipo de mundo y la versión de Forge que pide.
 
 ## What's new
 
-- **Leave it on all week:** the remote way in no longer kicks anyone out after 12 hours. It warns you before closing, and you can keep it open until you stop the server.
-- **If the server crashes, it comes back by itself** and tells you.
-- **Steadier address:** on Windows and Mac it should no longer change every day. If it does, the app tells you. You may need to send the invitation once more.
-- **Less memory** on empty Java servers.
-- **Fixed:** with Cookie-saver, the server kept announcing itself on your network after you stopped it.
+- **CurseForge modpacks:** download its Server Pack, a single file, and the app installs the rest. Find it in New server > Modpack > Use a file.
+- **Fixed:** some modpacks, like Better MC, opened a browser tab for every mod they were missing. Now the app tells you before creating the server, and how to get the complete one.
+- **The modpack's world comes out as intended:** its world type and the Forge version it asks for are respected.
 
 ## Descargas
 

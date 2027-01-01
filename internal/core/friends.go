@@ -2,6 +2,7 @@ package core
 
 import (
 	"archive/zip"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,6 +65,14 @@ func (s *Server) FriendMods() (FriendMods, bool) {
 	return f, len(f.Mods) > 0 || f.Pack != nil
 }
 
+// PackLink es la pagina del modpack; vacia si salio de un archivo.
+func (f FriendMods) PackLink() string {
+	if f.Pack == nil || f.Pack.ID == "" && f.Pack.Page == "" {
+		return ""
+	}
+	return cmp.Or(f.Pack.Page, "https://modrinth.com/project/"+f.Pack.ID)
+}
+
 // Text explica que necesitan los amigos.
 func (f FriendMods) Text() string {
 	need := fmt.Sprintf(idioma.T("Necesitan Minecraft %s con %s"), f.Game, f.Loader)
@@ -74,6 +83,8 @@ func (f FriendMods) Text() string {
 	switch {
 	case f.Pack != nil && len(f.Mods) > 0:
 		need = idioma.T("Necesitan el modpack ") + f.Pack.Title + idioma.T(", y además ") + mods
+	case f.Pack != nil && f.Pack.ID == "":
+		return idioma.T("Necesitan el modpack ") + f.Pack.Title + idioma.T(", en la misma versión. Se instala desde la app de CurseForge o Prism Launcher, buscándolo por su nombre: es el modpack normal, no el Server Pack.")
 	case f.Pack != nil:
 		return idioma.T("Necesitan el modpack ") + f.Pack.Title + idioma.T(". Se instala desde su launcher, buscándolo por ese nombre.")
 	default:
@@ -150,7 +161,9 @@ func (s *Server) ExportFriendMods() (string, error) {
 func (f FriendMods) readme(server, loader string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, idioma.T("Mods para entrar a %s\n\nNecesitas Minecraft Java %s con %s %s.\n\n"), server, f.Game, f.Loader, loader)
-	if f.Pack != nil {
+	if f.Pack != nil && f.Pack.ID == "" {
+		fmt.Fprintf(&b, idioma.T("Primero instala el modpack %s desde CurseForge.\n\n"), strings.TrimSpace(f.Pack.Title+" "+f.Pack.Page))
+	} else if f.Pack != nil {
 		fmt.Fprintf(&b, idioma.T("Primero instala el modpack %s:\nhttps://modrinth.com/project/%s\n\n"), f.Pack.Title, f.Pack.ID)
 	}
 	b.WriteString(idioma.T("LO MAS FACIL\nSi tu launcher es Prism Launcher o Modrinth App, pide el archivo .mrpack e importalo: instala todo solo.\n\n"))

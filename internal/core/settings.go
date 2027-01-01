@@ -73,6 +73,9 @@ func DefaultSettings() Settings {
 	}
 }
 
+// modWorld es un tipo de mundo que agrega un mod, como "lostcities:lostcities".
+var modWorld = regexp.MustCompile(`^[a-z0-9_.-]+(:[a-z0-9_./-]+)?$`)
+
 func (s Settings) Validate() error {
 	has := func(opts []Option, v string) bool {
 		return slices.ContainsFunc(opts, func(o Option) bool { return o.Value == v })
@@ -96,7 +99,7 @@ func (s Settings) Validate() error {
 		return errors.New(idioma.T("modo de juego no válido"))
 	case !has(Difficulties, s.Difficulty):
 		return errors.New(idioma.T("dificultad no válida"))
-	case !has(WorldTypes, s.WorldType):
+	case !has(WorldTypes, s.WorldType) && !modWorld.MatchString(s.WorldType):
 		return errors.New(idioma.T("tipo de mundo no válido"))
 	case s.MaxPlayers < 1 || s.MaxPlayers > 200:
 		return errors.New(idioma.T("el máximo de jugadores debe estar entre 1 y 200"))

@@ -18,8 +18,11 @@ import (
 // Las pruebas los sustituyen.
 var (
 	searchAddons = provider.SearchAddons
-	searchPacks  = provider.SearchPacks
+	searchPacks  = provider.FindPacks
 	resolvePack  = provider.ResolvePack
+	openPack     = provider.OpenPack
+	resolveCurse = provider.ResolveCurse
+	curseOn      = provider.Curse
 
 	bedrockModVersion = provider.BedrockModVersion
 )
@@ -36,6 +39,7 @@ type catalog struct {
 	entry   *widget.Entry
 	topic   string
 	results []provider.Addon
+	empty   func(text string) fyne.CanvasObject // que enseñar si no hay nada; puede ser nil
 	turn    int
 	cancel  context.CancelFunc
 }
@@ -80,6 +84,8 @@ func (c *catalog) search() {
 			switch {
 			case err != nil:
 				c.put(notice(idioma.T("No se pudo buscar: ")+err.Error(), colRed))
+			case len(list) == 0 && c.empty != nil:
+				c.put(c.empty(q.Text))
 			case len(list) == 0:
 				c.put(card(hint(idioma.T("No hay resultados para esta versión. Prueba con otra palabra, mejor en inglés, o en \"Populares\"."))))
 			default:
@@ -104,11 +110,18 @@ func (c *catalog) show() {
 	var rows []fyne.CanvasObject
 	for _, a := range c.results {
 		more := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
-			if err := c.u.fy.OpenURL(&url.URL{Scheme: "https", Host: "modrinth.com", Path: "/project/" + a.ID}); err != nil {
+			to := &url.URL{Scheme: "https", Host: "modrinth.com", Path: "/project/" + a.ID}
+			if p, err := url.Parse(a.Page); err == nil && a.Page != "" {
+				to = p
+			}
+			if err := c.u.fy.OpenURL(to); err != nil {
 				c.u.fail(err)
 			}
 		})
 		about := core.Count(a.Downloads) + idioma.T(" descargas  ·  ") + show(a.Author)
+		if a.Curse {
+			about += "  ·  CurseForge"
+		}
 		if a.ForEveryone() {
 			about += idioma.T("  ·  tus amigos también tienen que instalarlo")
 		}
@@ -129,12 +142,12 @@ func readable(s string) string {
 }
 
 // openCatalog enseña el catalogo en un cuadro.
-func (u *ui) openCatalog(c *catalog, title, help, done string) *modal {
+func (u *ui) openCatalog(c *catalog, title, help, done string, extra ...fyne.CanvasObject) *modal {
 	scroll := container.NewVScroll(vbox(10, hint(help), c.found))
 	c.fit = func() { scroll.Content.Refresh(); scroll.Refresh() }
 	var m *modal
 	m = u.modal(title, 760, fixedHeight(460, container.NewBorder(c.head, nil, nil, nil, pad(scroll, 10, 0))),
-		button(done, nil, func() { m.close() }))
+		append(extra, button(done, nil, func() { m.close() }))...)
 	m.onClose = c.stop
 	c.search()
 	return m

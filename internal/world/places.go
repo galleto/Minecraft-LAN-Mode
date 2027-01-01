@@ -20,6 +20,7 @@ const (
 	KindDir   = "carpeta"
 	KindJar   = "archivo .jar"
 	KindImage = "imagen"
+	KindPack  = "modpack"
 )
 
 // Places son los sitios donde suele haber mundos: Minecraft, discos y descargas.
@@ -67,10 +68,13 @@ func Places(extra ...Place) []Place {
 // List enseña solo lo que sirve aqui: mundos, archivos .zip y carpetas.
 func List(dir string) ([]Place, error) { return listPlaces(dir, KindZip, ".zip") }
 
-// ListFiles enseña los archivos de una clase: KindJar o KindImage.
+// ListFiles enseña los archivos de una clase: KindJar, KindImage o KindPack.
 func ListFiles(dir, kind string) ([]Place, error) {
 	if kind == KindImage {
 		return listPlaces(dir, kind, ".png", ".jpg", ".jpeg", ".gif")
+	}
+	if kind == KindPack {
+		return listPlaces(dir, kind, ".zip", ".mrpack")
 	}
 	return listPlaces(dir, KindJar, ".jar")
 }
@@ -100,7 +104,7 @@ func listPlaces(dir, kind string, exts ...string) ([]Place, error) {
 			out = append(out, Place{path, name, kind})
 		}
 	}
-	order := map[string]int{KindWorld: 0, KindZip: 1, KindJar: 1, KindImage: 1, KindDir: 2}
+	order := map[string]int{KindWorld: 0, KindZip: 1, KindJar: 1, KindImage: 1, KindPack: 1, KindDir: 2}
 	slices.SortStableFunc(out, func(a, b Place) int {
 		return cmp.Or(order[a.Kind]-order[b.Kind], strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)))
 	})

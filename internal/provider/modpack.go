@@ -15,6 +15,12 @@ type Pack struct {
 	download.File
 	Title, Version   string // version del modpack
 	ServerType, Game string // tipo de servidor y version de Minecraft
+	Loader           string // version de Forge, Fabric… que pide; puede faltar
+
+	Curse   string   // "proyecto/archivo" de CurseForge
+	Page    string   // su pagina, si no es de Modrinth
+	Path    string   // archivo del usuario; vacio si es de Modrinth
+	Missing []string // mods que su autor no pudo incluir
 }
 
 // SearchPacks busca modpacks que tienen servidor.
@@ -66,7 +72,7 @@ func ResolvePack(ctx context.Context, id string) (Pack, error) {
 						return Pack{}, err
 					}
 					f.Label = p.Title
-					return Pack{f, p.Title, v.Number, t, g}, nil
+					return PeekPack(ctx, Pack{File: f, Title: p.Title, Version: v.Number, ServerType: t, Game: g}), nil
 				}
 			}
 		}

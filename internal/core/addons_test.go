@@ -225,7 +225,7 @@ func TestRealAddons(t *testing.T) {
 			if q != "" {
 				for _, a := range list {
 					if a.Slug == x.slug {
-						wait(s, s.InstallAddon(Wanted{a.ID, a.Title, dir}))
+						wait(s, s.InstallAddon(Wanted{ID: a.ID, Title: a.Title, Dir: dir}))
 					}
 				}
 			}
@@ -263,7 +263,7 @@ func TestRealPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Delete(s, false)
-	if err := s.InstallAddon(Wanted{"sYpvDxGJ", "EssentialsX Spawn", "plugins"}); err != nil {
+	if err := s.InstallAddon(Wanted{ID: "sYpvDxGJ", Title: "EssentialsX Spawn", Dir: "plugins"}); err != nil {
 		t.Fatal(err)
 	}
 	<-s.idle()
@@ -307,7 +307,7 @@ func TestRealTypes(t *testing.T) {
 		set.RAMMB, set.Port, set.WorldType, set.Gamemode, set.View = 1024, a.FreePort(), "flat", "creative", 4
 		o := CreateOptions{Settings: set, Provider: kind, Version: version, AcceptEULA: true}
 		if add != "" {
-			o.Addons = []Wanted{{add, add, provider.AddonsFor(kind)[0].Dir}}
+			o.Addons = []Wanted{{ID: add, Title: add, Dir: provider.AddonsFor(kind)[0].Dir}}
 		}
 		if version == "bedrock" {
 			need, err := provider.BedrockModVersion(context.Background(), kind)
@@ -317,12 +317,19 @@ func TestRealTypes(t *testing.T) {
 			o.Version, o.Settings.Bedrock = need, true
 		}
 		if kind == "pack" {
-			pack, err := provider.ResolvePack(context.Background(), version)
+			find := provider.ResolvePack
+			if strings.Contains(version, "/") { // un archivo
+				find = provider.OpenPack
+			}
+			pack, err := find(context.Background(), version)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Logf("%+v", pack)
-			o.Provider, o.Version, o.Pack, o.Settings.RAMMB = pack.ServerType, pack.Game, &Wanted{ID: version, Title: pack.Title}, 2048
+			o.Provider, o.Version, o.Pack, o.Settings.RAMMB = pack.ServerType, pack.Game, &Wanted{ID: version, Title: pack.Title, File: pack.Path, Loader: pack.Loader}, 3072
+			if pack.Path != "" {
+				o.Pack.ID, o.Settings.WorldType, o.Settings.Gamemode = "", "normal", "survival"
+			}
 		}
 		s, err := a.Create(o)
 		if err != nil {
@@ -331,7 +338,11 @@ func TestRealTypes(t *testing.T) {
 		if err := s.Start(); err != nil {
 			t.Fatal(err)
 		}
-		for time.Since(began) < 150*time.Second {
+		limit := 150 * time.Second
+		if kind == "pack" {
+			limit = 9 * time.Minute
+		}
+		for time.Since(began) < limit {
 			time.Sleep(500 * time.Millisecond)
 			if st := s.Snapshot().State; st == Running || st == Stopped {
 				break
@@ -343,6 +354,8 @@ func TestRealTypes(t *testing.T) {
 			continue
 		}
 		reply, _ := s.Ask(func() error { return s.Command("list") })
+		props, _ := os.ReadFile(filepath.Join(s.dir, "server.properties"))
+		t.Logf("%s", props)
 		t.Log(x, "en", time.Since(began).Round(time.Second), "|", reply, "|", len(s.Addons()), "complementos")
 		for _, a := range s.Addons() {
 			t.Logf("%+v", a)

@@ -89,6 +89,9 @@ type Addon struct {
 	Author     string `json:"author"`
 	Downloads  int    `json:"downloads"`
 	ClientSide string `json:"client_side"`
+
+	Curse bool   `json:"-"` // es de CurseForge, no de Modrinth
+	Page  string `json:"-"` // su pagina; vacia: la de Modrinth
 }
 
 // ForEveryone indica que cada jugador tambien tiene que instalarlo.

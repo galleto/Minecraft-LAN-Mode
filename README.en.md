@@ -210,7 +210,14 @@ When a new version comes out, the app tells you on the left with **Update the ap
 
 **Mods and phones at the same time?** It is possible with Fabric or NeoForge, on the Minecraft version Geyser requires. Java mods can't be installed on Bedrock, so there the app only offers the ones that work on the server.
 
-The catalog is [Modrinth](https://modrinth.com) and it only shows what is available for your server. Plugins and mods are made by other people: only install the ones you know or trust. The ones that are only on CurseForge have to be downloaded separately and uploaded as a `.jar`.
+The catalog is [Modrinth](https://modrinth.com) and it only shows what is available for your server. Plugins and mods are made by other people: only install the ones you know or trust. A mod that is only on CurseForge has to be downloaded separately and uploaded as a `.jar`.
+
+**Is your modpack only on CurseForge?** That is the case for DeceasedCraft or Cursed Walking, and for some that are incomplete on Modrinth, like Better MC. CurseForge does not let this app download them by itself, but a single file is enough:
+
+1. On CurseForge, open the modpack, go to **Files**, choose the version and download the **Server Pack** from *Additional Files*.
+2. In the app: **New server > Modpack > Use a file**, and choose the `.zip` without unzipping it.
+
+The app recognises the Minecraft version and the Forge, NeoForge or Fabric one, copies the mods and keeps the modpack's world type. It also accepts `.mrpack` files. Your friends install the normal modpack from their launcher, in the same version.
 
 ## How your server will look
 

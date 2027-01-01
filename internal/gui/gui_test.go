@@ -24,6 +24,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/logline"
 	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/sysinfo"
 	"github.com/galleto/CraftEnCasa/internal/world"
 )
 
@@ -518,7 +519,13 @@ func TestCreateModpack(t *testing.T) {
 	u.create.pickPack()
 	see(t, u, "Elegir un modpack", "Usar este")
 	tapButton(t, u, "Usar este")
-	see(t, u, "Aventura 2", "Para NeoForge 1.21.9", "instalar este mismo modpack", "necesitar 4 GB")
+	see(t, u, "Aventura 2", "Para NeoForge 1.21.9", "instalar este mismo modpack")
+	if most, _ := sysinfo.ServerRAM(sysinfo.MemoryMB()); most >= 5120 && u.create.set.RAMMB != 4096 {
+		t.Error("debe subir la memoria sola", u.create.set.RAMMB)
+	}
+	u.create.set.RAMMB = 2048
+	u.create.changed()
+	see(t, u, "necesitar 4 GB")
 	if u.create.chosen() != "1.21.9" {
 		t.Error(u.create.chosen())
 	}
@@ -526,6 +533,92 @@ func TestCreateModpack(t *testing.T) {
 	u.create.setType(paper)
 	if u.create.pack != nil {
 		t.Error("al cambiar de tipo se quita el modpack")
+	}
+}
+
+func TestPackNotInCatalog(t *testing.T) {
+	u := newTest(t, 0)
+	oldFind, oldOpen, oldResolve := searchPacks, openPack, resolvePack
+	defer func() { searchPacks, openPack, resolvePack = oldFind, oldOpen, oldResolve }()
+	searchPacks = func(context.Context, provider.Query) ([]provider.Addon, error) { return nil, nil }
+	u.create.pickPack()
+	see(t, u, "No encontré ese modpack", "Tráelo de CurseForge", "Additional Files", "Abrir CurseForge")
+	tapButton(t, u, "Usar un archivo")
+	see(t, u, "Elige el Server Pack")
+	u.modals[len(u.modals)-1].close()
+
+	full := provider.Pack{Title: "DeceasedCraft", Version: "5.5.5", ServerType: "forge", Game: "1.20.6", Path: "/x/Server.zip", Loader: "40.2.0"}
+	openPack = func(context.Context, string) (provider.Pack, error) { return full, nil }
+	u.create.loadPack("/x/Server.zip")
+	see(t, u, "DeceasedCraft 5.5.5", "Para Forge 1.20.6")
+	u.create.eula, u.create.wait = true, true
+	u.create.run()
+	if got := u.app.Servers(); len(got) != 1 || got[0].Snapshot().Provider != "forge" || got[0].Snapshot().Version != "1.20.6" {
+		t.Fatal(got)
+	}
+
+	openPack = func(context.Context, string) (provider.Pack, error) { return provider.Pack{}, provider.ErrClientPack }
+	u.openCreate()
+	u.create.loadPack("/x/otro.zip")
+	see(t, u, "hace falta el \"Server Pack\"")
+	if u.create.pack != nil {
+		t.Error("no debe quedar elegido")
+	}
+}
+
+func TestIncompletePack(t *testing.T) {
+	u := newTest(t, 0)
+	old := resolvePack
+	defer func() { resolvePack = old }()
+	resolvePack = func(context.Context, string) (provider.Pack, error) {
+		return provider.Pack{Title: "Better MC", ServerType: "forge", Game: "1.20.6", Missing: []string{"FallingTree", "FTB Quests"}}, nil
+	}
+	u.create.pickPack()
+	tapButton(t, u, "Usar este")
+	see(t, u, "Este modpack está incompleto", "A Better MC le faltan 2 mods", "FallingTree, FTB Quests", "Usar un archivo")
+	if u.create.pack != nil {
+		t.Error("no debe quedar elegido")
+	}
+}
+
+func TestCursePack(t *testing.T) {
+	u := newTest(t, 0)
+	oldFind, oldCurse, oldOn, oldResolve := searchPacks, resolveCurse, curseOn, resolvePack
+	defer func() { searchPacks, resolveCurse, curseOn, resolvePack = oldFind, oldCurse, oldOn, oldResolve }()
+	curseOn = func() bool { return true }
+	asked := ""
+	searchPacks = func(_ context.Context, q provider.Query) ([]provider.Addon, error) {
+		asked = q.Text
+		return []provider.Addon{{ID: "7", Title: "DeceasedCraft", Author: "Ana", Curse: true, Page: "https://www.curseforge.com/x"}}, nil
+	}
+	resolveCurse = func(context.Context, string) (provider.Pack, error) {
+		return provider.Pack{Title: "DeceasedCraft", Version: "v5.5.5", ServerType: "forge", Game: "1.20.6", Curse: "7/70", Page: "https://www.curseforge.com/x"}, nil
+	}
+	u.create.pickPack()
+	see(t, u, "DeceasedCraft", "CurseForge")
+	tapButton(t, u, "Usar este")
+	see(t, u, "DeceasedCraft v5.5.5", "Para Forge 1.20.6")
+	u.create.eula, u.create.wait = true, true
+	u.create.run()
+	if len(u.app.Servers()) != 1 {
+		t.Fatal("no se creó")
+	}
+
+	// Si el autor no deja bajarlo, se dice como hacerlo.
+	resolveCurse = func(context.Context, string) (provider.Pack, error) {
+		return provider.Pack{}, &provider.BlockedError{Title: "Otro", Page: "https://www.curseforge.com/otro"}
+	}
+	u.openCreate()
+	u.create.pickPack()
+	tapButton(t, u, "Usar este")
+	see(t, u, "Este modpack se baja de su página", "Usar un archivo")
+	u.modals[len(u.modals)-1].close()
+
+	// Del incompleto de Modrinth se pasa al completo.
+	u.create.packMissing(provider.Pack{Title: "Better MC [FORGE] - BMC4", Missing: []string{"a"}})
+	tapButton(t, u, "Buscar el completo")
+	if asked != "Better MC" {
+		t.Error(asked)
 	}
 }
 

@@ -104,7 +104,11 @@ func (f form) world() []fyne.CanvasObject {
 	if f.pure {
 		return []fyne.CanvasObject{seed}
 	}
-	return []fyne.CanvasObject{seed, setting(idioma.T("Tipo de mundo"), "", f.options(core.WorldTypes, &f.set.WorldType))}
+	types := core.WorldTypes
+	if now := f.set.WorldType; !slices.ContainsFunc(types, func(o core.Option) bool { return o.Value == now }) {
+		types = append(slices.Clone(types), core.Option{Value: now, Label: "El del modpack"})
+	}
+	return []fyne.CanvasObject{seed, setting(idioma.T("Tipo de mundo"), "", f.options(types, &f.set.WorldType))}
 }
 
 // access: el servidor de Bedrock usa la memoria que necesita, sin limite que elegir.

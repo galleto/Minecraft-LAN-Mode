@@ -208,7 +208,14 @@ Cuando sale una versión nueva, la app te avisa a la izquierda con **Actualizar 
 
 **¿Mods y celulares a la vez?** Se puede con Fabric o NeoForge, en la versión de Minecraft que pide Geyser. En Bedrock no se pueden instalar mods de Java, así que ahí la app solo ofrece los que funcionan en el servidor.
 
-El catálogo es [Modrinth](https://modrinth.com) y solo enseña lo que tiene versión para tu servidor. Los plugins y mods los hacen otras personas: instala solo los que conozcas o en los que confíes. Los que solo están en CurseForge hay que bajarlos aparte y subir el `.jar`.
+El catálogo es [Modrinth](https://modrinth.com) y solo enseña lo que tiene versión para tu servidor. Los plugins y mods los hacen otras personas: instala solo los que conozcas o en los que confíes. Un mod que solo esté en CurseForge se baja aparte y se sube como `.jar`.
+
+**¿Tu modpack solo está en CurseForge?** Pasa con DeceasedCraft o Cursed Walking, y con algunos que en Modrinth están incompletos, como Better MC. CurseForge no deja que esta app los baje sola, pero basta un archivo:
+
+1. En CurseForge entra al modpack, abre **Files**, elige la versión y baja el **Server Pack** de *Additional Files*.
+2. En la app: **Nuevo servidor > Modpack > Usar un archivo**, y elige el `.zip` sin descomprimirlo.
+
+La app reconoce la versión de Minecraft y de Forge, NeoForge o Fabric, copia los mods y respeta el tipo de mundo del modpack. También acepta archivos `.mrpack`. Tus amigos instalan el modpack normal desde su launcher, en la misma versión.
 
 ## Cómo se verá tu servidor
 

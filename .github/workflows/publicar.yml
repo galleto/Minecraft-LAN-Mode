@@ -14,6 +14,8 @@ jobs:
     uses: ./.github/workflows/compilar.yml
     with:
       version: ${{ github.ref_name }}
+    secrets:
+      CURSEFORGE_KEY: ${{ secrets.CURSEFORGE_KEY }}
 
   publicar:
     name: Publicar la Release

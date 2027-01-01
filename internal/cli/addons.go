@@ -94,8 +94,8 @@ func (a *addonsScreen) rows() []item {
 func (a *addonsScreen) friends(f core.FriendMods) {
 	text := printable(f.Text()) + "\n\n" + idioma.T(core.FriendsMissing)
 	var items []item
-	if f.Pack != nil {
-		text += idioma.T("\n\nEl modpack: https://modrinth.com/project/") + printable(f.Pack.ID)
+	if link := f.PackLink(); link != "" {
+		text += idioma.T("\n\nEl modpack: ") + printable(link)
 	}
 	if len(f.Mods) > 0 {
 		items = append(items, item{label: idioma.T("Crear archivo con los mods"), enter: func() tea.Cmd {

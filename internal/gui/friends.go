@@ -26,9 +26,9 @@ func (p *serverPage) friendsCard() fyne.CanvasObject {
 		return card(hint(idioma.T("Tus amigos no tienen que instalar nada: según Modrinth, ninguno de estos mods es obligatorio para ellos.")))
 	}
 	buttons := hbox(8)
-	if f.Pack != nil {
+	if link := f.PackLink(); link != "" {
 		buttons.Add(button(idioma.T("Copiar enlace del modpack"), theme.ContentCopyIcon(), func() {
-			p.u.fy.Clipboard().SetContent("https://modrinth.com/project/" + f.Pack.ID)
+			p.u.fy.Clipboard().SetContent(link)
 			p.u.toast(idioma.T("Enlace copiado. Pégaselo a tus amigos."), false)
 		}))
 	}

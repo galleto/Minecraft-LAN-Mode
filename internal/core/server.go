@@ -2,6 +2,7 @@ package core
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -348,7 +349,7 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 		if perr != nil {
 			return "", perr
 		}
-		build, rerr := prov.Resolve(ctx, p.Version)
+		build, rerr := provider.ResolveFor(ctx, prov, p.Version, p.packLoader(p.Provider, p.Version))
 		if rerr != nil {
 			return "", rerr
 		}
@@ -369,7 +370,18 @@ func (s *Server) prepare(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return program, s.installPending(ctx)
+	if err := s.installPending(ctx); err != nil {
+		return "", err
+	}
+	return program, s.checkGaps()
+}
+
+// packLoader es el cargador que pide el modpack, si el servidor sigue siendo el suyo.
+func (p profile) packLoader(serverType, version string) string {
+	if w := cmp.Or(p.Pack, p.FromPack); w != nil && p.Provider == serverType && p.Version == version {
+		return w.Loader
+	}
+	return ""
 }
 
 // programFile es lo que se inicia: el .jar o, si hubo que instalarlo, sus opciones.
@@ -431,7 +443,7 @@ func (s *Server) change(ctx context.Context, prov provider.Provider, version str
 	s.mu.Lock()
 	p := s.profile
 	s.mu.Unlock()
-	build, err := prov.Resolve(ctx, version)
+	build, err := provider.ResolveFor(ctx, prov, version, p.packLoader(prov.ID(), version))
 	if err != nil {
 		return "", err
 	}

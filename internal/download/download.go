@@ -26,7 +26,7 @@ import (
 // UserAgent identifica la app; PaperMC exige uno propio con forma de contacto.
 var UserAgent = "CraftEnCasa/" + version.Version + " (https://github.com/galleto/CraftEnCasa)"
 
-var client = &http.Client{Transport: &http.Transport{
+var client = &http.Client{CheckRedirect: follow, Transport: &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
 	TLSHandshakeTimeout:   15 * time.Second,
 	ResponseHeaderTimeout: 30 * time.Second,
@@ -67,6 +67,7 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 		// Esa web corta la conexion si el identificador lleva un enlace.
 		req.Header.Set("User-Agent", "CraftEnCasa/"+version.Version)
 	}
+	sign(req)
 	r, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

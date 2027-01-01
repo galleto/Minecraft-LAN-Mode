@@ -63,6 +63,10 @@ func (forge) Resolve(ctx context.Context, version string) (Build, error) {
 	if build == "" {
 		return Build{}, fmt.Errorf(idioma.T("no hay Forge para la versión %s"), version)
 	}
+	return forgeInstaller(ctx, version, build)
+}
+
+func forgeInstaller(ctx context.Context, version, build string) (Build, error) {
 	full := version + "-" + build
 	return installer(ctx, version, "Forge "+full, forgeMaven+full+"/forge-"+full+"-installer.jar")
 }

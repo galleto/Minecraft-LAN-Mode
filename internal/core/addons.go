@@ -89,6 +89,12 @@ type Wanted struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Dir   string `json:"dir,omitempty"`
+
+	// Solo modpacks.
+	File   string `json:"file,omitempty"`   // archivo del usuario, en vez de Modrinth
+	Curse  string `json:"curse,omitempty"`  // "proyecto/archivo" de CurseForge
+	Page   string `json:"page,omitempty"`   // pagina para los amigos, si no es de Modrinth
+	Loader string `json:"loader,omitempty"` // version de Forge que pide
 }
 
 // InstallAddon baja en segundo plano un complemento de Modrinth y lo que necesite.
@@ -143,13 +149,15 @@ func (s *Server) installPending(ctx context.Context) error {
 	p := s.profile
 	s.mu.Unlock()
 	if p.Pack != nil {
-		if err := s.installPack(ctx, p.Pack.ID); err != nil {
+		if err := s.installPack(ctx, *p.Pack); err != nil {
 			return fmt.Errorf(idioma.T("no se pudo instalar el modpack %s: %w"), p.Pack.Title, err)
 		}
 		s.mu.Lock()
 		p = s.profile
 		s.mu.Unlock()
-		p.FromPack, p.Pack = p.Pack, nil
+		from := *p.Pack
+		from.File = "" // ya no hace falta, y es una ruta personal
+		p.FromPack, p.Pack = &from, nil
 		if err := s.saveProfile(p); err != nil {
 			return err
 		}

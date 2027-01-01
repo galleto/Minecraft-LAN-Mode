@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"image/color"
 	"net/url"
 	"path/filepath"
@@ -486,10 +487,103 @@ func (c *createPage) shop(kind provider.AddonKind) {
 	m.onClose = func() { shop.stop(); c.build() }
 }
 
-func (c *createPage) pickPack() {
+// usePack deja elegido un modpack: el decide el tipo de servidor y la version.
+func (c *createPage) usePack(pack provider.Pack, id string) {
+	prov, err := provider.Get(pack.ServerType)
+	if err != nil {
+		c.u.fail(err)
+		return
+	}
+	c.setType(prov)
+	c.pack, c.packID, c.version = &pack, id, pack.Game
+	if most, _ := sysinfo.ServerRAM(sysinfo.MemoryMB()); c.set.RAMMB < 4096 && most >= 5120 {
+		c.set.RAMMB = 4096 // casi ningun modpack abre con menos
+	}
+	c.build()
+}
+
+// loadPack usa el modpack de un archivo.
+func (c *createPage) loadPack(path string) {
+	wait := c.u.modal(idioma.T("Revisando el modpack"), 420, slim(widget.NewProgressBarInfinite()))
+	wait.canClose = false
+	c.u.async(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		pack, err := openPack(ctx, path)
+		fyne.Do(func() {
+			wait.close()
+			switch {
+			case err != nil:
+				c.u.fail(err)
+			case len(pack.Missing) > 0:
+				c.packMissing(pack)
+			default:
+				c.placed = true
+				c.usePack(pack, "")
+			}
+		})
+	})
+}
+
+func (c *createPage) pickPackFile() {
+	c.u.pickPath(idioma.T("Usar un archivo"), idioma.T("Elige el Server Pack .zip o un .mrpack, sin descomprimir. También puedes arrastrarlo a la ventana."), world.KindPack, c.loadPack)
+}
+
+func (c *createPage) openCurse(text string) {
+	to := &url.URL{Scheme: "https", Host: "www.curseforge.com", Path: "/minecraft/search",
+		RawQuery: url.Values{"class": {"modpacks"}, "search": {text}}.Encode()}
+	if err := c.u.fy.OpenURL(to); err != nil {
+		c.u.fail(err)
+	}
+}
+
+// curseHelp dice como traer un modpack que no esta en el catalogo. CurseForge no deja que
+// una app como esta los baje sola.
+func (c *createPage) curseHelp(m **modal, open func()) fyne.CanvasObject {
+	return card(vbox(10, newLine(idioma.T("Tráelo de CurseForge"), 15, colText, true),
+		flush(para(idioma.T("Se baja un solo archivo y la app instala lo demás:\n1. En CurseForge entra al modpack y abre Files.\n2. Elige la versión y, en Additional Files, baja el Server Pack.\n3. Vuelve aquí y pulsa Usar un archivo."))),
+		container.NewHBox(button(idioma.T("Abrir CurseForge"), theme.SearchIcon(), open),
+			primary(idioma.T("Usar un archivo"), theme.FolderOpenIcon(), func() { (*m).close(); c.pickPackFile() }))))
+}
+
+// packMissing explica que al modpack le faltan mods, antes de crear nada.
+func (c *createPage) packMissing(p provider.Pack) {
+	names := p.Missing[:min(len(p.Missing), 4)]
+	var m *modal
+	buttons := []fyne.CanvasObject{button(idioma.T("Cancelar"), nil, func() { m.close() })}
+	if curseOn() { // alli esta completo
+		name, _, _ := strings.Cut(p.Title, "[")
+		buttons = append(buttons, primary(idioma.T("Buscar el completo"), theme.SearchIcon(), func() { m.close(); c.findPack(strings.TrimSpace(name)) }))
+	}
+	m = c.u.modal(idioma.T("Este modpack está incompleto"), 600, vbox(12,
+		flush(para(fmt.Sprintf(idioma.T("A %s le faltan %d mods que su autor solo dejó en CurseForge: %s…\nSin ellos no funciona bien, y tus amigos podrían no poder entrar."), show(p.Title), len(p.Missing), show(strings.Join(names, ", "))))),
+		c.curseHelp(&m, func() { c.openCurse(p.Title) })),
+		buttons...)
+}
+
+// packBlocked: el autor quiere que se baje desde su pagina, y hay que respetarlo.
+func (c *createPage) packBlocked(e *provider.BlockedError) {
+	var m *modal
+	m = c.u.modal(idioma.T("Este modpack se baja de su página"), 600, vbox(12, flush(para(capital(show(e.Error()))+".")),
+		c.curseHelp(&m, func() {
+			if to, err := url.Parse(e.Page + "/files"); err == nil {
+				c.u.fy.OpenURL(to)
+			}
+		})), button(idioma.T("Cancelar"), nil, func() { m.close() }))
+}
+
+func (c *createPage) pickPack() { c.findPack("") }
+
+// findPack abre el buscador, ya con un texto escrito si se sabe cual.
+func (c *createPage) findPack(text string) {
 	shop := newCatalog(c.u, "modpack", example("modpack"))
 	shop.find = searchPacks
+	shop.entry.SetText(text)
 	var m *modal
+	shop.empty = func(string) fyne.CanvasObject {
+		return vbox(10, card(hint(idioma.T("No encontré ese modpack. Revisa cómo se escribe o usa su archivo."))), c.curseHelp(&m, func() { c.openCurse(shop.entry.Text) }))
+	}
+	own := button(idioma.T("Usar un archivo"), theme.FolderOpenIcon(), func() { m.close(); c.pickPackFile() })
 	shop.action = func(a provider.Addon) *widget.Button {
 		return button(idioma.T("Usar este"), theme.ContentAddIcon(), func() {
 			m.close()
@@ -498,22 +592,29 @@ func (c *createPage) pickPack() {
 			c.u.async(func() {
 				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 				defer cancel()
-				pack, err := resolvePack(ctx, a.ID)
+				find, id := resolvePack, a.ID
+				if a.Curse {
+					find, id = resolveCurse, ""
+				}
+				pack, err := find(ctx, a.ID)
+				var blocked *provider.BlockedError
 				fyne.Do(func() {
 					wait.close()
-					prov, err2 := provider.Get(pack.ServerType)
-					if err = cmp.Or(err, err2); err != nil {
+					switch {
+					case errors.As(err, &blocked):
+						c.packBlocked(blocked)
+					case err != nil:
 						c.u.fail(err)
-						return
+					case len(pack.Missing) > 0:
+						c.packMissing(pack)
+					default:
+						c.usePack(pack, id)
 					}
-					c.setType(prov)
-					c.pack, c.packID, c.version = &pack, a.ID, pack.Game
-					c.build()
 				})
 			})
 		})
 	}
-	m = c.u.openCatalog(shop, idioma.T("Elegir un modpack"), idioma.T("Son mods ya elegidos para funcionar juntos. Cada amigo tiene que instalar el mismo en su launcher. ")+idioma.T(core.AddonWarning), idioma.T("Cancelar"))
+	m = c.u.openCatalog(shop, idioma.T("Elegir un modpack"), idioma.T("Son mods ya elegidos para funcionar juntos. Cada amigo tiene que instalar el mismo en su launcher. ")+idioma.T(core.AddonWarning), idioma.T("Cancelar"), own)
 }
 
 // cookieCard es una forma de jugar, con su galleta encima. Todas miden lo mismo.
@@ -645,9 +746,14 @@ func (c *createPage) load(path string) {
 	m.canClose = false
 	c.u.async(func() {
 		w, err := world.Open(path)
+		isPack := err != nil && provider.LooksLikePack(path)
 		fyne.Do(func() {
 			c.busy = false
 			m.close()
+			if isPack { // lo arrastraron o lo eligieron como mundo
+				c.loadPack(path)
+				return
+			}
 			if err != nil {
 				c.u.fail(err)
 				return
@@ -675,7 +781,10 @@ func (c *createPage) confirm() {
 func (c *createPage) run() {
 	o := core.CreateOptions{Settings: c.set, Provider: c.prov.ID(), Version: c.chosen(), AcceptEULA: c.eula, Addons: c.picks, Icon: c.icon}
 	if c.pack != nil {
-		o.Pack = &core.Wanted{ID: c.packID, Title: c.pack.Title}
+		o.Pack = &core.Wanted{ID: c.packID, Title: show(c.pack.Title), File: c.pack.Path, Curse: c.pack.Curse, Page: c.pack.Page, Loader: c.pack.Loader}
+		if c.packID == "" && c.pack.Version != "" {
+			o.Pack.Title += " " + show(c.pack.Version) // sin catalogo, la version se dice aqui
+		}
 	}
 	if c.world == nil {
 		s, err := c.u.app.Create(o)
