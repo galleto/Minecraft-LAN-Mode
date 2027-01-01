@@ -41,7 +41,7 @@ func (d *Doorman) java(c net.Conn) {
 		}
 	}
 	if d.opts.Check != nil {
-		if why := d.opts.Check(name, keyOf(host)); why != "" {
+		if why := d.opts.Check(name, keyOf(host), homeOf(c)); why != "" {
 			if next != 1 {
 				refuse(c, why)
 			}

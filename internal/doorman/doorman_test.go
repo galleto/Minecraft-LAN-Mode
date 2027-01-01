@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,7 +80,7 @@ func answer(t *testing.T, d *Doorman, say string) string {
 }
 
 func TestJavaDoor(t *testing.T) {
-	d := open(t, Options{To: server(t), Check: func(name, key string) string {
+	d := open(t, Options{To: server(t), Check: func(name, key string, _ netip.Prefix) string {
 		if key == "clave" && (name == "Ana" || name == "") {
 			return ""
 		}
@@ -188,7 +189,7 @@ func TestBothDoors(t *testing.T) {
 		}()
 		return l.Addr().(*net.TCPAddr).Port
 	}
-	d := open(t, Options{To: count(&java), Bedrock: count(&bedrock), Check: func(name, key string) string {
+	d := open(t, Options{To: count(&java), Bedrock: count(&bedrock), Check: func(name, key string, _ netip.Prefix) string {
 		if key == "clave" {
 			return ""
 		}

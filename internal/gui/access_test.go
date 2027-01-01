@@ -36,19 +36,19 @@ func TestAccessScreens(t *testing.T) {
 		}
 	}
 	v := s.Snapshot()
-	v.State, v.Port, v.FarPort, v.FarPersonal = core.Running, 24565, 24600, true
+	v.State, v.Port, v.FarPort = core.Running, 24565, 24600
 	p.panel.refresh(v)
 	see(t, u, core.ListEmpty)
 	v.FarAddress = "2001-db8-12-34-56-78-9a-bc.sslip.io"
-	v.Knocks = []core.Knock{{Name: "MitsuhaTi", Far: true, At: time.Now()}, {Name: "Leo_77", At: time.Now()}}
+	v.Knocks = []core.Knock{{Name: "MitsuhaTi", Far: true, Known: true, At: time.Now()}, {Name: "Leo_77", At: time.Now()}}
 	p.panel.refresh(v)
-	see(t, u, "2 quieren entrar.", core.FarEach, core.FarClose)
+	see(t, u, "2 quieren entrar.", v.FarAddress+":24600", "Copiar invitación", core.FarClose)
 	show("java-panel")
 	os.WriteFile(filepath.Join(s.Snapshot().Dir, "whitelist.json"), []byte(`[{"uuid":"a","name":"Galleto"},{"uuid":"b","name":"Ana_9"}]`), 0o644)
 	p.open(playersIndex)
 	v.Players = []string{"Galleto"}
 	p.players.refresh(v)
-	see(t, u, core.KnockTitle, "MitsuhaTi", core.KnockLet, core.KnockBlock, core.ListTitle, "Ana_9", "Quitar", "Copiar su invitación")
+	see(t, u, core.KnockTitle, "MitsuhaTi", core.KnockLet, core.KnockBlock, core.ListTitle, "Ana_9", "Quitar", core.KnockWarn(v.Knocks[0]))
 	show("java-jugadores")
 	v.Knocks = []core.Knock{{Far: true, At: time.Now()}}
 	p.players.refresh(v)

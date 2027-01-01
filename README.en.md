@@ -132,7 +132,7 @@ Your friends join from their home and **install nothing**: only you use the app.
 
 1. Create a **Remote server**, for Java, Bedrock or both together, and start it.
 2. In the overview, press **Let them in**. Your system may ask for permission.
-3. Press **Copy invitation** and send it to your friend: it includes the address and the steps. On Java with non-premium accounts, each friend has their own: add them in **Players** and copy it next to their name.
+3. Press **Copy invitation** and send it to your friend: it includes the address and the steps. It is the same for everyone.
 4. When they try to join, accept them in **Players**.
 
 ![Overview of a remote server](docs/en/capturas/distancia.png)
@@ -230,7 +230,7 @@ Still not working? Ask on [Discord](https://discord.gg/qqa7ncseqw) or [open an i
 ## Security
 
 - **Only on your network.** A local server is not published on the internet.
-- **Remote (in testing).** For Java, for Bedrock or for both in the same world, and everyone needs IPv6. The way in opens when you ask for it and closes when you stop the server, when you close the app or after 12 hours. From the internet people only reach the app, which lets the right people through: on premium Java and on Bedrock each player joins with their account and has to be on your list; on non-premium Java, each friend also uses a personal address that only works with their name, and admins can only join from home. The address is written with [sslip.io](https://sslip.io), which only translates it: the game goes direct.
+- **Remote (in testing).** For Java, for Bedrock or for both in the same world, and everyone needs IPv6. The way in opens when you ask for it and closes when you stop the server, when you close the app or after 12 hours. From the internet people only reach the app, which lets the right people through: on premium Java and on Bedrock each player joins with their account and has to be on your list; on non-premium Java, where anyone can type someone else's name, the app remembers which internet connection you accepted each friend from and tells you again if that name arrives from another one, and admins can only join from home. The address is written with [sslip.io](https://sslip.io), which only translates it: the game goes direct.
 - **You decide who joins.** New servers come with the whitelist on. If someone who isn't on your list tries, the app tells you and you choose between letting them in or blocking them. On Windows, people have to type the address of a Bedrock-only server for the notice to show up.
 - **Test my connection.** Only if you use it, it opens a test page for up to 10 minutes, with no access to your server or your files, to find out if someone from outside could join. Then it closes the way in. It doesn't use third-party services.
 - **Official downloads.** The server, Java and the Bedrock plugins come from their official sites and are verified before use. The plugins and mods in the search come from Modrinth and are verified too.

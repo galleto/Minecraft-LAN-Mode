@@ -1,18 +1,14 @@
 package core
 
 import (
-	"crypto/rand"
-	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"net"
 	"net/netip"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -31,11 +27,12 @@ const (
 	KnockHelp   = "Acepta solo a quien conozcas. Si no sabes quién es, pregúntale antes a tus amigos."
 
 	ListTitle  = "Tu lista"
-	ListEmpty  = "Tu lista está vacía, así que todavía no puede entrar nadie, ni tú. Intenta entrar desde Minecraft: tu nombre saldrá aquí para que lo aceptes."
+	ListEmpty  = "Tu lista está vacía, así que todavía no puede entrar nadie, ni tú. Pasa la dirección e intenten entrar: cada nombre saldrá aquí para que lo aceptes."
 	ListOff    = "La whitelist está apagada: entra cualquiera que tenga la dirección. Enciéndela para elegir tú."
 	ListNotYet = "Aún no ha entrado. Si no lo deja, revisa que su nombre esté bien escrito"
 
 	maxKnocks = 12 // que nadie llene la pantalla
+	maxHomes  = 5  // casas que se recuerdan de cada amigo
 )
 
 // Knock es alguien que intento entrar sin estar en la lista.
@@ -43,7 +40,23 @@ type Knock struct {
 	Name string // vacio si no se pudo leer
 	Far  bool   // vino de internet
 	At   time.Time
-	uuid string // el que dio el servidor; vacio si no se sabe
+	uuid string       // el que dio el servidor; vacio si no se sabe
+	home netip.Prefix // de donde vino, si hay que recordarlo al aceptarlo
+
+	Known bool // ya esta en la lista, pero llama desde otra casa
+	Twice bool // con ese nombre llamaron desde dos sitios
+}
+
+// KnockWarn es lo que conviene pensar antes de aceptar; vacio casi siempre. Con cuentas no
+// premium cualquiera puede escribir el nombre de otro.
+func KnockWarn(k Knock) string {
+	switch {
+	case k.Twice:
+		return idioma.T("Con ese nombre lo intentaron desde dos lugares distintos. Pregúntale a tu amigo antes de aceptar.")
+	case k.Known:
+		return idioma.T("Ya está en tu lista, pero entra desde otro internet. Pregúntale si es tu amigo antes de aceptar.")
+	}
+	return ""
 }
 
 // KnockText lo cuenta en una linea.
@@ -141,6 +154,13 @@ func (s *Server) knock(k Knock) (changed bool) {
 	}
 	k.At = time.Now()
 	if i := slices.IndexFunc(s.knocks, func(x Knock) bool { return strings.EqualFold(x.Name, k.Name) }); i >= 0 {
+		if old := s.knocks[i]; old.home != k.home {
+			// Se acepta lo que se esta viendo: otro con el mismo nombre no ocupa su lugar.
+			old.At, old.Twice = k.At, true
+			k = old
+		} else {
+			k.Twice = old.Twice
+		}
 		s.knocks[i] = k
 		return true
 	}
@@ -211,13 +231,26 @@ func (s *Server) decided(a PlayerAction, name string) error {
 	s.mu.Lock()
 	p := s.profile
 	keys := maps.Clone(p.Keys)
-	drop := func() { maps.DeleteFunc(keys, func(n, _ string) bool { return strings.EqualFold(n, name) }) }
+	homes := maps.Clone(p.Homes)
+	drop := func() {
+		maps.DeleteFunc(keys, func(n, _ string) bool { return strings.EqualFold(n, name) })
+		maps.DeleteFunc(homes, func(n string, _ []netip.Prefix) bool { return strings.EqualFold(n, name) })
+	}
 	unblock := func() {
 		p.Blocked = slices.DeleteFunc(slices.Clone(p.Blocked), func(n string) bool { return strings.EqualFold(n, name) })
 	}
 	switch a {
 	case WhitelistAdd, Pardon:
 		unblock()
+		for _, k := range s.knocks {
+			if a == WhitelistAdd && k.Name == name && k.home.IsValid() && !slices.Contains(homes[name], k.home) {
+				if homes == nil {
+					homes = map[string][]netip.Prefix{}
+				}
+				list := append(slices.Clone(homes[name]), k.home)
+				homes[name] = list[max(0, len(list)-maxHomes):]
+			}
+		}
 	case WhitelistRemove:
 		drop()
 	case Ban:
@@ -228,7 +261,7 @@ func (s *Server) decided(a PlayerAction, name string) error {
 		s.mu.Unlock()
 		return nil
 	}
-	p.Keys = keys
+	p.Keys, p.Homes = keys, homes
 	s.forget(name)
 	s.mu.Unlock()
 	err := s.saveProfile(p)
@@ -269,77 +302,28 @@ func isOp(dir, name string) bool {
 }
 
 // checkFar decide quien pasa por el portero en Java no premium, donde cualquiera puede usar
-// cualquier nombre: solo vale la direccion personal, y solo con el nombre de su dueño.
-func (s *Server) checkFar(name, key string) (why string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	owner := ""
-	for n, k := range s.profile.Keys {
-		if k == key && k != "" {
-			owner = n
-		}
-	}
-	const stranger = "Todavía no estás en la lista de este servidor.\n\nEl dueño ya puede ver que quieres entrar. Cuando te acepte, te mandará una dirección solo para ti."
+// cualquier nombre. La direccion es la misma para todos: la primera vez avisa, y al aceptar a
+// alguien se recuerda su casa. Con ese nombre y desde otra casa, vuelve a avisar.
+func (s *Server) checkFar(name, key string, home netip.Prefix) (why string) {
 	switch {
-	case name == "" && owner == "":
-		return idioma.T(stranger)
-	case name == "":
+	case name == "": // solo mira si el servidor esta encendido
 		return ""
 	case CheckPlayerName(name) != nil || name[0] == '.':
 		return idioma.T("Ese nombre no sirve para este servidor.")
-	case owner == "":
-		if s.knock(Knock{Name: name, Far: true}) {
-			go s.changed()
-		}
-		return idioma.T(stranger)
-	case owner != name:
-		return idioma.T("Esta dirección es solo para ") + owner + idioma.T(". Entra con ese nombre, igual de mayúsculas, o pide la tuya.")
 	case isOp(s.dir, name):
 		return idioma.T("Con cuentas no premium, un admin solo puede entrar desde la casa.")
 	}
-	return ""
-}
-
-// FriendInvite es la invitacion para alguien de la lista. En Java no premium lleva su
-// direccion personal, que se crea la primera vez y ya no cambia.
-func (s *Server) FriendInvite(name string) (string, error) {
-	v := s.Snapshot()
-	if v.FarAddress == "" {
-		return "", errors.New(idioma.T("abre antes la entrada, en Panel"))
-	}
-	if name != "" && name[0] == '.' {
-		return FarBedrockInvite(v), nil
-	}
-	if !v.FarPersonal {
-		return FarInvite(v), nil
-	}
-	list, err := s.Allowed()
-	if err != nil {
-		return "", err
-	}
-	if !slices.ContainsFunc(list, func(e Allowed) bool { return e.Name == name }) {
-		return "", fmt.Errorf(idioma.T("agrega antes a %s a tu lista"), name)
-	}
-	if isOp(s.dir, name) {
-		return "", fmt.Errorf(idioma.T("%s es admin, y con cuentas no premium los admins solo entran desde tu casa. Quítale el admin para invitarlo"), name)
-	}
+	list, _ := s.Allowed()
+	known := slices.ContainsFunc(list, func(e Allowed) bool { return e.Name == name })
 	s.mu.Lock()
-	p := s.profile
-	s.mu.Unlock()
-	key := p.Keys[name]
-	if key == "" {
-		b := make([]byte, 10)
-		rand.Read(b)
-		key = strings.ToLower(base32.StdEncoding.EncodeToString(b))
-		if p.Keys = maps.Clone(p.Keys); p.Keys == nil {
-			p.Keys = map[string]string{}
-		}
-		p.Keys[name] = key
-		if err := s.saveProfile(p); err != nil {
-			return "", err
-		}
+	defer s.mu.Unlock()
+	if known && home.IsValid() && slices.Contains(s.profile.Homes[name], home) || key != "" && s.profile.Keys[name] == key {
+		return ""
 	}
-	return personalInvite(name, net.JoinHostPort(key+"."+v.FarAddress, strconv.Itoa(v.FarPort)), v.Version), nil
+	if s.knock(Knock{Name: name, Far: true, Known: known, home: home}) {
+		go s.changed()
+	}
+	return idioma.T("El dueño tiene que dejarte entrar.\n\nAvísale que lo intentaste: tu nombre le sale en su app. Cuando te acepte, vuelve a entrar con esta misma dirección.")
 }
 
 func readList[T any](path string) ([]T, error) {

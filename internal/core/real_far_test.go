@@ -82,8 +82,8 @@ func TestRealFar(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 		proto = protocol(t, home)
 	}
-	if got := join(t, far, "x.sslip.io", "Ana", proto); !strings.Contains(got, "Todavía no estás") {
-		t.Error("sin dirección personal: ", got)
+	if got := join(t, far, "x.sslip.io", "Ana", proto); !strings.Contains(got, "tiene que dejarte") {
+		t.Error("sin aceptarla: ", got)
 	}
 	if got := join(t, home, "localhost", "Host", proto); !strings.Contains(got, "not_whitelisted") && !strings.Contains(got, "white-listed") {
 		t.Error("desde casa sin estar en la lista: ", got)
@@ -98,15 +98,11 @@ func TestRealFar(t *testing.T) {
 		}
 	}
 	time.Sleep(time.Second)
-	if _, err := s.FriendInvite("Ana"); err != nil {
-		t.Fatal(err)
+	if got := join(t, far, "x.sslip.io", "Ana", proto); got != "entra" {
+		t.Error("ya aceptada: ", got)
 	}
-	key := s.profile.Keys["Ana"]
-	if got := join(t, far, key+".x.sslip.io", "Ana", proto); got != "entra" {
-		t.Error("con su dirección: ", got)
-	}
-	if got := join(t, far, key+".x.sslip.io", "Host", proto); !strings.Contains(got, "solo para Ana") {
-		t.Error("usando el nombre de otro: ", got)
+	if got := join(t, far, "x.sslip.io", "Host", proto); !strings.Contains(got, "tiene que dejarte") {
+		t.Error("usando desde lejos el nombre de otro: ", got)
 	}
 	if got := join(t, home, "localhost", "Host", proto); got != "entra" {
 		t.Error("desde casa: ", got)

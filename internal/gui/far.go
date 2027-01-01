@@ -27,7 +27,7 @@ func newFarCard(p *serverPage) *farCard {
 
 // refresh dice si cambio algo.
 func (c *farCard) refresh(v core.Snapshot) bool {
-	key := fmt.Sprint(v.Remote, v.State == core.Running, v.FarBusy, v.FarAddress, v.FarPort, v.FarPersonal, v.Bedrock)
+	key := fmt.Sprint(v.Remote, v.State == core.Running, v.FarBusy, v.FarAddress, v.FarPort, v.Bedrock)
 	if key == c.shown {
 		return false
 	}
@@ -68,11 +68,6 @@ func (c *farCard) refresh(v core.Snapshot) bool {
 				copied(core.FarBedrockInvite(v), idioma.T("Invitación de Bedrock copiada. Pégasela a tu amigo.")))))
 		}
 		visible(phones, len(phones.Objects) > 0)
-		if v.FarPersonal {
-			c.root.Add(card(vbox(8, title, newLine(idioma.T("La entrada está abierta."), 14, colGreen, true), flush(para(idioma.T(core.FarEach))),
-				container.NewHBox(primary(idioma.T("Ir a Jugadores"), nil, func() { c.p.open(playersIndex) }), shut), phones, hint(idioma.T(core.FarList)), hint(idioma.T(core.FarSecret)))))
-			break
-		}
 		whole, about, text := address, fmt.Sprintf(idioma.T("Puerto: %d"), port), core.FarInvite(v)
 		if !v.Pure() {
 			whole, about = fmt.Sprintf("%s:%d", address, port), idioma.T("En Minecraft: Multijugador > Añadir servidor")

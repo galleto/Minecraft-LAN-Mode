@@ -78,7 +78,7 @@ func (t *playersTab) refresh(v core.Snapshot) {
 	online := v.State == core.Running
 	names, err := t.p.srv.Allowed()
 	blocked := t.p.srv.Blocked()
-	key := fmt.Sprint(online, v.Players, v.Knocks, names, blocked, err, t.set.Whitelist, v.FarAddress, v.FarPersonal)
+	key := fmt.Sprint(online, v.Players, v.Knocks, names, blocked, err, t.set.Whitelist)
 	if key == t.shown {
 		return
 	}
@@ -107,6 +107,9 @@ func (t *playersTab) refresh(v core.Snapshot) {
 			rows.Add(playerRow(k.Name, core.KnockText(k),
 				primary(idioma.T(core.KnockLet), theme.ConfirmIcon(), func() { t.do(core.WhitelistAdd, k.Name) }),
 				button(idioma.T(core.KnockBlock), nil, func() { t.do(core.Ban, k.Name) }), drop))
+			if warn := core.KnockWarn(k); warn != "" {
+				rows.Add(flush(para(warn)))
+			}
 		}
 		rows.Add(hint(idioma.T(core.KnockHelp)))
 		frame := box(mix(colCard, colGold, .10), 12)
@@ -143,12 +146,7 @@ func (t *playersTab) refresh(v core.Snapshot) {
 		if a.NotYet {
 			sub = idioma.T(core.ListNotYet)
 		}
-		var buttons []fyne.CanvasObject
-		if v.FarPersonal && v.FarAddress != "" {
-			buttons = append(buttons, button(idioma.T("Copiar su invitación"), theme.ContentCopyIcon(), func() { t.invite(a.Name) }))
-		}
-		buttons = append(buttons, act(button(idioma.T("Quitar"), nil, func() { t.do(core.WhitelistRemove, a.Name) })))
-		t.allowed.Add(playerRow(a.Name, sub, buttons...))
+		t.allowed.Add(playerRow(a.Name, sub, act(button(idioma.T("Quitar"), nil, func() { t.do(core.WhitelistRemove, a.Name) }))))
 	}
 
 	t.blocked.Objects = nil
@@ -161,16 +159,6 @@ func (t *playersTab) refresh(v core.Snapshot) {
 	}
 	visible(t.blocked, len(blocked) > 0)
 	t.root.Refresh()
-}
-
-func (t *playersTab) invite(name string) {
-	text, err := t.p.srv.FriendInvite(name)
-	if err != nil {
-		t.p.u.fail(err)
-		return
-	}
-	t.p.u.fy.Clipboard().SetContent(text)
-	t.p.u.toast(idioma.T("Invitación de ")+name+idioma.T(" copiada. Mándasela solo a esa persona."), false)
 }
 
 func (t *playersTab) addOther() {
@@ -220,9 +208,6 @@ func (t *playersTab) send(a core.PlayerAction, name string) {
 		switch { // recargar la whitelist no dice a quien se añadio
 		case a == core.WhitelistAdd:
 			reply = name + idioma.T(" ya está en tu lista. Dile que entre.")
-			if s.Snapshot().FarPersonal {
-				reply = name + idioma.T(" ya está en tu lista. Si juega desde otra casa, copia su invitación y mándasela.")
-			}
 		case a == core.WhitelistRemove:
 			reply = name + idioma.T(" ya no está en tu lista")
 		case a == core.Ban:

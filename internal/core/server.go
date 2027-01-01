@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,9 +66,11 @@ type profile struct {
 	Pending []Wanted         `json:"pending,omitempty"` // elegidos al crear: se bajan al iniciar
 	Pack    *Wanted          `json:"pack,omitempty"`    // modpack que falta instalar
 
-	Keys    map[string]string `json:"keys,omitempty"`    // Java no premium: direccion personal de cada amigo
-	Blocked []string          `json:"blocked,omitempty"` // no vuelven a avisar
-	FarPort int               `json:"farPort,omitempty"` // donde atiende el portero
+	Keys map[string]string `json:"keys,omitempty"` // direcciones personales de la v1.3.0-beta: siguen sirviendo
+	// Java no premium: las casas desde las que se acepto a cada amigo. No sale de este equipo.
+	Homes   map[string][]netip.Prefix `json:"homes,omitempty"`
+	Blocked []string                  `json:"blocked,omitempty"` // no vuelven a avisar
+	FarPort int                       `json:"farPort,omitempty"` // donde atiende el portero
 
 	Port  int `json:"port,omitempty"`  // solo Bedrock: el que usan los jugadores…
 	Inner int `json:"inner,omitempty"` // …mientras server.properties lleva este, detras del portero
@@ -94,8 +97,7 @@ type Snapshot struct {
 	FarAddress string // para los de fuera; vacia si la entrada esta cerrada
 	FarPort    int
 
-	FarPersonal bool    // cada amigo necesita su propia direccion
-	Knocks      []Knock // intentaron entrar sin estar en la lista
+	Knocks []Knock // intentaron entrar sin estar en la lista
 }
 
 // PortBusyError indica que otro programa usa el puerto.
@@ -159,7 +161,7 @@ func (s *Server) Snapshot() Snapshot {
 		State: s.state, Message: s.message, Err: s.err, Done: s.done, Total: s.total,
 		Port: s.port, Bedrock: s.bedrock, Players: slices.Clone(s.players), Saving: s.saving != nil,
 		Remote: s.profile.Remote, FarBusy: s.farBusy, FarAddress: s.farAddress(), FarPort: s.profile.FarPort,
-		FarPersonal: s.profile.Remote && s.profile.Provider != provider.BedrockID && s.offline, Knocks: slices.Clone(s.knocks),
+		Knocks: slices.Clone(s.knocks),
 	}
 }
 

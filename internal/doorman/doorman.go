@@ -29,10 +29,10 @@ type Options struct {
 
 	Home bool // atiende a la red de la casa: tambien por IPv4 y sin tanto limite
 
-	// Java con cuentas no premium. key es la primera parte de la direccion que escribio el
-	// amigo y name como dice llamarse, o "" si solo mira la lista de servidores.
-	// Devuelve por que no pasa; "" si pasa. Con nil decide el servidor.
-	Check func(name, key string) string
+	// Java con cuentas no premium. name es como dice llamarse, o "" si solo mira la lista de
+	// servidores; key, la primera parte de la direccion que escribio, y home, la casa desde la
+	// que llama. Devuelve por que no pasa; "" si pasa. Con nil decide el servidor.
+	Check func(name, key string, home netip.Prefix) string
 
 	// Bedrock: quien llamo a la puerta. name es "" si no se pudo leer. Lo que dice no esta
 	// comprobado: sirve para avisar, y quien decide es el servidor.
@@ -107,12 +107,19 @@ func (d *Doorman) accept() {
 	}
 }
 
+// homeOf es de que casa viene: en IPv6 cada una tiene su propio grupo de direcciones.
+func homeOf(c net.Conn) netip.Prefix {
+	a, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	if err != nil {
+		return netip.Prefix{}
+	}
+	home, _ := a.Addr().WithZone("").Prefix(64)
+	return home
+}
+
 // enter limita cuantos entran a la vez y cuantas veces insiste una misma casa.
 func (d *Doorman) enter(c net.Conn) bool {
-	home := netip.Prefix{}
-	if a, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil {
-		home, _ = a.Addr().WithZone("").Prefix(64)
-	}
+	home := homeOf(c)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if time.Since(d.since) > time.Minute {

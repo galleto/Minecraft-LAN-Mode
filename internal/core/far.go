@@ -31,10 +31,9 @@ const (
 	FarHelp   = "Tus amigos todavía no pueden entrar. Pulsa el botón y te doy la invitación para mandarles."
 	FarBusy   = "Abriendo la entrada…"
 	FarList   = "Solo entra quien esté en tu lista. Si alguien más lo intenta, te aviso y tú decides."
-	FarEach   = "Cada amigo tiene su propia dirección, para que nadie entre con su nombre. Cópiala junto al suyo en Jugadores."
 	FarSecret = "Esta dirección es la de tu casa: mándala solo a gente de confianza. El servicio sslip.io la traduce para Minecraft; la partida no pasa por ahí."
 	FarAdded  = "A distancia, la lista de permitidos siempre está activa: sin ella podría entrar cualquiera."
-	FarPhones = "Los de Bedrock no necesitan dirección propia: entran con su cuenta de Microsoft. Mándales la invitación de Bedrock y acéptalos cuando salga su nombre."
+	FarPhones = "Los de Bedrock tienen su propia invitación. Mándasela y acéptalos cuando salga su nombre."
 
 	farLife = 12 * time.Hour
 	farAsk  = "Se abrirá una sola entrada, la de este servidor, y se quedará cuidada por la app. Se cierra al apagarlo, al cerrar la app o a las 12 horas."
@@ -218,8 +217,14 @@ func FarInvite(v Snapshot) string {
 	if v.Pure() {
 		return FarBedrockInvite(v)
 	}
-	return javaInvite("", net.JoinHostPort(v.FarAddress, strconv.Itoa(v.FarPort)), v.Version,
-		idioma.T("Si dice que no estás en la lista, avísame: me sale tu nombre para aceptarte.\nNo compartas la dirección: es la de mi casa."))
+	return fmt.Sprintf(idioma.T(`¡Entra a mi servidor de Minecraft Java!
+
+%s2. Abre Minecraft Java %s.
+3. Multijugador > Añadir servidor, y pega esta dirección completa:
+%s
+
+La primera vez no te va a dejar: avísame, me sale tu nombre y te acepto. Luego vuelve a entrar.
+No compartas la dirección: es la de mi casa.`), idioma.T(farFirst), v.Version, net.JoinHostPort(v.FarAddress, strconv.Itoa(v.FarPort)))
 }
 
 // FarBedrockInvite es para quien juega en Bedrock, tambien si el servidor es de Java.
@@ -233,21 +238,4 @@ Puerto: %d
 
 Si no te deja entrar, avísame: me sale tu nombre para aceptarte.
 No compartas la dirección: es la de mi casa.`), idioma.T(farFirst), v.FarAddress, v.FarPort)
-}
-
-func personalInvite(name, address, version string) string {
-	return javaInvite(name, address, version, idioma.T("Esta dirección es solo para ti y solo sirve con el nombre ")+name+idioma.T(". No se la pases a nadie: con ella entrarían como si fueras tú."))
-}
-
-func javaInvite(name, address, version, end string) string {
-	if name != "" {
-		name = ", " + name
-	}
-	return fmt.Sprintf(idioma.T(`¡Entra a mi servidor de Minecraft Java%s!
-
-%s2. Abre Minecraft Java %s.
-3. Multijugador > Añadir servidor, y pega esta dirección completa:
-%s
-
-%s`), name, idioma.T(farFirst), version, address, end)
 }

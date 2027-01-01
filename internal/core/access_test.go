@@ -3,6 +3,8 @@
 package core
 
 import (
+	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -100,52 +102,86 @@ func TestLetIn(t *testing.T) {
 	}
 }
 
-func TestPersonalAddress(t *testing.T) {
+// La direccion es la misma para todos; lo que no se puede copiar es la casa de cada uno.
+func TestOneAddress(t *testing.T) {
 	s := javaServer(t, true, true)
 	running(s, true)
-	e := &fakeEntry{}
-	e.open.Store(true)
-	s.mu.Lock()
-	s.far, s.profile.FarPort = e, 24600
-	s.mu.Unlock()
-	if s.checkFar("Ana", "") == "" || strings.Join(names(s), ",") != "Ana" {
-		t.Fatal("sin dirección personal no se entra, pero se avisa")
+	ana, other, third := netip.MustParsePrefix("2001:db8:1::/64"), netip.MustParsePrefix("2001:db8:2::/64"), netip.MustParsePrefix("2001:db8:3::/64")
+	enters := func(name string, home netip.Prefix) bool { return s.checkFar(name, "2001-db8--5", home) == "" }
+	if !enters("", ana) {
+		t.Error("debe poder ver el servidor en su lista")
 	}
-	if _, err := s.FriendInvite("Ana"); err == nil {
-		t.Error("no está en la lista")
+	if enters("Ana", ana) || strings.Join(names(s), ",") != "Ana" {
+		t.Fatal("la primera vez no entra, pero avisa")
+	}
+	if KnockWarn(s.Snapshot().Knocks[0]) != "" {
+		t.Error("alguien nuevo no necesita más aviso")
 	}
 	if err := s.Player(WhitelistAdd, "Ana"); err != nil {
 		t.Fatal(err)
 	}
-	text, err := s.FriendInvite("Ana")
-	if err != nil || !strings.Contains(text, ".2001-db8--5.sslip.io:24600") || !strings.Contains(text, "Java 26.4.1") {
-		t.Fatal(err, text)
+	if !enters("Ana", ana) || len(names(s)) != 0 {
+		t.Error("ya aceptada, entra sin avisar otra vez")
 	}
-	if again, _ := s.FriendInvite("Ana"); again != text {
-		t.Error("la dirección debe ser siempre la misma")
+	// Otro escribe su nombre: no pasa, y el dueño ve que no es lo de siempre.
+	if enters("Ana", other) || enters("ana", ana) || enters(".Ana", ana) || enters("Ana\n", ana) || enters("Ana", netip.Prefix{}) {
+		t.Error("se coló alguien con el nombre de Ana")
 	}
-	key := s.profile.Keys["Ana"]
-	if len(key) != 16 || s.checkFar("Ana", key) != "" || s.checkFar("", key) != "" {
-		t.Error("Ana no puede entrar")
+	s.Forget("Ana")
+	enters("Ana", other)
+	if k := s.Snapshot().Knocks; len(k) != 1 || !k[0].Known || KnockWarn(k[0]) == "" {
+		t.Error("no avisa de que viene de otro lugar", k)
 	}
-	for _, x := range [][2]string{{"ana", key}, {"Admin", key}, {"Ana", "x" + key}, {"Ana", ""}, {"", ""}, {".Ana", key}, {"Ana\n", key}} {
-		if s.checkFar(x[0], x[1]) == "" {
-			t.Errorf("se coló %q", x)
-		}
+	// Mientras se decide, un tercero no puede ponerse en su lugar.
+	enters("Ana", third)
+	if k := s.Snapshot().Knocks; len(k) != 1 || !k[0].Twice || k[0].home != other {
+		t.Error(k)
 	}
+	s.Player(WhitelistAdd, "Ana")
+	if !enters("Ana", ana) || !enters("Ana", other) || enters("Ana", third) {
+		t.Error("solo valen las dos casas aceptadas", s.profile.Homes)
+	}
+	s.Forget("Ana")
+	// Agregada a mano: su primera vez tambien se confirma.
+	s.Player(WhitelistAdd, "Leo")
+	if enters("Leo", ana) || !s.Snapshot().Knocks[0].Known {
+		t.Error("Leo debe confirmarse")
+	}
+	for i := range 9 {
+		enters("Ana", netip.PrefixFrom(netip.AddrFrom16([16]byte{0x20, 1, 13, 184, 9, byte(i)}), 64))
+		s.Player(WhitelistAdd, "Ana")
+	}
+	if len(s.profile.Homes["Ana"]) != maxHomes {
+		t.Error("recuerda demasiadas casas")
+	}
+	back, err := json.Marshal(s.profile)
+	if err != nil || !strings.Contains(string(back), `"homes"`) {
+		t.Error(err, string(back))
+	}
+	now := s.profile.Homes["Ana"][0]
 	put(t, s.dir, "ops.json", `[{"uuid":"x","name":"Ana"}]`)
-	if s.checkFar("Ana", key) == "" {
+	if enters("Ana", now) {
 		t.Error("un admin no premium no entra desde lejos")
 	}
-	if _, err := s.FriendInvite("Ana"); err == nil {
-		t.Error("no se invita a un admin")
-	}
 	put(t, s.dir, "ops.json", `[]`)
-	s.Player(WhitelistRemove, "Ana")
-	if s.checkFar("Ana", key) == "" || len(s.profile.Keys) != 0 {
-		t.Error("al quitarla, su dirección debe dejar de servir")
+	if !enters("Ana", now) {
+		t.Error("ya no es admin")
 	}
-	if r := s.app.Report(s, "entrar a "+key+".2001-db8--5.sslip.io:24600"); strings.Contains(r, key) || strings.Contains(r, "2001-db8") {
+	s.Player(WhitelistRemove, "Ana")
+	if enters("Ana", now) || len(s.profile.Homes["Ana"]) != 0 {
+		t.Error("al quitarla hay que volver a aceptarla")
+	}
+	// Las invitaciones de la v1.3.0-beta siguen sirviendo, solo con su nombre.
+	s.profile.Keys = map[string]string{"Eva": "abcdefghijklmnop"}
+	if s.checkFar("Eva", "abcdefghijklmnop", third) != "" || s.checkFar("Malo", "abcdefghijklmnop", third) == "" {
+		t.Error("dirección de antes")
+	}
+	v := s.Snapshot()
+	v.FarAddress, v.FarPort = "2001-db8--5.sslip.io", 24600
+	if text := FarInvite(v); !strings.Contains(text, "\n2001-db8--5.sslip.io:24600\n") || !strings.Contains(text, "Java 26.4.1") {
+		t.Error(text)
+	}
+	if r := s.app.Report(s, "entrar a 2001-db8--5.sslip.io:24600"); strings.Contains(r, "2001") {
 		t.Error("el reporte enseña la dirección")
 	}
 }

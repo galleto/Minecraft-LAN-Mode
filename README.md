@@ -130,8 +130,8 @@ Tus amigos entran desde su casa y **no instalan nada**: la app solo la usas tú.
 
 1. Crea un **Servidor a distancia**, de Java, de Bedrock o de los dos juntos, e inícialo.
 2. En el panel, pulsa **Dejarlos entrar**. Tu sistema puede pedirte permiso.
-3. Pulsa **Copiar invitación** y mándasela a tu amigo: lleva la dirección y los pasos. En Java con cuentas no premium, cada amigo tiene la suya: agrégalo en **Jugadores** y cópiala junto a su nombre.
-4. Cuando intente entrar, acéptalo en **Jugadores**.
+3. Pulsa **Copiar invitación** y mándasela a tu amigo: lleva la dirección y los pasos. Es la misma para todos.
+4. La primera vez que intente entrar, a ti te sale su nombre: acéptalo en **Jugadores** y que vuelva a entrar.
 
 ![Panel de un servidor a distancia](docs/capturas/distancia.png)
 
@@ -228,7 +228,7 @@ Pulsa la **galleta mordida**, abajo a la izquierda. La app prepara un texto con 
 ## Seguridad
 
 - **Solo en tu red.** Un servidor local no se publica en internet.
-- **A distancia (en pruebas).** Para Java, para Bedrock o para los dos en el mismo mundo, y todos necesitan IPv6. La entrada se abre cuando tú lo pides y se cierra al apagar el servidor, al cerrar la app o a las 12 horas. Desde internet solo se llega a la app, que deja pasar a quien corresponde: en Java premium y en Bedrock cada jugador entra con su cuenta y tiene que estar en tu lista; en Java no premium, además, cada amigo usa una dirección personal que solo sirve con su nombre, y los admins solo entran desde casa. La dirección se escribe con [sslip.io](https://sslip.io), que solo la traduce: la partida va directa.
+- **A distancia (en pruebas).** Para Java, para Bedrock o para los dos en el mismo mundo, y todos necesitan IPv6. La entrada se abre cuando tú lo pides y se cierra al apagar el servidor, al cerrar la app o a las 12 horas. Desde internet solo se llega a la app, que deja pasar a quien corresponde: en Java premium y en Bedrock cada jugador entra con su cuenta y tiene que estar en tu lista; en Java no premium, donde cualquiera puede escribir el nombre de otro, la app recuerda desde qué internet aceptaste a cada amigo y te vuelve a avisar si ese nombre llega desde otro, y los admins solo entran desde casa. La dirección se escribe con [sslip.io](https://sslip.io), que solo la traduce: la partida va directa.
 - **Tú decides quién entra.** Los servidores nuevos traen la whitelist encendida. Si alguien que no está en tu lista lo intenta, la app te avisa y eliges entre dejarlo entrar o bloquearlo. En Windows, a un servidor solo de Bedrock hay que entrar escribiendo su dirección para que salga el aviso.
 - **Probar mi conexión.** Solo si la usas, abre hasta 10 minutos una página de prueba, sin acceso a tu servidor ni a tus archivos, para saber si alguien de fuera podría entrar. Después cierra la entrada. No usa servicios de terceros.
 - **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse. Los plugins y mods del buscador vienen de Modrinth y también se verifican.

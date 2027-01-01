@@ -460,18 +460,10 @@ func (p *players) knock(k core.Knock) {
 			return p.runQuiet(k.Name+done, func() error { return p.srv.Player(a, k.Name) })
 		}
 	}
-	p.u.push(newDialog(p.u, k.Name, core.KnockText(k)+". "+idioma.T(core.KnockHelp),
+	p.u.push(newDialog(p.u, k.Name, strings.TrimSpace(core.KnockText(k)+". "+core.KnockWarn(k))+" "+idioma.T(core.KnockHelp),
 		item{label: idioma.T(core.KnockLet), enter: do(idioma.T(" ya está en tu lista"), core.WhitelistAdd)},
 		item{label: idioma.T(core.KnockBlock), enter: do(idioma.T(" está bloqueado"), core.Ban)},
 		item{label: idioma.T("Ahora no"), enter: func() tea.Cmd { p.u.pop(); p.srv.Forget(k.Name); return nil }}))
-}
-
-func (p *players) invite(name string) tea.Cmd {
-	text, err := p.srv.FriendInvite(name)
-	if err != nil {
-		return p.u.fail(err)
-	}
-	return tea.Batch(tea.SetClipboard(text), p.u.notify(idioma.T("Invitación de ")+name+idioma.T(" enviada al portapapeles. Mándasela solo a esa persona."), false))
 }
 
 func (p *players) actions(name string) {
@@ -499,9 +491,6 @@ func (p *players) actions(name string) {
 	}
 	items := []item{op, do(idioma.T("Quitar admin"), core.Deop), do(idioma.T("Expulsar"), core.Kick), do(idioma.T("Bloquear"), core.Ban), do(idioma.T("Desbloquear"), core.Pardon),
 		do(idioma.T("Agregar a tu lista"), core.WhitelistAdd), do(idioma.T("Quitar de tu lista"), core.WhitelistRemove)}
-	if v := p.srv.Snapshot(); v.FarPersonal && v.FarAddress != "" {
-		items = append(items, item{label: idioma.T("Copiar su invitación"), enter: func() tea.Cmd { p.u.pop(); return p.invite(name) }})
-	}
 	p.u.push(newDialog(p.u, name, idioma.T("¿Qué quieres hacer con ")+name+"?", items...))
 }
 

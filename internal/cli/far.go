@@ -18,8 +18,6 @@ func farState(u *ui, v core.Snapshot) string {
 	switch {
 	case v.FarBusy:
 		return u.spin() + " " + idioma.T(core.FarBusy)
-	case v.FarAddress != "" && v.FarPersonal:
-		return idioma.T("entrada abierta: copia la invitación de cada amigo en Jugadores")
 	case v.FarAddress != "":
 		return u.th.Selected.Render(v.FarAddress) + fmt.Sprintf(idioma.T("  puerto %d"), v.FarPort)
 	}
@@ -34,8 +32,6 @@ func (s *serverScreen) farRows(v core.Snapshot) []item {
 		return nil
 	case v.FarBusy:
 		return []item{{key: "far", label: idioma.T("Cancelar la entrada"), enter: shut}}
-	case v.FarPersonal && v.FarAddress != "":
-		return append(s.phoneRow(v), item{key: "far", label: idioma.T(core.FarClose), enter: shut})
 	case v.FarAddress != "":
 		return append([]item{{key: "invite", label: idioma.T("Copiar invitación"), value: idioma.T("para tus amigos de lejos"), enter: func() tea.Cmd {
 			return tea.Batch(tea.SetClipboard(core.FarInvite(v)), s.u.notify(idioma.T("Invitación enviada al portapapeles. ")+idioma.T(core.FarSecret), false))
