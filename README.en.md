@@ -186,6 +186,14 @@ A server that is on all day takes up memory even when it is empty. With **Cookie
 
 While someone is playing, the app keeps the PC from going to sleep by itself.
 
+## Updating the app
+
+When a new version comes out, the app tells you on the left with **Update the app**. There you see what changed and, if you want, it downloads, replaces itself and opens again. Your servers and worlds are not touched, and it never updates unless you ask.
+
+- **Stop your servers first**, so nobody loses their game.
+- **If something fails, you keep the version you had.** The new one is only used if it arrived complete and opens on your computer.
+- **If you have v1.3.0-beta3 or older**, download the new one yourself this time: those don't have the button yet.
+
 ## Plugins, mods and modpacks
 
 ![Plugins of a server](docs/en/capturas/plugins.png)
@@ -245,6 +253,7 @@ Still not working? Ask on [Discord](https://discord.gg/qqa7ncseqw) or [open an i
 - **You decide who joins.** New servers come with the whitelist on. If someone who isn't on your list tries, the app tells you and you choose between letting them in or blocking them. On Windows, people have to type the address of a Bedrock-only server for the notice to show up.
 - **Test my connection.** Only if you use it, it opens a test page for up to 10 minutes, with no access to your server or your files, to find out if someone from outside could join. Then it closes the way in. It doesn't use third-party services.
 - **Official downloads.** The server, Java and the Bedrock plugins come from their official sites and are verified before use. The plugins and mods in the search come from Modrinth and are verified too.
+- **Looking for new versions.** When it opens and every 12 hours, the app asks GitHub if there is a new version. It sends nothing about you or your servers.
 - **Non-premium mode.** It is on by default: on your network, anyone can use the name of someone on your list, even an admin's. Only use it with people you trust.
 - **Switching between premium and non-premium** changes the players' identity, and they may lose their inventory in that world. The app warns you and makes a backup first.
 - **No launchers.** It doesn't include or download the game.

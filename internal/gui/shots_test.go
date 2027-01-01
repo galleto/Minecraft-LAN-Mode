@@ -591,3 +591,10 @@ func savePNG(t *testing.T, path string, img image.Image) {
 		t.Fatal(err)
 	}
 }
+
+// shotIf guarda la captura solo si se piden.
+func shotIf(t *testing.T, u *ui, name string) {
+	if os.Getenv("LANMODE_SHOTS") != "" {
+		shot(t, u, name)
+	}
+}

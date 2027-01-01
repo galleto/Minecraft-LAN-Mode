@@ -71,7 +71,7 @@ func Ensure(ctx context.Context, dir string, major int, p download.Progress) (st
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
-	if err := extract(archive, tmp); err != nil {
+	if err := Extract(archive, tmp); err != nil {
 		return "", fmt.Errorf(idioma.T("descomprimiendo %s: %w"), label, err)
 	}
 	j := find(tmp)

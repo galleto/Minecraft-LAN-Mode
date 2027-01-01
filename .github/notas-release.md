@@ -1,4 +1,16 @@
-Crea un servidor de Minecraft en tu casa y juega con tus amigos en la misma red, desde Java o desde el celular.
+Crea un servidor de Minecraft en tu casa y juega con tus amigos, desde Java o desde el celular.
+
+## Novedades
+
+- **Cookie-saver:** el servidor se duerme si nadie juega y despierta cuando alguien entra. Actívalo en Ajustes > Ahorro.
+- **La app se actualiza con un botón:** avisa cuando sale una versión nueva y te enseña los cambios.
+
+## What's new
+
+- **Cookie-saver:** the server sleeps when nobody is playing and wakes up when someone joins. Turn it on in Settings > Saving energy.
+- **The app updates with one button:** it tells you when a new version is out and shows you what changed.
+
+## Descargas
 
 La app se llamaba Minecraft LAN Mode. Si ya la usabas, tus servidores siguen en su sitio.
 

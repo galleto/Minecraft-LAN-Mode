@@ -20,6 +20,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/update"
 )
 
 const (
@@ -81,6 +82,10 @@ type ui struct {
 	ticking  bool
 	quitting bool
 	err      error
+
+	newTag  string // version nueva que se ofrece
+	release release
+	bye     string // se escribe al salir
 }
 
 // Run abre la interfaz hasta que el usuario sale y despues apaga todo. release
@@ -124,7 +129,19 @@ func Run(ctx context.Context, release func(), app *core.App, warnings []error, o
 		}
 	}()
 
+	go func() {
+		update.Clean()
+		c, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		if r, err := update.Check(c); err == nil && r != nil {
+			p.Send(releaseMsg{r.Tag, r})
+		}
+	}()
+
 	_, err := p.Run()
+	if u.bye != "" {
+		fmt.Println(u.bye)
+	}
 	if ctx.Err() != nil {
 		err = nil // cerrar la terminal es una forma normal de salir
 	}
@@ -256,6 +273,9 @@ func (u *ui) handle(msg tea.Msg) tea.Cmd {
 			}
 		}
 		return nil
+	case releaseMsg:
+		u.newTag, u.release = msg.tag, msg.r
+		return u.notify(fmt.Sprintf(idioma.T("Ya salió CraftEnCasa %s. Está en el menú principal."), msg.tag), false)
 	case quitDoneMsg:
 		u.err = msg.err
 		return tea.Quit

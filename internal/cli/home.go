@@ -37,6 +37,9 @@ func (s *home) rows() []item {
 			value: ansiJoin(providerName(v.Provider)+" "+v.Version, place, state),
 			enter: func() tea.Cmd { s.u.push(newServerScreen(s.u, srv)); return nil }})
 	}
+	if s.u.release != nil {
+		items = append(items, item{key: "update", icon: s.u.th.Gold.Render("^"), label: idioma.T("Actualizar la app"), value: s.u.newTag, gap: true, enter: s.u.showUpdate})
+	}
 	return append(items,
 		item{key: "+", icon: s.u.th.Accent.Render("+"), label: idioma.T("Crear servidor"), gap: true,
 			enter: func() tea.Cmd { return openCreate(s.u) }},

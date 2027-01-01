@@ -20,6 +20,7 @@ import (
 	"github.com/galleto/CraftEnCasa/internal/core"
 	"github.com/galleto/CraftEnCasa/internal/idioma"
 	"github.com/galleto/CraftEnCasa/internal/provider"
+	"github.com/galleto/CraftEnCasa/internal/update"
 	"github.com/galleto/CraftEnCasa/internal/version"
 )
 
@@ -57,6 +58,11 @@ type ui struct {
 	modals    []*modal
 	quitting  bool
 	stopWatch func()
+
+	newTag    string // version nueva que se ofrece; vacio si no hay
+	release   release
+	updateRow *fyne.Container
+	restart   bool // al cerrar, abrir la version recien puesta
 }
 
 // Run abre la ventana y vuelve al cerrarla, con todos los servidores apagados.
@@ -70,7 +76,11 @@ func Run(a *core.App, warnings []error) error {
 	u.win.CenterOnScreen()
 	u.win.ShowAndRun()
 	u.stopWatch()
-	return a.Shutdown(shutdownTimeout) // por si se cerro sin pasar por quit
+	err := a.Shutdown(shutdownTimeout) // por si se cerro sin pasar por quit
+	if u.restart {
+		err = errors.Join(err, update.Restart())
+	}
+	return err
 }
 
 // newUI recibe las versiones ya conocidas (nil para preguntarlas) y como ejecutar lo
@@ -133,6 +143,7 @@ func (u *ui) watch() {
 			}
 		}
 	}()
+	go u.seekUpdates(done)
 	u.stopWatch = func() { cancel(); close(done) }
 }
 
@@ -185,7 +196,13 @@ func (u *ui) build() {
 		icon(idioma.T("Reportar un problema"), pixels(drawBitten(), 22), func() { u.report(u.selected) }),
 		site("Discord", version.Discord),
 		language)
-	foot := vbox(4, pad(u.newRow, 0, 0), container.NewCenter(links), about)
+	u.updateRow = container.NewStack()
+	u.updateRow.Hide()
+	if u.release != nil {
+		u.updateRow.Objects = []fyne.CanvasObject{u.newUpdateRow()}
+		u.updateRow.Show()
+	}
+	foot := vbox(4, u.updateRow, pad(u.newRow, 0, 0), container.NewCenter(links), about)
 
 	side := container.NewStack(canvas.NewRectangle(colSide),
 		pad(container.NewBorder(pad(brand, 4, 4), foot, nil, nil, pad(container.NewVScroll(u.side), 14, 0)), 14, 12))

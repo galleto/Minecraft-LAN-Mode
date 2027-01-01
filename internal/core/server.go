@@ -134,6 +134,7 @@ type Server struct {
 	saving    context.CancelFunc // cancela la copia en linea; nil si no hay
 	far       farEntry           // entrada desde internet; nil si no hay
 	farStop   context.CancelFunc // cancela la apertura; nil si no hay entrada
+	farGone   chan struct{}      // se cierra cuando la ultima entrada termino de cerrarse
 	farBusy   bool
 	door      *doorman.Doorman // atiende a los de fuera; nil si no hay entrada
 	home      *doorman.Doorman // Bedrock: atiende a los de la casa

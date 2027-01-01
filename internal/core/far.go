@@ -81,8 +81,12 @@ func (s *Server) OpenFar(admin []string) error {
 		to = s.inner
 	}
 	s.farStop, s.farBusy = cancel, true
+	last := s.farGone
 	s.mu.Unlock()
 	s.changed()
+	if last != nil {
+		<-last // la entrada anterior puede estar soltando el puerto
+	}
 
 	var e farEntry
 	port, err := s.farPort()
@@ -156,7 +160,13 @@ func (s *Server) dropFar() func() {
 	if stop != nil {
 		stop()
 	}
+	if d == nil && e == nil {
+		return func() {}
+	}
+	gone := make(chan struct{})
+	s.farGone = gone
 	return func() {
+		defer close(gone)
 		if d != nil {
 			d.Close()
 		}

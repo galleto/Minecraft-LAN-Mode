@@ -184,6 +184,14 @@ Un servidor encendido todo el día ocupa memoria aunque esté vacío. Con **Cook
 
 Mientras alguien juega, la app evita que la PC se suspenda sola.
 
+## Actualizar la app
+
+Cuando sale una versión nueva, la app te avisa a la izquierda con **Actualizar la app**. Ahí ves qué cambió y, si quieres, se descarga, se cambia y se vuelve a abrir sola. Tus servidores y mundos no se tocan, y nunca se actualiza sin que tú lo pidas.
+
+- **Apaga antes tus servidores**, para que nadie pierda su partida.
+- **Si algo falla, sigues con la versión que tenías.** La nueva solo se usa si llegó completa y abre en tu equipo.
+- **Si tienes la v1.3.0-beta3 o una anterior**, descarga la nueva a mano esta vez: esas todavía no traen el botón.
+
 ## Plugins, mods y modpacks
 
 ![Plugins de un servidor](docs/capturas/plugins.png)
@@ -243,6 +251,7 @@ Pulsa la **galleta mordida**, abajo a la izquierda. La app prepara un texto con 
 - **Tú decides quién entra.** Los servidores nuevos traen la whitelist encendida. Si alguien que no está en tu lista lo intenta, la app te avisa y eliges entre dejarlo entrar o bloquearlo. En Windows, a un servidor solo de Bedrock hay que entrar escribiendo su dirección para que salga el aviso.
 - **Probar mi conexión.** Solo si la usas, abre hasta 10 minutos una página de prueba, sin acceso a tu servidor ni a tus archivos, para saber si alguien de fuera podría entrar. Después cierra la entrada. No usa servicios de terceros.
 - **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse. Los plugins y mods del buscador vienen de Modrinth y también se verifican.
+- **Buscar versiones nuevas.** Al abrirse y cada 12 horas, la app le pregunta a GitHub si hay una versión nueva. No manda nada sobre ti ni sobre tus servidores.
 - **Modo no premium.** Viene activado: en tu red, cualquiera puede usar el nombre de alguien de tu lista, incluso el de un admin. Úsalo solo con gente de confianza.
 - **Cambiar entre premium y no premium** cambia la identidad de los jugadores, que pueden perder su inventario en ese mundo. La app avisa y hace una copia antes.
 - **Sin launchers.** No incluye ni descarga el juego.

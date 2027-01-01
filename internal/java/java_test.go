@@ -30,7 +30,7 @@ func TestExtractCannotEscape(t *testing.T) {
 	gz.Close()
 	f.Close()
 	os.Mkdir(dst, 0o755)
-	if extract(src, dst) == nil {
+	if Extract(src, dst) == nil {
 		t.Error("debería rechazar ../fuera")
 	}
 	if _, err := os.Stat(filepath.Join(d, "fuera")); err == nil {

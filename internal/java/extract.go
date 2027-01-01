@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// extract usa os.Root: ninguna entrada del archivo puede escribir fuera de dst.
-func extract(archive, dst string) error {
+// Extract usa os.Root: ninguna entrada del archivo puede escribir fuera de dst.
+func Extract(archive, dst string) error {
 	root, err := os.OpenRoot(dst)
 	if err != nil {
 		return err
