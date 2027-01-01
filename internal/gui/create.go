@@ -386,12 +386,18 @@ func (c *createPage) howCard() fyne.CanvasObject {
 			}
 			types = append(types, choiceCard(title, p.About(), nil, p == c.prov, func() { c.setType(p) }))
 		}
+		if now.ID == "mods" && c.world == nil {
+			list.Add(pad(c.anyCard(), 1, 1))
+		}
 		list.Add(newLine(idioma.T("Programa del servidor"), 14, colText, true))
 		for len(types) > 0 { // de dos en dos: los textos son largos
 			n := min(2, len(types))
 			list.Add(pad(container.New(columns{10}, types[:n]...), 1, 1))
 			types = types[n:]
 		}
+	}
+	if now.ID == "mods" {
+		list.Add(pad(c.curseCard(), 1, 1))
 	}
 	list.Add(notice(now.World, colSky))
 	return card(list)
@@ -530,11 +536,47 @@ func (c *createPage) pickPackFile() {
 }
 
 func (c *createPage) openCurse(text string) {
-	to := &url.URL{Scheme: "https", Host: "www.curseforge.com", Path: "/minecraft/search",
-		RawQuery: url.Values{"class": {"modpacks"}, "search": {text}}.Encode()}
+	q := url.Values{"class": {"modpacks"}}
+	if text = strings.TrimSpace(text); text != "" {
+		q.Set("search", text)
+	}
+	to := &url.URL{Scheme: "https", Host: "www.curseforge.com", Path: "/minecraft/search", RawQuery: q.Encode()}
 	if err := c.u.fy.OpenURL(to); err != nil {
 		c.u.fail(err)
 	}
+}
+
+// betaTitle es un titulo con [Beta] en azul: funciona, pero aun se esta probando.
+func betaTitle(text string, size float32) fyne.CanvasObject {
+	return hbox(8, tag(text, size, colText, true), tag("[Beta]", size, colSky, true))
+}
+
+// curseCard deja a la vista que tambien se pueden usar los modpacks de CurseForge.
+func (c *createPage) curseCard() fyne.CanvasObject {
+	text := para(idioma.T("¿Tu modpack está ahí, como DeceasedCraft? Pulsa aquí y te digo cómo traerlo"))
+	text.SizeName = theme.SizeNameCaptionText
+	p := newPress(pad(container.NewBorder(betaTitle("CurseForge", 16), nil, nil, nil, pad(text, -4, -8)), 12, 14), c.showCurse)
+	p.fill, p.hover, p.radius, p.stroke = colCard, colRaised, 12, alpha(colSky, 150)
+	return p
+}
+
+// showCurse explica como traer un modpack de CurseForge, y que puede fallar.
+func (c *createPage) showCurse() {
+	var m *modal
+	parts := []fyne.CanvasObject{betaTitle(idioma.T("Modpacks de CurseForge"), 16),
+		notice(idioma.T("Está en pruebas: algunos modpacks pueden no abrir. Si te falla uno, mándame un reporte con la galleta mordida de la barra lateral."), colSky)}
+	if curseOn() {
+		parts = append(parts, container.NewHBox(primary(idioma.T("Buscar un modpack"), theme.SearchIcon(), func() { m.close(); c.findPack("") })))
+	}
+	parts = append(parts, c.curseHelp(&m, func() { c.openCurse("") }))
+	m = c.u.modal(idioma.T("Traer un modpack"), 600, vbox(12, parts...), button(idioma.T("Cancelar"), nil, func() { m.close() }))
+}
+
+// anyCard es para quien solo se sabe el nombre de lo que quiere.
+func (c *createPage) anyCard() fyne.CanvasObject {
+	return card(vbox(10, newLine(idioma.T("¿Ya sabes qué mod o modpack quieres?"), 16, colText, true),
+		flush(para(idioma.T("Búscalo por su nombre. No hace falta saber si es de Forge o de Fabric: la app lo elige por ti."))),
+		container.NewHBox(primary(idioma.T("Buscar por nombre"), theme.SearchIcon(), c.anyMod))))
 }
 
 // curseHelp dice como traer un modpack que no esta en el catalogo. CurseForge no deja que
@@ -581,40 +623,95 @@ func (c *createPage) findPack(text string) {
 	shop.entry.SetText(text)
 	var m *modal
 	shop.empty = func(string) fyne.CanvasObject {
-		return vbox(10, card(hint(idioma.T("No encontré ese modpack. Revisa cómo se escribe o usa su archivo."))), c.curseHelp(&m, func() { c.openCurse(shop.entry.Text) }))
+		return vbox(10, card(hint(idioma.T("¿No está el que buscabas? Revisa cómo se escribe o usa su archivo."))), c.curseHelp(&m, func() { c.openCurse(shop.entry.Text) }))
 	}
-	own := button(idioma.T("Usar un archivo"), theme.FolderOpenIcon(), func() { m.close(); c.pickPackFile() })
+	own := button(idioma.T("Traer de CurseForge [Beta]"), theme.FolderOpenIcon(), func() { m.close(); c.showCurse() })
 	shop.action = func(a provider.Addon) *widget.Button {
-		return button(idioma.T("Usar este"), theme.ContentAddIcon(), func() {
-			m.close()
-			wait := c.u.modal(idioma.T("Revisando ")+show(a.Title), 420, slim(widget.NewProgressBarInfinite()))
-			wait.canClose = false
-			c.u.async(func() {
-				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-				defer cancel()
-				find, id := resolvePack, a.ID
-				if a.Curse {
-					find, id = resolveCurse, ""
-				}
-				pack, err := find(ctx, a.ID)
-				var blocked *provider.BlockedError
-				fyne.Do(func() {
-					wait.close()
-					switch {
-					case errors.As(err, &blocked):
-						c.packBlocked(blocked)
-					case err != nil:
-						c.u.fail(err)
-					case len(pack.Missing) > 0:
-						c.packMissing(pack)
-					default:
-						c.usePack(pack, id)
-					}
-				})
-			})
-		})
+		return button(idioma.T("Usar este"), theme.ContentAddIcon(), func() { m.close(); c.choosePack(a) })
 	}
 	m = c.u.openCatalog(shop, idioma.T("Elegir un modpack"), idioma.T("Son mods ya elegidos para funcionar juntos. Cada amigo tiene que instalar el mismo en su launcher. ")+idioma.T(core.AddonWarning), idioma.T("Cancelar"), own)
+}
+
+// choosePack revisa un modpack del catalogo y lo deja elegido.
+func (c *createPage) choosePack(a provider.Addon) {
+	wait := c.u.modal(idioma.T("Revisando ")+show(a.Title), 420, slim(widget.NewProgressBarInfinite()))
+	wait.canClose = false
+	c.u.async(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		find, id := resolvePack, a.ID
+		if a.Curse {
+			find, id = resolveCurse, ""
+		}
+		pack, err := find(ctx, a.ID)
+		var blocked *provider.BlockedError
+		fyne.Do(func() {
+			wait.close()
+			switch {
+			case errors.As(err, &blocked):
+				c.packBlocked(blocked)
+			case err != nil:
+				c.u.fail(err)
+			case len(pack.Missing) > 0:
+				c.packMissing(pack)
+			default:
+				c.usePack(pack, id)
+			}
+		})
+	})
+}
+
+// anyMod busca por nombre sin preguntar nada mas: la app elige el tipo de servidor y la
+// version que sirvan para todo lo marcado.
+func (c *createPage) anyMod() {
+	shop := newCatalog(c.u, "mod", "Create, DeceasedCraft")
+	shop.find = findAny
+	var m *modal
+	shop.empty = func(string) fyne.CanvasObject {
+		return vbox(10, card(hint(idioma.T("¿No es lo que buscabas? Revisa cómo se escribe. Si es un modpack, puede que solo esté en CurseForge:"))), c.curseHelp(&m, func() { c.openCurse(shop.entry.Text) }))
+	}
+	shop.action = func(a provider.Addon) *widget.Button {
+		if a.Pack {
+			return button(idioma.T("Usar este"), theme.ContentAddIcon(), func() { m.close(); c.choosePack(a) })
+		}
+		w := core.Wanted{ID: a.ID, Title: show(a.Title), Dir: "mods"}
+		if c.picked(a.ID) {
+			return primary(idioma.T("Elegido"), theme.ConfirmIcon(), func() { c.toggle(w); shop.show() })
+		}
+		return button(idioma.T("Agregar"), theme.ContentAddIcon(), func() { c.addAny(w, shop.show) })
+	}
+	m = c.u.openCatalog(shop, idioma.T("Buscar por nombre"), idioma.T("Escribe el nombre y elige: la app pone el tipo de servidor y la versión de Minecraft que necesita. ")+idioma.T(core.AddonWarning), idioma.T("Listo"),
+		button(idioma.T("Traer de CurseForge [Beta]"), theme.FolderOpenIcon(), func() { m.close(); c.showCurse() }))
+	m.onClose = func() { shop.stop(); c.build() }
+}
+
+// addAny agrega un mod y cambia el servidor a uno en el que funcionen todos.
+func (c *createPage) addAny(w core.Wanted, then func()) {
+	picks := append(slices.DeleteFunc(slices.Clone(c.picks), func(x core.Wanted) bool { return x.Dir != "mods" }), w)
+	var ids []string
+	for _, x := range picks {
+		ids = append(ids, x.ID)
+	}
+	wait := c.u.modal(idioma.T("Viendo qué necesita ")+w.Title, 420, slim(widget.NewProgressBarInfinite()))
+	wait.canClose = false
+	c.u.async(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		fit, err := fitMods(ctx, ids)
+		fyne.Do(func() {
+			wait.close()
+			prov, err2 := provider.Get(fit.ServerType)
+			if err = cmp.Or(err, err2); err != nil {
+				c.u.fail(err)
+				return
+			}
+			c.setType(prov)
+			c.picks, c.version = picks, fit.Game
+			c.build()
+			c.u.toast(fmt.Sprintf(idioma.T("Listo: %s va con %s %s. Ya quedó elegido."), w.Title, prov.Name(), fit.Game), false)
+			then()
+		})
+	})
 }
 
 // cookieCard es una forma de jugar, con su galleta encima. Todas miden lo mismo.

@@ -200,6 +200,7 @@ When a new version comes out, the app tells you on the left with **Update the ap
 
 ![Plugins of a server](docs/en/capturas/plugins.png)
 
+- **If you only know the name:** in **With mods**, press **Search by name**. It finds mods and modpacks, and the app sets the server type and version they need.
 - **When creating the server:** press **Choose plugins** or **Choose mods**, check the ones you want and they are installed on start, along with what they need.
 - **Later:** with the server stopped, open the **Plugins** or **Mods** tab to add, turn off, update or remove.
 - **With your own `.jar`:** upload it in that tab or drag it onto the window. If you are creating the server, use **Create without starting**.
@@ -215,7 +216,7 @@ The catalog is [Modrinth](https://modrinth.com) and it only shows what is availa
 **Is your modpack only on CurseForge?** That is the case for DeceasedCraft or Cursed Walking, and for some that are incomplete on Modrinth, like Better MC. CurseForge does not let this app download them by itself, but a single file is enough:
 
 1. On CurseForge, open the modpack, go to **Files**, choose the version and download the **Server Pack** from *Additional Files*.
-2. In the app: **New server > Modpack > Use a file**, and choose the `.zip` without unzipping it.
+2. In the app: **New server > Modpack > From CurseForge [Beta] > Use a file**, and choose the `.zip` without unzipping it.
 
 The app recognises the Minecraft version and the Forge, NeoForge or Fabric one, copies the mods and keeps the modpack's world type. It also accepts `.mrpack` files. Your friends install the normal modpack from their launcher, in the same version.
 

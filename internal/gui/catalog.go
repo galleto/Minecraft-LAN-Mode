@@ -21,6 +21,8 @@ var (
 	searchPacks  = provider.FindPacks
 	resolvePack  = provider.ResolvePack
 	openPack     = provider.OpenPack
+	findAny      = provider.FindAny
+	fitMods      = provider.FitMods
 	resolveCurse = provider.ResolveCurse
 	curseOn      = provider.Curse
 
@@ -39,7 +41,8 @@ type catalog struct {
 	entry   *widget.Entry
 	topic   string
 	results []provider.Addon
-	empty   func(text string) fyne.CanvasObject // que enseñar si no hay nada; puede ser nil
+	empty   func(text string) fyne.CanvasObject // que enseñar si no esta lo que se busca; puede ser nil
+	asked   string                              // lo que se busco
 	turn    int
 	cancel  context.CancelFunc
 }
@@ -89,7 +92,7 @@ func (c *catalog) search() {
 			case len(list) == 0:
 				c.put(card(hint(idioma.T("No hay resultados para esta versión. Prueba con otra palabra, mejor en inglés, o en \"Populares\"."))))
 			default:
-				c.results = list
+				c.results, c.asked = list, q.Text
 				c.show()
 			}
 		})
@@ -119,6 +122,9 @@ func (c *catalog) show() {
 			}
 		})
 		about := core.Count(a.Downloads) + idioma.T(" descargas  ·  ") + show(a.Author)
+		if a.Pack {
+			about = "Modpack  ·  " + about
+		}
 		if a.Curse {
 			about += "  ·  CurseForge"
 		}
@@ -127,6 +133,9 @@ func (c *catalog) show() {
 		}
 		rows = append(rows, container.NewStack(box(colRaised, 10), pad(container.NewBorder(nil, nil, nil, centerV(hbox(8, more, c.action(a))),
 			centerV(vbox(2, newLine(readable(a.Title), 14, colText, true), newLine(readable(a.About), 13, colText, false), newLine(about, 12, colDim, false)))), 10, 14)))
+	}
+	if c.empty != nil && c.asked != "" && !provider.Exact(c.results, c.asked) {
+		rows = append(rows, c.empty(c.asked)) // solo hay parecidos
 	}
 	c.put(rows...)
 }

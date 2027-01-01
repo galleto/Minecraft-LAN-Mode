@@ -542,7 +542,7 @@ func TestPackNotInCatalog(t *testing.T) {
 	defer func() { searchPacks, openPack, resolvePack = oldFind, oldOpen, oldResolve }()
 	searchPacks = func(context.Context, provider.Query) ([]provider.Addon, error) { return nil, nil }
 	u.create.pickPack()
-	see(t, u, "No encontré ese modpack", "Tráelo de CurseForge", "Additional Files", "Abrir CurseForge")
+	see(t, u, "¿No está el que buscabas?", "Tráelo de CurseForge", "Additional Files", "Abrir CurseForge")
 	tapButton(t, u, "Usar un archivo")
 	see(t, u, "Elige el Server Pack")
 	u.modals[len(u.modals)-1].close()
@@ -564,6 +564,81 @@ func TestPackNotInCatalog(t *testing.T) {
 	if u.create.pack != nil {
 		t.Error("no debe quedar elegido")
 	}
+}
+
+// Quien solo se sabe el nombre no elige ni el tipo ni la version.
+func TestAnyMod(t *testing.T) {
+	u := newTest(t, 0)
+	oldFind, oldFit, oldPack := findAny, fitMods, resolvePack
+	defer func() { findAny, fitMods, resolvePack = oldFind, oldFit, oldPack }()
+	findAny = func(context.Context, provider.Query) ([]provider.Addon, error) {
+		return []provider.Addon{{ID: "create", Title: "Create", Author: "Ana"}, {ID: "x", Title: "Aventura", Author: "Luis", Pack: true}}, nil
+	}
+	var asked []string
+	fitMods = func(_ context.Context, ids []string) (provider.Fit, error) {
+		asked = ids
+		if len(ids) > 1 {
+			return provider.Fit{}, provider.ErrNoFit
+		}
+		return provider.Fit{ServerType: "neoforge", Game: "1.21.9"}, nil
+	}
+	fabric, _ := provider.Get("fabric")
+	c := u.create
+	c.setType(fabric)
+	see(t, u, "¿Ya sabes qué mod o modpack quieres?", "Programa del servidor", "Forge", "Quilt", "CurseForge")
+	c.anyMod()
+	see(t, u, "Modpack  ·  ")
+	tapButton(t, u, "Agregar")
+	if c.prov.ID() != "neoforge" || c.chosen() != "1.21.9" || !c.picked("create") {
+		t.Fatal(c.prov.ID(), c.chosen(), c.picks)
+	}
+	see(t, u, "Elegido")
+	c.addAny(core.Wanted{ID: "otro", Title: "Otro", Dir: "mods"}, func() { t.Error("no debía agregarse") })
+	see(t, u, "funcionen todos juntos")
+	if len(asked) != 2 || len(c.picks) != 1 || c.prov.ID() != "neoforge" {
+		t.Error("lo que ya estaba se queda", asked, c.picks)
+	}
+	tapButton(t, u, "Usar este") // el modpack
+	see(t, u, "Aventura 2", "Para NeoForge 1.21.9")
+}
+
+func TestCatalogSimilar(t *testing.T) {
+	u := newTest(t, 0)
+	old := findAny
+	defer func() { findAny = old }()
+	findAny = func(context.Context, provider.Query) ([]provider.Addon, error) {
+		return []provider.Addon{{ID: "w", Title: "DeceasedCraft: Wall Stuff"}}, nil
+	}
+	fabric, _ := provider.Get("fabric")
+	u.create.setType(fabric)
+	u.create.anyMod()
+	if strings.Contains(texts(u), "¿No es lo que buscabas?") {
+		t.Error("sin escribir nada no se dice")
+	}
+	var e *widget.Entry
+	for _, o := range test.LaidOutObjects(u.modals[0].pop.Content) {
+		if x, ok := o.(*widget.Entry); ok {
+			e = x
+		}
+	}
+	e.SetText("DeceasedCraft")
+	e.OnSubmitted("")
+	see(t, u, "Wall Stuff", "¿No es lo que buscabas?", "Usar un archivo")
+}
+
+func TestCurseIsVisible(t *testing.T) {
+	u := newTest(t, 0)
+	fabric, _ := provider.Get("fabric")
+	u.create.setType(fabric)
+	see(t, u, "Programa del servidor", "CurseForge", "[Beta]", "como DeceasedCraft")
+	u.create.showCurse()
+	see(t, u, "Está en pruebas", "Additional Files")
+	tapButton(t, u, "Usar un archivo")
+	see(t, u, "Elige el Server Pack")
+	u.modals[len(u.modals)-1].close()
+	u.create.pickPack()
+	tapButton(t, u, "Traer de CurseForge [Beta]")
+	see(t, u, "Está en pruebas")
 }
 
 func TestIncompletePack(t *testing.T) {

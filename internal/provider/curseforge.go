@@ -266,21 +266,21 @@ func FindPacks(ctx context.Context, q Query) ([]Addon, error) {
 		return nil, err
 	}
 	list = append(list, other.list...)
-	slices.SortStableFunc(list, func(a, b Addon) int {
-		if q.Text != "" {
-			if c := match(b.Title, q.Text) - match(a.Title, q.Text); c != 0 {
-				return c
-			}
-		}
-		return cmp.Compare(b.Downloads, a.Downloads)
-	})
+	sortFound(list, q.Text)
 	return list, nil
 }
 
-// match puntua cuanto se parece un titulo a lo que se escribio.
+// match puntua cuanto se parece un titulo a lo que se escribio. "Just Enough Items (JEI)"
+// es JEI, y "Better MC [FORGE]" es Better MC.
 func match(title, text string) int {
-	plain := strings.NewReplacer(" ", "", "-", "", "'", "")
-	t, q := plain.Replace(strings.ToLower(title)), plain.Replace(strings.ToLower(text))
+	plain := strings.NewReplacer(" ", "", "-", "", "'", "", "’", "", "_", "")
+	q := plain.Replace(strings.ToLower(text))
+	t := plain.Replace(strings.ToLower(title))
+	for _, name := range strings.FieldsFunc(t, func(r rune) bool { return strings.ContainsRune("()[]", r) }) {
+		if name == q {
+			return 3
+		}
+	}
 	switch {
 	case t == q:
 		return 3
@@ -290,4 +290,9 @@ func match(title, text string) int {
 		return 1
 	}
 	return 0
+}
+
+// Exact indica si lo que se escribio esta en la lista, y no solo algo parecido.
+func Exact(list []Addon, text string) bool {
+	return slices.ContainsFunc(list, func(a Addon) bool { return match(a.Title, text) == 3 })
 }

@@ -338,6 +338,6 @@ func (s *Server) checkGaps() error {
 	if len(names) == 0 {
 		return nil
 	}
-	return fmt.Errorf(idioma.T("a este modpack le faltan %d mods que su autor solo dejó en CurseForge (%s…). Crea otro servidor con su Server Pack: Nuevo servidor > Modpack > Usar un archivo. Para iniciar sin ellos, apaga Missing Mods Checker en la pestaña Mods"),
+	return fmt.Errorf(idioma.T("a este modpack le faltan %d mods que su autor solo dejó en CurseForge (%s…). Crea otro servidor con su Server Pack: Nuevo servidor > Modpack > Traer de CurseForge [Beta] > Usar un archivo. Para iniciar sin ellos, apaga Missing Mods Checker en la pestaña Mods"),
 		len(names), strings.Join(names[:min(3, len(names))], ", "))
 }

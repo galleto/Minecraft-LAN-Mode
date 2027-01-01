@@ -100,4 +100,12 @@ func TestMatch(t *testing.T) {
 	if !(match("Cursed Walking", "cursed walking") > match("Cursed Walking Lite", "cursedwalking") && match("The Cursed Walking", "cursed walking") > match("Otro", "cursed walking")) {
 		t.Error("lo que mejor coincide va primero")
 	}
+	for title, text := range map[string]string{"Just Enough Items (JEI)": "jei", "Better MC [FORGE] - BMC4": "Better MC", "Farmer's Delight": "farmers delight"} {
+		if !Exact([]Addon{{Title: title}}, text) {
+			t.Error(title)
+		}
+	}
+	if Exact([]Addon{{Title: "DeceasedCraft: Wall Stuff"}}, "DeceasedCraft") {
+		t.Error("parecido no es igual")
+	}
 }

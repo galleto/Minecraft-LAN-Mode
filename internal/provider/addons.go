@@ -91,6 +91,7 @@ type Addon struct {
 	ClientSide string `json:"client_side"`
 
 	Curse bool   `json:"-"` // es de CurseForge, no de Modrinth
+	Pack  bool   `json:"-"` // es un modpack, entre resultados de mods
 	Page  string `json:"-"` // su pagina; vacia: la de Modrinth
 }
 
