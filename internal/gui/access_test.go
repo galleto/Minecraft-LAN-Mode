@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"github.com/galleto/CraftEnCasa/internal/core"
@@ -59,6 +60,34 @@ func TestAccessScreens(t *testing.T) {
 	if u.announce(s, v); u.toastID != n {
 		t.Error("avisa dos veces de lo mismo")
 	}
+}
+
+func TestSaverScreens(t *testing.T) {
+	u := newTest(t, 0)
+	set := core.DefaultSettings()
+	set.Port, set.Sleep = 24565, 10
+	s, err := u.app.Create(core.CreateOptions{Settings: set, Provider: "paper", Version: "26.4.1", AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.open(s)
+	p := u.pages[s]
+	show := func(name string) {
+		if dir := os.Getenv("LANMODE_PLACE_SHOTS"); dir != "" {
+			t.Setenv("LANMODE_SHOTS", dir)
+			u.win.Resize(fyne.NewSize(1080, 740))
+			shot(t, u, name)
+		}
+	}
+	v := s.Snapshot()
+	v.State, v.Message = core.Sleeping, core.SleepText
+	p.paint(v)
+	see(t, u, core.Sleeping.String(), core.SleepText, core.WakeNow, "Detener")
+	show("saver-panel")
+	p.open(3)
+	see(t, u, core.SaverTitle, core.SaverHelp, "Nunca", "10 min")
+	p.settings.root.Objects[0].(*fyne.Container).Objects[0].(*container.Scroll).ScrollToOffset(fyne.NewPos(0, 560))
+	show("saver-ajustes")
 }
 
 func TestSecretLogo(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/galleto/CraftEnCasa/internal/config"
 	"github.com/galleto/CraftEnCasa/internal/doorman"
@@ -34,10 +35,11 @@ const (
 	Starting       // cargando el mundo
 	Running
 	Stopping
+	Sleeping // apagado, pero alguien que quiera entrar lo enciende
 )
 
 func (s State) String() string {
-	return [...]string{idioma.T("Apagado"), idioma.T("Preparando"), idioma.T("Iniciando"), idioma.T("En línea"), idioma.T("Deteniendo")}[s]
+	return [...]string{idioma.T("Apagado"), idioma.T("Preparando"), idioma.T("Iniciando"), idioma.T("En línea"), idioma.T("Deteniendo"), idioma.T("Durmiendo")}[s]
 }
 
 const (
@@ -56,6 +58,7 @@ type profile struct {
 	Firewall  int    `json:"firewall,omitempty"`  // puerto que ya se abrio desde la app
 	RAMMB     int    `json:"ramMB"`
 	PvP       bool   `json:"pvp"`
+	Sleep     int    `json:"sleep,omitempty"` // minutos sin nadie para dormirse; 0 es nunca
 
 	Bedrock         bool `json:"bedrock,omitempty"`
 	BedrockPort     int  `json:"bedrockPort,omitempty"`
@@ -138,11 +141,18 @@ type Server struct {
 	inner     int              // Bedrock: puerto del servidor, detras del portero
 	offline   bool             // el servidor en marcha admite cuentas no premium
 	knocks    []Knock
-	lastID    playerEntry   // ultimo jugador que el servidor identifico
-	accepting bool          // Bedrock: ya escucha en su puerto
-	noPort    bool          // otro programa gano el puerto mientras arrancaba
-	crashed   bool          // el registro menciona un informe de fallo
-	finished  chan struct{} // se cierra al volver a Stopped
+	lastID    playerEntry        // ultimo jugador que el servidor identifico
+	accepting bool               // Bedrock: ya escucha en su puerto
+	noPort    bool               // otro programa gano el puerto mientras arrancaba
+	crashed   bool               // el registro menciona un informe de fallo
+	nap       *time.Timer        // cuenta el tiempo sin jugadores
+	release   func()             // deja que la PC se suspenda; nil si no se le impide
+	dozing    bool               // se esta apagando para dormir
+	guards    []*doorman.Doorman // dormido: atienden en los puertos del servidor
+	look      []byte             // lo que ven los de Bedrock mientras duerme
+	rising    context.Context    // de la ultima vez que desperto; nil si no ha dormido
+
+	finished chan struct{} // se cierra al volver a Stopped
 }
 
 var announce = lan.Announce // las pruebas lo sustituyen
@@ -211,9 +221,12 @@ func (s *Server) finish(message string, err error) {
 	}
 	s.cancel()
 	s.hush()
-	home, wifi := s.home, s.wifi
-	s.home, s.wifi, s.inner = nil, nil, 0
+	home, wifi, guards := s.home, s.wifi, s.guards
+	s.home, s.wifi, s.inner, s.guards, s.dozing = nil, nil, 0, nil, false
 	s.mu.Unlock()
+	for _, d := range guards {
+		d.Close()
+	}
 	if home != nil {
 		home.Close()
 	}
@@ -222,7 +235,8 @@ func (s *Server) finish(message string, err error) {
 	}
 	s.mu.Lock()
 	s.state, s.message, s.err, s.done, s.total = Stopped, message, err, 0, 0
-	s.players, s.cmd, s.stdin, s.knocks = nil, nil, nil, nil
+	s.players, s.cmd, s.stdin, s.knocks, s.look, s.rising = nil, nil, nil, nil, nil, nil
+	s.tend()
 	close(s.finished)
 	s.mu.Unlock()
 	s.changed()
@@ -256,6 +270,9 @@ func (s *Server) Start() error {
 	if !config.EULAAccepted(s.dir) {
 		return errors.New(idioma.T("falta aceptar la EULA de Minecraft: ") + config.EULAURL)
 	}
+	if s.Snapshot().State == Sleeping {
+		return s.Wake()
+	}
 	pure := s.pure()
 	if set.Remote { // por si se apago la lista editando el archivo
 		if err := s.write(set); err != nil {
@@ -269,26 +286,28 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
-	go func() {
-		prepare := s.prepare
-		if pure {
-			prepare = s.prepareBDS
-		}
-		program, err := prepare(ctx)
-		if err == nil && set.Bedrock {
-			set.BedrockPort, err = s.prepareBedrock(ctx, set)
-		}
-		if err == nil {
-			err = ctx.Err()
-		}
-		if err == nil {
-			err = s.launch(program, set)
-		}
-		if err != nil {
-			s.finish("", err)
-		}
-	}()
+	go s.boot(ctx, set)
 	return nil
+}
+
+func (s *Server) boot(ctx context.Context, set Settings) {
+	prepare := s.prepare
+	if s.pure() {
+		prepare = s.prepareBDS
+	}
+	program, err := prepare(ctx)
+	if err == nil && set.Bedrock {
+		set.BedrockPort, err = s.prepareBedrock(ctx, set)
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
+		err = s.launch(program, set)
+	}
+	if err != nil {
+		s.finish("", err)
+	}
 }
 
 // prepare deja listos server.jar y Java, y devuelve la ruta de Java.
@@ -514,7 +533,7 @@ func (s *Server) launch(program string, set Settings) error {
 		return fmt.Errorf(idioma.T("no se pudo iniciar el servidor: %w"), err)
 	}
 	s.cmd, s.stdin, s.port, s.log, s.crashed, s.noPort, s.accepting, s.java = cmd, stdin, set.Port, nil, false, false, false, program
-	s.bedrock, s.offline, s.knocks, s.lastID = 0, set.NonPremium, nil, playerEntry{}
+	s.bedrock, s.offline, s.lastID = 0, set.NonPremium, playerEntry{}
 	if set.Bedrock {
 		s.bedrock = set.BedrockPort
 	}
@@ -566,6 +585,13 @@ func (s *Server) launch(program string, set Settings) error {
 			s.finish("", errors.New(idioma.T("el servidor se cerró por un error; mira las últimas líneas de la consola")))
 			return
 		}
+		s.mu.Lock()
+		dozing := s.dozing
+		s.mu.Unlock()
+		if dozing {
+			s.rest(set)
+			return
+		}
 		s.finish("", nil)
 	}()
 	return nil
@@ -592,6 +618,9 @@ func (s *Server) addLine(line string, set Settings) {
 	}
 	if s.profile.Provider == provider.BedrockID {
 		changed := s.bedrockLine(plain, set)
+		if changed {
+			s.tend()
+		}
 		s.mu.Unlock()
 		s.app.emit(Event{Kind: EventLog, Server: s, Line: line})
 		if changed {
@@ -625,6 +654,9 @@ func (s *Server) addLine(line string, set Settings) {
 		}
 		changed = true
 	}
+	if changed {
+		s.tend()
+	}
 	s.mu.Unlock()
 	s.app.emit(Event{Kind: EventLog, Server: s, Line: line})
 	if changed {
@@ -651,6 +683,14 @@ func (s *Server) Stop() error {
 		s.hush()
 		s.state, s.message = Stopping, idioma.T("Guardando el mundo")
 		_, err = io.WriteString(s.stdin, "stop\n")
+		s.tend()
+	case Stopping: // se iba a dormir: que se apague del todo
+		s.dozing = false
+		s.hush()
+	case Sleeping:
+		s.mu.Unlock()
+		s.finish("", nil)
+		return nil
 	case Stopped:
 		err = errors.New(idioma.T("el servidor ya está apagado"))
 	}
@@ -666,7 +706,7 @@ func (s *Server) Kill() error {
 	if s.cmd == nil {
 		return errors.New(idioma.T("el servidor no está encendido"))
 	}
-	s.state = Stopping
+	s.state, s.dozing = Stopping, false
 	return s.cmd.Process.Kill()
 }
 
@@ -702,6 +742,7 @@ func (s *Server) send(c string) error {
 	if s.state != Running {
 		return errors.New(idioma.T("el servidor tiene que estar en línea"))
 	}
+	s.tend() // quien escribe en la consola esta usando el servidor
 	_, err := io.WriteString(s.stdin, c+"\n")
 	return err
 }
@@ -824,6 +865,6 @@ func (s *Server) write(set Settings) error {
 	if err != nil {
 		return err
 	}
-	p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote = set.Name, set.RAMMB, set.PvP, set.Bedrock, set.BedrockPort, set.Remote
+	p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote, p.Sleep = set.Name, set.RAMMB, set.PvP, set.Bedrock, set.BedrockPort, set.Remote, set.Sleep
 	return s.saveProfile(p)
 }

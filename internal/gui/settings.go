@@ -122,6 +122,20 @@ func (f form) whitelist() fyne.CanvasObject {
 	return setting("Whitelist", idioma.T("Solo entran los jugadores que tú añadas"), f.toggle(&f.set.Whitelist))
 }
 
+// saver es cuanto espera sin nadie antes de dormirse.
+func (f form) saver() fyne.CanvasObject {
+	opts := core.SleepOptions
+	if !slices.Contains(opts, f.set.Sleep) {
+		opts = append(slices.Clone(opts), f.set.Sleep)
+	}
+	var labels []string
+	for _, m := range opts {
+		labels = append(labels, core.SleepLabel(m))
+	}
+	pick := newSegments(labels, slices.Index(opts, f.set.Sleep), f.enabled, func(i int) { f.set.Sleep = opts[i]; f.changed() })
+	return vbox(4, setting(idioma.T(core.SaverTitle), idioma.T(core.SaverHelp), pick), hint(idioma.T(core.SaverMore)))
+}
+
 func (f form) port() fyne.CanvasObject {
 	usual := core.DefaultPort
 	if f.pure {
@@ -188,10 +202,12 @@ func (t *settingsTab) build() {
 	}
 	if f.pure {
 		list.Add(section(idioma.T("Servidor"), f.name(), f.port()))
+		list.Add(section(idioma.T("Ahorro"), f.saver()))
 		list.Add(section(idioma.T("Quién puede entrar"), setting(idioma.T("Cuentas"), idioma.T(core.BedrockAccounts), vbox(0)), f.whitelist()))
 	} else {
 		list.Add(f.look(t.p.u, t.preview, t.p.srv.Icon(), t.icon))
 		list.Add(section(idioma.T("Servidor"), f.name(), f.ram(), f.port()))
+		list.Add(section(idioma.T("Ahorro"), f.saver()))
 		list.Add(section(idioma.T("Quién puede entrar"), f.nonPremium(), t.bedrock(f), f.whitelist()))
 	}
 	list.Add(section(idioma.T("Juego"), f.game()...))

@@ -131,6 +131,9 @@ func (s *settingsScreen) rows() []item {
 		s.bedrockRow(),
 		toggleRow("white", "Whitelist", &s.set.Whitelist),
 		ram,
+		{key: "sleep", label: idioma.T(core.SaverTitle), value: core.SleepLabel(s.set.Sleep),
+			step:  func(dir int) { s.set.Sleep = nextSleep(s.set.Sleep, dir) },
+			enter: func() tea.Cmd { s.set.Sleep = nextSleep(s.set.Sleep, 1); return nil }},
 		s.numberRow("port", idioma.T("Puerto"), fmt.Sprintf(idioma.T("Puerto, de 1024 a 65535 (lo normal es %d):"), usual), &s.set.Port, nil),
 	}
 	if s.set.Remote {
@@ -160,6 +163,11 @@ func (s *settingsScreen) rows() []item {
 		})
 	}
 	return items
+}
+
+func nextSleep(now, dir int) int {
+	all := core.SleepOptions
+	return all[(max(slices.Index(all, now), 0)+dir+len(all))%len(all)]
 }
 
 var motdCode = regexp.MustCompile(`&([0-9a-fk-or])`)
@@ -215,6 +223,8 @@ func (s *settingsScreen) view(w, h int) string {
 		note = idioma.T(core.BedrockShort) + ". " + idioma.T(core.BedrockAsk)
 	case s.menu.items[i].key == "white":
 		note = idioma.T("Con la whitelist solo entran los jugadores que tú añadas en Jugadores.")
+	case s.menu.items[i].key == "sleep":
+		note = idioma.T(core.SaverHelp) + ". " + idioma.T(core.SaverMore)
 	case s.menu.items[i].key == "mode":
 		note = idioma.T("El modo se aplica a quien entra por primera vez.")
 	}

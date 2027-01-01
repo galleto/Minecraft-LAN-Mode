@@ -58,6 +58,7 @@ type Settings struct {
 	BedrockPort int  // 0: se elige solo
 
 	Remote bool // tambien entran desde otras casas; no cambia despues de crearlo
+	Sleep  int  // minutos sin nadie para dormirse; 0 es nunca
 }
 
 // NonPremiumWarning se muestra siempre que se activa el modo no premium.
@@ -83,6 +84,8 @@ func (s Settings) Validate() error {
 		return errors.New(idioma.T("el mensaje puede tener dos líneas y hasta 150 caracteres"))
 	case s.View < 3 || s.View > 32:
 		return errors.New(idioma.T("la distancia de visión debe estar entre 3 y 32"))
+	case s.Sleep < 0 || s.Sleep > 1440:
+		return errors.New(idioma.T("el tiempo para dormirse debe estar entre 0 y 1440 minutos"))
 	case s.RAMMB < 1024 || s.RAMMB > 1<<20:
 		return errors.New(idioma.T("la memoria debe ser de al menos 1024 MB"))
 	case s.Port < 1024 || s.Port > 65535:
@@ -148,7 +151,7 @@ func readSettings(dir string, p profile) (Settings, error) {
 		return Settings{}, err
 	}
 	s := DefaultSettings()
-	s.Name, s.RAMMB, s.PvP, s.Bedrock, s.BedrockPort, s.Remote = p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote
+	s.Name, s.RAMMB, s.PvP, s.Bedrock, s.BedrockPort, s.Remote, s.Sleep = p.Name, p.RAMMB, p.PvP, p.Bedrock, p.BedrockPort, p.Remote, p.Sleep
 	str := func(k string, dst *string) {
 		if v, ok := props[k]; ok && v != "" {
 			*dst = v

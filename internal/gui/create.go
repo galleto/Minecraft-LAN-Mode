@@ -321,6 +321,7 @@ func (c *createPage) build() {
 			page.Add(section(idioma.T("Mundo"), f.world()...))
 		}
 		page.Add(section(idioma.T("Equipo y acceso"), f.access()...))
+		page.Add(section(idioma.T("Ahorro"), f.saver()))
 	}
 
 	check := widget.NewCheck(idioma.T("He leído y acepto la EULA de Minecraft"), func(on bool) { c.eula = on; c.changed() })

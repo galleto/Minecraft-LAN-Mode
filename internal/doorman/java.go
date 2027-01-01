@@ -30,7 +30,7 @@ func (d *Doorman) java(c net.Conn) {
 	var said bytes.Buffer // se repite tal cual al servidor
 	r := io.TeeReader(in, &said)
 
-	host, next, err := handshake(r)
+	host, proto, next, err := handshake(r)
 	if err != nil {
 		return
 	}
@@ -48,8 +48,18 @@ func (d *Doorman) java(c net.Conn) {
 			return
 		}
 	}
+	if d.opts.Asleep != nil {
+		if say := d.opts.Asleep(name); say != "" {
+			if next == 1 {
+				sign(c, in, proto, say)
+			} else {
+				refuse(c, say)
+			}
+			return
+		}
+	}
 	c.SetReadDeadline(time.Time{})
-	d.pass(c, d.opts.To, said.Bytes(), in)
+	d.pass(c, 0, said.Bytes(), in)
 }
 
 func upper(b byte) bool { return b >= 'A' && b <= 'Z' }
@@ -61,23 +71,23 @@ func keyOf(host string) string {
 	return strings.ToLower(key)
 }
 
-func handshake(r io.Reader) (host string, next int, err error) {
+func handshake(r io.Reader) (host string, proto, next int, err error) {
 	p, err := packet(r, 2048)
 	if err != nil {
-		return "", 0, err
+		return "", 0, 0, err
 	}
-	if _, err = varint(p); err != nil { // version del juego
-		return "", 0, err
+	if proto, err = varint(p); err != nil { // version del juego
+		return "", 0, 0, err
 	}
 	if host, err = text(p, 1024); err != nil {
-		return "", 0, err
+		return "", 0, 0, err
 	}
 	p.Next(2) // puerto
 	next, err = varint(p)
 	if err == nil && (next < 1 || next > 3) {
 		err = errOdd
 	}
-	return host, next, err
+	return host, proto, next, err
 }
 
 func login(r io.Reader) (string, error) {
@@ -148,6 +158,25 @@ func appendVarint(b []byte, n int) []byte {
 			return append(b, byte(u))
 		}
 		b = append(b, byte(u)|0x80)
+	}
+}
+
+// sign es lo que se ve en la lista de servidores mientras el de verdad duerme.
+func sign(c net.Conn, in io.Reader, proto int, say string) {
+	if _, err := packet(in, 16); err != nil {
+		return
+	}
+	msg, _ := json.Marshal(map[string]any{
+		"version":     map[string]any{"name": "CraftEnCasa", "protocol": proto}, // la suya: que no lo vea como incompatible
+		"players":     map[string]int{"max": 0, "online": 0},
+		"description": map[string]string{"text": say},
+	})
+	body := append(appendVarint([]byte{0}, len(msg)), msg...)
+	c.SetDeadline(time.Now().Add(hello))
+	c.Write(append(appendVarint(nil, len(body)), body...))
+	ping := make([]byte, 10) // 9, 1 y la hora: se devuelve igual
+	if _, err := io.ReadFull(in, ping); err == nil && ping[0] == 9 && ping[1] == 1 {
+		c.Write(ping)
 	}
 }
 

@@ -86,7 +86,8 @@ func (s *Server) OpenFar(admin []string) error {
 
 	var e farEntry
 	port, err := s.farPort()
-	opts := doorman.Options{Port: port, To: to}
+	opts := doorman.Options{Port: port, To: to, Glance: s.glance, Rouse: s.rouse,
+		Asleep: func(name string) string { return s.asleep(name, true) }}
 	switch {
 	case pure:
 		opts.Knock = func(name, xuid string) { go s.bedrockKnock(name, xuid, true) }

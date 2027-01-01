@@ -309,7 +309,7 @@ func (u *ui) animated() bool {
 		return true
 	}
 	for _, s := range u.app.Servers() {
-		if st := s.Snapshot().State; st != core.Stopped && st != core.Running {
+		if st := s.Snapshot().State; st != core.Stopped && st != core.Running && st != core.Sleeping {
 			return true
 		}
 	}
@@ -331,6 +331,9 @@ func (u *ui) status(st core.State) (icon, text string) {
 		return u.th.Dim.Render("○"), u.th.Dim.Render(st.String())
 	case core.Running:
 		return u.th.Accent.Render("●"), u.th.Accent.Render(st.String())
+	}
+	if st == core.Sleeping {
+		return u.th.Gold.Render("○"), u.th.Gold.Render(st.String())
 	}
 	return u.spin(), u.th.Gold.Render(st.String())
 }

@@ -244,9 +244,15 @@ func TestHomeKnock(t *testing.T) {
 	if got, err := s.Settings(); err != nil || got.Port != 28431 || s.inner == 28431 {
 		t.Error("el usuario debe seguir viendo su puerto", got.Port, s.inner, err)
 	}
+	first, before := s.home, s.inner
+	if err := s.openHome(set); err != nil || s.home != first || s.inner == before {
+		t.Error("al despertar sigue el mismo portero, con otro puerto detrás", err)
+	}
+	s.home = nil // como si fuera de otro programa
 	if _, ok := s.openHome(set).(*PortBusyError); !ok {
 		t.Error("no avisa del puerto ocupado")
 	}
+	s.home = first
 	s.bedrockKnock("MitsuhaTi", "9", false)
 	if v := s.Snapshot(); len(v.Knocks) != 1 || v.Knocks[0].Name != "MitsuhaTi" || v.Knocks[0].Far {
 		t.Errorf("%+v", v.Knocks)

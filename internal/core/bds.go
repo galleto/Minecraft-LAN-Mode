@@ -295,12 +295,21 @@ func (s *Server) openHome(set Settings) error {
 		}
 	}
 	knock := func(name, xuid string) { go s.bedrockKnock(name, xuid, false) }
-	home, err := doorman.Open(doorman.Options{Home: true, Port: set.Port, To: inner, Knock: knock})
-	if err != nil {
-		return &PortBusyError{set.Port}
+	s.mu.Lock()
+	home, wifi, door := s.home, s.wifi, s.door // al despertar siguen ahi
+	s.mu.Unlock()
+	if door != nil {
+		door.SetTo(inner)
 	}
-	var wifi *doorman.Wifi
-	if doorman.CanWifi {
+	if home != nil {
+		home.SetTo(inner)
+	} else {
+		var err error
+		if home, err = doorman.Open(doorman.Options{Home: true, Port: set.Port, To: inner, Knock: knock, Glance: s.glance, Rouse: s.rouse}); err != nil {
+			return &PortBusyError{set.Port}
+		}
+	}
+	if wifi == nil && doorman.CanWifi {
 		wifi, _ = doorman.OpenWifi(wifiPort, knock) // si ya lo usa otro servidor, este entra solo con su direccion
 	}
 	s.mu.Lock()

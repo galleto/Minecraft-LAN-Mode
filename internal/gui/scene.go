@@ -47,6 +47,8 @@ func moodOf(v core.Snapshot) mood {
 	switch {
 	case v.State == core.Running:
 		return day
+	case v.State == core.Sleeping:
+		return night
 	case v.State != core.Stopped:
 		return dawn
 	case v.Err != nil:

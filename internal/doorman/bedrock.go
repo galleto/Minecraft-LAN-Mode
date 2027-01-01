@@ -1,11 +1,13 @@
 package doorman
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -17,6 +19,24 @@ const maxOffer = 64 << 10
 // jugador: el servidor no dice a quien rechazo.
 func (d *Doorman) bedrock(c net.Conn, in io.Reader, to int) {
 	c.SetDeadline(time.Now().Add(briefly))
+	if d.opts.Glance != nil {
+		if look, asleep := d.opts.Glance(); asleep {
+			br := bufio.NewReader(in)
+			if b, err := br.Peek(4); err != nil {
+				return
+			} else if string(b) == "GET " { // solo mira
+				if _, err := http.ReadRequest(br); err == nil {
+					c.Write(look)
+				}
+				return
+			}
+			if !d.opts.Rouse() {
+				return
+			}
+			c.SetDeadline(time.Now().Add(briefly))
+			in = br
+		}
+	}
 	p := &peek{told: d.opts.Knock}
 	d.pass(c, to, nil, io.TeeReader(in, p))
 	p.end()

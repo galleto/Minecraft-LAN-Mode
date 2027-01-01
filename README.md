@@ -173,6 +173,17 @@ Spigot no aparece porque no publica un servidor listo para descargar, pero Paper
 
 > Las versiones anteriores a la 1.18.1 ya no tienen mantenimiento. La app usa las que llevan el arreglo de seguridad de Log4j; aun así, juega solo con gente de confianza.
 
+## Cookie-saver: ahorra cuando nadie juega
+
+Un servidor encendido todo el día ocupa memoria aunque esté vacío. Con **Cookie-saver** se duerme solo y despierta cuando alguien quiere entrar. En **Ajustes > Ahorro** elige cuántos minutos espera sin nadie. Viene apagado.
+
+- **En Java**, a quien intenta entrar le sale que ya lo despertó, y vuelve a entrar en un minuto. Con muchos mods tarda más.
+- **En Bedrock** despierta en unos segundos y suele entrar al primer intento. Si no, que lo intente otra vez.
+- **Mirar la lista de servidores no lo despierta**, y desde internet, en Java, solo lo despierta alguien de tu lista.
+- **Deja la app abierta y la PC encendida.** Dormido libera memoria, pero la luz que gasta la PC no cambia mucho. Si la PC se suspende, nadie puede entrar hasta que la enciendas.
+
+Mientras alguien juega, la app evita que la PC se suspenda sola.
+
 ## Plugins, mods y modpacks
 
 ![Plugins de un servidor](docs/capturas/plugins.png)

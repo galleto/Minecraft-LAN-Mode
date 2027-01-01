@@ -365,7 +365,7 @@ func visible(o fyne.CanvasObject, on bool) {
 }
 
 func (t *panelTab) refresh(v core.Snapshot) {
-	working := v.State != core.Stopped && v.State != core.Running || v.Saving
+	working := v.State != core.Stopped && v.State != core.Running && v.State != core.Sleeping || v.Saving
 	if t.activity.Visible() != working {
 		visible(t.activity, working)
 		t.root.Refresh()
@@ -392,6 +392,8 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	problem := ""
 	color := colRed
 	switch {
+	case v.State == core.Sleeping:
+		problem, color = v.Message, colSky
 	case v.State != core.Stopped:
 	case v.Err != nil:
 		problem = capital(v.Err.Error()) + "."
@@ -405,6 +407,9 @@ func (t *panelTab) refresh(v core.Snapshot) {
 			var extra []fyne.CanvasObject
 			if v.Err != nil {
 				extra = append(extra, container.NewHBox(button(idioma.T("Ver la consola"), nil, func() { t.p.open(1) }), button(idioma.T("Reportar"), nil, func() { t.p.u.report(t.p.srv) })))
+			}
+			if v.State == core.Sleeping {
+				extra = append(extra, container.NewHBox(button(idioma.T(core.WakeNow), nil, func() { t.p.u.start(t.p.srv) })))
 			}
 			t.problem.Add(notice(problem, color, extra...))
 		}
@@ -543,6 +548,8 @@ func (t *panelTab) refresh(v core.Snapshot) {
 				text = idioma.T("Inicia el servidor para que puedan entrar.")
 			case core.Working, core.Starting:
 				text = idioma.T("En un momento podrán entrar.")
+			case core.Sleeping:
+				text = idioma.T("Nadie juega, así que está descansando.")
 			case core.Stopping:
 				text = idioma.T("El servidor se está apagando.")
 			}

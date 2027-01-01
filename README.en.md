@@ -175,6 +175,17 @@ Spigot isn't listed because it doesn't publish a ready-to-download server, but P
 
 > Versions before 1.18.1 are no longer maintained. The app uses the ones that include the Log4j security fix; even so, only play with people you trust.
 
+## Cookie-saver: save when nobody is playing
+
+A server that is on all day takes up memory even when it is empty. With **Cookie-saver** it goes to sleep by itself and wakes up when someone wants to join. In **Settings > Saving energy**, choose how many minutes it waits with nobody playing. It is off by default.
+
+- **On Java**, whoever tries to join is told they woke it up, and joins again in a minute. With many mods it takes longer.
+- **On Bedrock** it wakes up in a few seconds and they usually get in on the first try. If not, try again.
+- **Looking at the server list doesn't wake it up**, and from the internet, on Java, only someone on your list can.
+- **Keep the app open and the PC on.** Asleep it frees memory, but the power your PC uses doesn't change much. If the PC goes to sleep, nobody can join until you turn it back on.
+
+While someone is playing, the app keeps the PC from going to sleep by itself.
+
 ## Plugins, mods and modpacks
 
 ![Plugins of a server](docs/en/capturas/plugins.png)

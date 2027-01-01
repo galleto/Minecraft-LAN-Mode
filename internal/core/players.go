@@ -78,11 +78,15 @@ func (s *Server) player(a PlayerAction, name string) error {
 	if set.NonPremium {
 		switch a {
 		case WhitelistAdd, WhitelistRemove:
-			if s.Snapshot().State != Running {
+			state := s.Snapshot().State
+			if state != Running && state != Sleeping {
 				return errors.New(idioma.T("el servidor tiene que estar en línea"))
 			}
 			if err := s.editWhitelist(name, offlineUUID(name), a == WhitelistAdd); err != nil {
 				return err
+			}
+			if state == Sleeping {
+				return nil // la lee al despertar
 			}
 			return s.Command("whitelist reload")
 		case Op, Ban:

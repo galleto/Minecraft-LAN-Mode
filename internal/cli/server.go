@@ -64,6 +64,9 @@ func (s *serverScreen) rows() []item {
 		items = append(items, item{key: "power", icon: s.u.th.Red.Render("✗"), label: idioma.T("Cancelar"), enter: s.stop})
 	case core.Starting, core.Running:
 		items = append(items, item{key: "power", icon: s.u.th.Red.Render("○"), label: idioma.T("Detener"), enter: s.stop})
+	case core.Sleeping:
+		items = append(items, item{key: "wake", icon: s.u.th.Accent.Render("●"), label: idioma.T(core.WakeNow), enter: s.start},
+			item{key: "power", icon: s.u.th.Red.Render("○"), label: idioma.T("Detener"), enter: s.stop})
 	}
 	items = append(items, item{key: "console", label: idioma.T("Consola"), value: idioma.T("mensajes y comandos"),
 		enter: func() tea.Cmd { s.u.push(newConsole(s.u, s.srv)); return nil }})
@@ -247,6 +250,9 @@ func (s *serverScreen) card(w int) string {
 		if v.Saving {
 			lines = append(lines, "", u.spin()+idioma.T(" Copiando el mundo…"))
 		}
+	case v.State == core.Sleeping:
+		border = u.th.Gold
+		lines = append(lines, "", wrap(v.Message, inner))
 	case v.State != core.Stopped:
 		border = u.th.Gold
 		lines = append(lines, "", v.Message+"…")

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,6 +29,14 @@ type Options struct {
 	Bedrock int // en un servidor de Java: puerto por el que tambien atiende a los de Bedrock, o 0
 
 	Home bool // atiende a la red de la casa: tambien por IPv4 y sin tanto limite
+	V4   bool // con Home: solo por IPv4, por donde no se llega desde internet
+
+	// Con el servidor dormido. Asleep es lo que se contesta a los de Java, o "" si esta despierto;
+	// name es como en Check. Glance es lo que ven los de Bedrock que solo miran, y si duerme.
+	// Rouse lo despierta y dice si ya se puede pasar. nil: nunca duerme.
+	Asleep func(name string) string
+	Glance func() ([]byte, bool)
+	Rouse  func() bool
 
 	// Java con cuentas no premium. name es como dice llamarse, o "" si solo mira la lista de
 	// servidores; key, la primera parte de la direccion que escribio, y home, la casa desde la
@@ -41,6 +50,7 @@ type Options struct {
 
 type Doorman struct {
 	opts Options
+	to   atomic.Int64
 	l    net.Listener
 
 	limit int // conexiones por minuto de una misma casa
@@ -58,16 +68,23 @@ func Open(opts Options) (*Doorman, error) {
 	network, limit := "tcp6", perMinute
 	if opts.Home {
 		network, limit = "tcp", atHome
+		if opts.V4 {
+			network = "tcp4"
+		}
 	}
 	l, err := net.Listen(network, net.JoinHostPort("", strconv.Itoa(opts.Port)))
 	if err != nil {
 		return nil, err
 	}
 	d := &Doorman{opts: opts, l: l, limit: limit, conns: map[net.Conn]bool{}, rate: map[netip.Prefix]int{}, mine: map[int]bool{}}
+	d.SetTo(opts.To)
 	d.wg.Add(1)
 	go d.accept()
 	return d, nil
 }
+
+// SetTo cambia el puerto del servidor, que al despertar puede ser otro.
+func (d *Doorman) SetTo(port int) { d.to.Store(int64(port)) }
 
 // Close cierra la puerta y saca a quien este pasando por ella.
 func (d *Doorman) Close() {
@@ -79,6 +96,18 @@ func (d *Doorman) Close() {
 	}
 	d.mu.Unlock()
 	d.wg.Wait()
+}
+
+// Retire deja de atender, pero antes de cerrar termina de contestar a quien ya estaba.
+func (d *Doorman) Retire() {
+	d.l.Close()
+	done := make(chan struct{})
+	go func() { d.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
+	d.Close()
 }
 
 func (d *Doorman) accept() {
@@ -99,7 +128,7 @@ func (d *Doorman) accept() {
 		go func() {
 			defer d.leave(c)
 			if d.opts.Knock != nil {
-				d.bedrock(c, c, d.opts.To)
+				d.bedrock(c, c, 0)
 			} else {
 				d.java(c)
 			}
@@ -160,8 +189,11 @@ func (d *Doorman) mark(port int, on bool) {
 	}
 }
 
-// pass une al amigo con el servidor. first es lo que ya se leyo de el.
+// pass une al amigo con el servidor. to es 0 para el de siempre; first, lo que ya se leyo de el.
 func (d *Doorman) pass(c net.Conn, to int, first []byte, rest io.Reader) {
+	if to == 0 {
+		to = int(d.to.Load())
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s, err := new(net.Dialer).DialContext(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(to)))

@@ -144,6 +144,8 @@ func stateColor(v core.Snapshot) color.NRGBA {
 	switch {
 	case v.State == core.Running:
 		return colGreen
+	case v.State == core.Sleeping:
+		return colSky
 	case v.State != core.Stopped:
 		return colGold
 	case v.Err != nil:

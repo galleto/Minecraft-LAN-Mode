@@ -27,7 +27,7 @@ func newFarCard(p *serverPage) *farCard {
 
 // refresh dice si cambio algo.
 func (c *farCard) refresh(v core.Snapshot) bool {
-	key := fmt.Sprint(v.Remote, v.State == core.Running, v.FarBusy, v.FarAddress, v.FarPort, v.Bedrock)
+	key := fmt.Sprint(v.Remote, v.State == core.Running, v.State == core.Sleeping, v.FarBusy, v.FarAddress, v.FarPort, v.Bedrock)
 	if key == c.shown {
 		return false
 	}
@@ -41,7 +41,7 @@ func (c *farCard) refresh(v core.Snapshot) bool {
 	title := newLine(idioma.T(core.FarTitle), 20, colText, true)
 	list := button(idioma.T("Ir a Jugadores"), nil, func() { c.p.open(playersIndex) })
 	switch {
-	case v.State != core.Running:
+	case v.State != core.Running && (v.State != core.Sleeping || v.FarAddress == ""):
 		c.root.Add(card(vbox(6, title, flush(para(idioma.T(core.FarSteps))))))
 	case v.FarBusy:
 		c.root.Add(card(vbox(10, title, newLine(idioma.T(core.FarBusy), 14, colText, false), slim(widget.NewProgressBarInfinite()), container.NewHBox(button(idioma.T("Cancelar"), nil, func() { go s.CloseFar() })))))
