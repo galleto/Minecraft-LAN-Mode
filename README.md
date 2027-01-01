@@ -15,7 +15,7 @@ Sin configurar archivos, sin instalar Java y sin pagar un hosting.
 [![Compilación](https://img.shields.io/github/actions/workflow/status/galleto/CraftEnCasa/compilar.yml?branch=main&label=pruebas&style=for-the-badge)](https://github.com/galleto/CraftEnCasa/actions/workflows/compilar.yml)
 [![Licencia MIT](https://img.shields.io/github/license/galleto/CraftEnCasa?label=licencia&color=c98343&style=for-the-badge)](LICENSE)
 
-[Descargar](#descargar) · [Empezar](#empieza-a-jugar) · [A distancia](#jugar-a-distancia-en-pruebas) · [Celular](#jugar-desde-el-celular-bedrock) · [Ayuda](#tus-amigos-no-pueden-entrar) · [Seguridad](#seguridad)
+[Descargar](#descargar) · [Empezar](#empieza-a-jugar) · [A distancia](#jugar-a-distancia-en-pruebas) · [Celular](#jugar-desde-el-celular-bedrock) · [Ayuda](#tus-amigos-no-pueden-entrar) · [Seguridad](#seguridad) · [Discord](https://discord.gg/qqa7ncseqw)
 
 </div>
 
@@ -209,7 +209,7 @@ En Linux y macOS puedes manejarlo todo sin ventana, con las flechas y Enter: `./
 
 ## ¿Algo falló?
 
-Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto con lo necesario para entender el fallo, sin tu usuario, direcciones IP, nombres de jugadores ni chat. **No envía nada sola:** tú lo revisas y lo mandas por GitHub o lo copias.
+Pulsa la **galleta mordida**, abajo a la izquierda. La app prepara un texto con lo necesario para entender el fallo, sin tu usuario, direcciones IP, nombres de jugadores ni chat. **No envía nada sola:** tú lo revisas y lo mandas por GitHub o lo copias.
 
 ## ¿Tus amigos no pueden entrar?
 
@@ -223,7 +223,7 @@ Pulsa **Reportar un problema**, abajo a la izquierda. La app prepara un texto co
 | **La VPN** | Apágala en el equipo del servidor y en el de tu amigo. |
 | **La cuenta** | Si sale "Failed to verify username" o "sesión no válida", activa **Permitir no premium** en Ajustes. |
 
-¿Sigue sin funcionar? [Abre un issue](https://github.com/galleto/CraftEnCasa/issues) y cuenta qué sistema usas y qué mensaje aparece.
+¿Sigue sin funcionar? Pregunta en [Discord](https://discord.gg/qqa7ncseqw) o [abre un issue](https://github.com/galleto/CraftEnCasa/issues), y cuenta qué sistema usas y qué mensaje aparece.
 
 ## Seguridad
 

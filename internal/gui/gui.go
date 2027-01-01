@@ -149,26 +149,43 @@ func (u *ui) build() {
 	u.newRow.radius = 10
 	u.newRow.hover = colRaised
 
-	links := hbox(4)
-	for _, l := range version.AllLinks() {
-		to, err := url.Parse(l.URL)
-		if err != nil {
-			continue
+	// Solo iconos: el nombre sale debajo al pasar el mouse o con el teclado.
+	about := newLine("", 11, colCreamD, false)
+	about.text.Alignment = fyne.TextAlignCenter
+	icon := func(name string, img fyne.CanvasObject, tap func()) *press {
+		p := newPress(pad(img, 6, 8), tap)
+		p.hover = colRaised
+		p.hint = func(on bool) {
+			if on {
+				about.set(name, colCreamD)
+			} else if about.full == name {
+				about.set("", colCreamD)
+			}
 		}
-		p := newPress(pad(tag(l.Name, 12, colCreamD, true), 5, 10), func() {
-			if err := u.fy.OpenURL(to); err != nil {
+		return p
+	}
+	site := func(name, address string) *press {
+		img := canvas.NewImageFromResource(siteIcons[name])
+		img.FillMode = canvas.ImageFillContain
+		img.SetMinSize(fyne.NewSize(22, 22))
+		return icon(name, img, func() {
+			to, err := url.Parse(address)
+			if err == nil {
+				err = u.fy.OpenURL(to)
+			}
+			if err != nil {
 				u.fail(err)
 			}
 		})
-		p.hover = colRaised
-		links.Add(p)
 	}
-	help := newPress(pad(tag(idioma.T("Reportar un problema"), 12, colCreamD, true), 5, 10), func() { u.report(u.selected) })
-	help.hover = colRaised
-	language := newPress(pad(tag(idioma.Other(), 12, colGreen, true), 5, 10), u.switchLanguage)
+	language := newPress(centerV(pad(tag(idioma.Other(), 12, colGreen, true), 5, 10)), u.switchLanguage)
 	language.hover = colRaised
-	links.Add(language)
-	foot := vbox(4, pad(u.newRow, 0, 0), container.NewCenter(help), container.NewCenter(links))
+	links := hbox(4,
+		site("GitHub", version.GitHub),
+		icon(idioma.T("Reportar un problema"), pixels(drawBitten(), 22), func() { u.report(u.selected) }),
+		site("Discord", version.Discord),
+		language)
+	foot := vbox(4, pad(u.newRow, 0, 0), container.NewCenter(links), about)
 
 	side := container.NewStack(canvas.NewRectangle(colSide),
 		pad(container.NewBorder(pad(brand, 4, 4), foot, nil, nil, pad(container.NewVScroll(u.side), 14, 0)), 14, 12))

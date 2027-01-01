@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/software"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -772,5 +773,41 @@ func TestSwitchLanguage(t *testing.T) {
 	u.switchLanguage()
 	if idioma.English() {
 		t.Error("no volvió al español")
+	}
+}
+
+// Los iconos del pie no llevan texto: al pasar el mouse sale su nombre y al pulsarlos abren lo suyo.
+func TestFootIcons(t *testing.T) {
+	u := newTest(t, 1)
+	for name, icon := range siteIcons {
+		img := canvas.NewImageFromResource(icon)
+		img.SetMinSize(fyne.NewSize(24, 24))
+		drawn, seen := software.Render(img, lanTheme{}), 0
+		for x := range 24 {
+			for y := range 24 {
+				if r, _, _, a := drawn.At(x, y).RGBA(); a > 0xC000 && r > 0xA000 {
+					seen++
+				}
+			}
+		}
+		if seen < 100 || seen > 500 {
+			t.Errorf("el icono de %s no se dibuja bien: %d puntos", name, seen)
+		}
+	}
+	size := u.win.Canvas().Size()
+	found := map[string]bool{}
+	for x := float32(4); x < 262; x += 6 {
+		for y := size.Height - 90; y < size.Height; y += 6 {
+			test.MoveMouse(u.win.Canvas(), fyne.NewPos(x, y))
+			for _, name := range []string{"Discord", "GitHub", "Reportar un problema"} {
+				if strings.Contains(texts(u), name) {
+					found[name] = true
+				}
+			}
+		}
+	}
+	test.MoveMouse(u.win.Canvas(), fyne.NewPos(600, 300))
+	if len(found) != 3 || strings.Contains(texts(u), "Discord") || strings.Contains(texts(u), "Instagram") {
+		t.Errorf("nombres vistos: %v", found)
 	}
 }

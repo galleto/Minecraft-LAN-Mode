@@ -12,22 +12,8 @@ func Author() string {
 	return "by Galleto  ·  " + Version
 }
 
-// Link es un enlace del autor.
-type Link struct{ Name, URL string }
-
-// Discord es la invitacion permanente al servidor de ayuda. Vacia: no se muestra.
-var Discord = ""
-
-// AllLinks añade a Links la ayuda de Discord.
-func AllLinks() []Link {
-	if Discord == "" {
-		return Links
-	}
-	return append([]Link{{"Discord", Discord}}, Links...)
-}
-
-// Links salen al pie de la barra lateral.
-var Links = []Link{
-	{"GitHub", "https://github.com/galleto"},
-	{"Instagram", "https://www.instagram.com/nosoygael01/"},
-}
+// Los enlaces salen como iconos al pie de la barra lateral.
+const (
+	GitHub  = "https://github.com/galleto"
+	Discord = "https://discord.gg/qqa7ncseqw" // no caduca y lleva a la bienvenida
+)

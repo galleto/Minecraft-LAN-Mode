@@ -15,7 +15,7 @@ No files to configure, no Java to install and no hosting to pay for.
 [![Tests](https://img.shields.io/github/actions/workflow/status/galleto/CraftEnCasa/compilar.yml?branch=main&label=tests&style=for-the-badge)](https://github.com/galleto/CraftEnCasa/actions/workflows/compilar.yml)
 [![MIT License](https://img.shields.io/github/license/galleto/CraftEnCasa?label=license&color=c98343&style=for-the-badge)](LICENSE)
 
-[Download](#download) · [Start](#start-playing) · [Remote](#playing-remotely-in-testing) · [Phone](#playing-from-a-phone-bedrock) · [Help](#your-friends-cant-join) · [Security](#security)
+[Download](#download) · [Start](#start-playing) · [Remote](#playing-remotely-in-testing) · [Phone](#playing-from-a-phone-bedrock) · [Help](#your-friends-cant-join) · [Security](#security) · [Discord](https://discord.gg/qqa7ncseqw)
 
 </div>
 
@@ -211,7 +211,7 @@ On Linux and macOS you can manage everything without a window, with the arrow ke
 
 ## Something went wrong?
 
-Press **Report a problem**, at the bottom left. The app prepares a text with what is needed to understand the problem, without your username, IP addresses, player names or chat. **It doesn't send anything by itself:** you review it and send it through GitHub, or copy it. You can write to me in English or Spanish.
+Press the **bitten cookie**, at the bottom left. The app prepares a text with what is needed to understand the problem, without your username, IP addresses, player names or chat. **It doesn't send anything by itself:** you review it and send it through GitHub, or copy it. You can write to me in English or Spanish.
 
 ## Your friends can't join?
 
@@ -225,7 +225,7 @@ Press **Report a problem**, at the bottom left. The app prepares a text with wha
 | **The VPN** | Turn it off on the server's computer and on your friend's. |
 | **The account** | If "Failed to verify username" or "Invalid session" shows up, turn on **Allow non-premium** in Settings. |
 
-Still not working? [Open an issue](https://github.com/galleto/CraftEnCasa/issues) and say which system you use and which message appears.
+Still not working? Ask on [Discord](https://discord.gg/qqa7ncseqw) or [open an issue](https://github.com/galleto/CraftEnCasa/issues), and say which system you use and which message appears.
 
 ## Security
 

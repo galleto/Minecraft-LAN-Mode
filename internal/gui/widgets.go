@@ -94,6 +94,7 @@ type press struct {
 	stroke      color.Color
 	edge        color.Color // borde inferior, como un boton con relieve; nil: plano
 	radius      float32
+	hint        func(on bool) // al pasar el mouse o llegar con el teclado
 
 	over, down, focus, byMouse, off bool
 }
@@ -117,18 +118,24 @@ func (p *press) Tapped(*fyne.PointEvent) {
 	}
 }
 
-func (p *press) MouseIn(*desktop.MouseEvent)    { p.over = true; p.Refresh() }
+func (p *press) MouseIn(*desktop.MouseEvent)    { p.over = true; p.Refresh(); p.tell() }
 func (p *press) MouseMoved(*desktop.MouseEvent) {}
-func (p *press) MouseOut()                      { p.over, p.down = false, false; p.Refresh() }
+func (p *press) MouseOut()                      { p.over, p.down = false, false; p.Refresh(); p.tell() }
 func (p *press) MouseDown(*desktop.MouseEvent)  { p.down, p.byMouse = true, true; p.Refresh() }
 func (p *press) MouseUp(*desktop.MouseEvent)    { p.down = false; p.Refresh() }
-func (p *press) FocusGained()                   { p.focus = true; p.Refresh() }
-func (p *press) FocusLost()                     { p.focus, p.byMouse = false, false; p.Refresh() }
+func (p *press) FocusGained()                   { p.focus = true; p.Refresh(); p.tell() }
+func (p *press) FocusLost()                     { p.focus, p.byMouse = false, false; p.Refresh(); p.tell() }
 func (p *press) TypedRune(rune)                 {}
 func (p *press) TypedKey(k *fyne.KeyEvent) {
 	switch k.Name {
 	case fyne.KeySpace, fyne.KeyReturn, fyne.KeyEnter:
 		p.Tapped(nil)
+	}
+}
+
+func (p *press) tell() {
+	if p.hint != nil {
+		p.hint(p.over || p.focus && !p.byMouse)
 	}
 }
 
