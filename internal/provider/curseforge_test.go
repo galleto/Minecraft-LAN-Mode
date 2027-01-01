@@ -53,7 +53,23 @@ func TestCurse(t *testing.T) {
 		t.Fatal(list, err, query)
 	}
 	link = srv.URL + "/Server.zip"
-	if forgeOnline(t) {
+	// Las versiones de Forge tambien son simuladas: la prueba no depende de internet.
+	say("/promos", func() string {
+		return `{"promos":{"1.20.1-latest":"47.4.20","1.18.2-latest":"40.3.1","1.18.2-recommended":"40.3.0"}}`
+	})
+	oldForge := forgeURL
+	manifestCache.Lock()
+	oldList, oldAt := manifestCache.versions, manifestCache.at
+	manifestCache.versions, manifestCache.at = []manifestVersion{{ID: "1.20.1", Type: "release"}, {ID: "1.18.2", Type: "release"}}, time.Now()
+	manifestCache.Unlock()
+	forgeURL = srv.URL + "/promos"
+	defer func() {
+		forgeURL = oldForge
+		manifestCache.Lock()
+		manifestCache.versions, manifestCache.at = oldList, oldAt
+		manifestCache.Unlock()
+	}()
+	{
 		p, err := ResolveCurse(ctx, "490660")
 		if err != nil || p.ServerType != "forge" || p.Game != "1.18.2" || p.Loader != "40.2.21" || p.Curse != "490660/70" || p.Version != "v5.5.5" || p.HashAlgo != "sha1" {
 			t.Errorf("%+v %v", p, err)
@@ -81,19 +97,6 @@ func TestCurse(t *testing.T) {
 			t.Error(ref)
 		}
 	}
-}
-
-// forgeOnline pone una lista de versiones fija, para no depender de internet.
-func forgeOnline(t *testing.T) bool {
-	t.Helper()
-	p, _ := Get("forge")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err := p.Versions(ctx, false)
-	if err != nil {
-		t.Log("sin internet no se prueba elegir la versión:", err)
-	}
-	return err == nil
 }
 
 func TestMatch(t *testing.T) {

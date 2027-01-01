@@ -69,7 +69,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc pkg-config libgl1-mesa-dev libwayland-dev libxkbcommon-dev xorg-dev
 
       - name: Pruebas
-        run: go vet ./... && go test ./...
+        run: |
+          go vet ./...
+          if ! go test ./... > pruebas.txt 2>&1; then
+            cat pruebas.txt
+            # Se ve en el resumen cual fallo, sin abrir el registro.
+            grep -E '^ *(--- FAIL|[a-z_]+_test\.go:[0-9]+:|panic:|FAIL\b)' pruebas.txt | head -8 | sed 's/^ */::error::/'
+            exit 1
+          fi
+          cat pruebas.txt
 
       - name: Compilar para Windows
         if: runner.os == 'Windows'
