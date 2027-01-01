@@ -11,3 +11,6 @@ func TestMain(m *testing.M) {
 	announce = func(context.Context, string, int) {}
 	os.Exit(m.Run())
 }
+
+// Las pruebas no deben impedir que este equipo se suspenda.
+func init() { keepAwake = func() func() { return func() {} } }

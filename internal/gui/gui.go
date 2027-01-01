@@ -51,6 +51,7 @@ type ui struct {
 	create   *createPage
 	consoles map[*core.Server]*consoleWindow
 	told     map[*core.Server]map[string]bool // de quien ya se aviso
+	farWas   map[*core.Server]farSeen
 
 	toastBox  *fyne.Container
 	layers    *fyne.Container
@@ -92,7 +93,7 @@ func newUI(fy fyne.App, a *core.App, versions map[string][]provider.Version, asy
 		versions = map[string][]provider.Version{}
 	}
 	u := &ui{fy: fy, app: a, versions: versions, async: async, stopWatch: func() {},
-		pages: map[*core.Server]*serverPage{}, consoles: map[*core.Server]*consoleWindow{}, told: map[*core.Server]map[string]bool{}}
+		pages: map[*core.Server]*serverPage{}, consoles: map[*core.Server]*consoleWindow{}, told: map[*core.Server]map[string]bool{}, farWas: map[*core.Server]farSeen{}}
 	u.launch = u.start
 	u.win = fy.NewWindow(appTitle)
 	u.win.SetMaster()
@@ -317,6 +318,14 @@ func waiting(v core.Snapshot) string {
 
 // announce avisa una sola vez de cada persona, tambien fuera de la ventana.
 func (u *ui) announce(s *core.Server, v core.Snapshot) {
+	was := u.farWas[s]
+	switch {
+	case v.FarSoon && !was.soon:
+		u.alert(core.FarSoonText(v))
+	case v.FarAddress != "" && was.address != "" && v.FarAddress != was.address:
+		u.alert(fmt.Sprintf(idioma.T("Cambió la dirección de %s. Mándales otra vez la invitación a tus amigos de lejos."), v.Name))
+	}
+	u.farWas[s] = farSeen{v.FarAddress, v.FarSoon}
 	old := u.told[s]
 	now := map[string]bool{}
 	for _, k := range v.Knocks {
@@ -329,10 +338,21 @@ func (u *ui) announce(s *core.Server, v core.Snapshot) {
 			who = idioma.T("Alguien")
 		}
 		text := who + idioma.T(" quiere entrar a ") + v.Name + idioma.T(". Decide en Jugadores.")
-		u.toast(text, false)
-		u.fy.SendNotification(fyne.NewNotification("CraftEnCasa", text))
+		u.alert(text)
 	}
 	u.told[s] = now
+}
+
+// farSeen es lo ultimo que se vio de la entrada a distancia, para avisar solo de los cambios.
+type farSeen struct {
+	address string
+	soon    bool
+}
+
+// alert avisa tambien fuera de la ventana.
+func (u *ui) alert(text string) {
+	u.toast(text, false)
+	u.fy.SendNotification(fyne.NewNotification("CraftEnCasa", text))
 }
 
 func (u *ui) open(s *core.Server) {

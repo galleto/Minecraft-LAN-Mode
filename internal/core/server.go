@@ -74,6 +74,7 @@ type profile struct {
 	Homes   map[string][]netip.Prefix `json:"homes,omitempty"`
 	Blocked []string                  `json:"blocked,omitempty"` // no vuelven a avisar
 	FarPort int                       `json:"farPort,omitempty"` // donde atiende el portero
+	FarStay bool                      `json:"farStay,omitempty"` // la entrada no se cierra a las 12 horas
 
 	Port  int `json:"port,omitempty"`  // solo Bedrock: el que usan los jugadores…
 	Inner int `json:"inner,omitempty"` // …mientras server.properties lleva este, detras del portero
@@ -99,6 +100,11 @@ type Snapshot struct {
 	FarBusy    bool   // abriendo la entrada
 	FarAddress string // para los de fuera; vacia si la entrada esta cerrada
 	FarPort    int
+	FarStay    bool      // se queda hasta apagar
+	FarUntil   time.Time // cuando se cierra, si no se queda
+	FarSoon    bool      // falta poco
+
+	Fell time.Time // ultima caida de la que se recupero; cero si no hubo
 
 	Knocks []Knock // intentaron entrar sin estar en la lista
 }
@@ -136,6 +142,9 @@ type Server struct {
 	farStop   context.CancelFunc // cancela la apertura; nil si no hay entrada
 	farGone   chan struct{}      // se cierra cuando la ultima entrada termino de cerrarse
 	farBusy   bool
+	farUntil  time.Time
+	farTimer  *time.Timer
+	falls     []time.Time      // caidas recientes
 	door      *doorman.Doorman // atiende a los de fuera; nil si no hay entrada
 	home      *doorman.Doorman // Bedrock: atiende a los de la casa
 	wifi      *doorman.Wifi    // Bedrock: atiende a quien lo encuentra solo en la red; nil si no se puede
@@ -148,6 +157,7 @@ type Server struct {
 	crashed   bool               // el registro menciona un informe de fallo
 	nap       *time.Timer        // cuenta el tiempo sin jugadores
 	release   func()             // deja que la PC se suspenda; nil si no se le impide
+	fresh     bool               // el mundo se acaba de crear
 	dozing    bool               // se esta apagando para dormir
 	guards    []*doorman.Doorman // dormido: atienden en los puertos del servidor
 	look      []byte             // lo que ven los de Bedrock mientras duerme
@@ -167,11 +177,17 @@ func newServer(a *App, id, dir string, p profile) *Server {
 func (s *Server) Snapshot() Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var fell time.Time
+	if n := len(s.falls); n > 0 && s.state != Stopped {
+		fell = s.falls[n-1]
+	}
+	left := time.Until(s.farUntil)
 	return Snapshot{
 		ID: s.id, Name: s.profile.Name, Provider: s.profile.Provider, Version: s.profile.Version, Dir: s.dir,
 		State: s.state, Message: s.message, Err: s.err, Done: s.done, Total: s.total,
 		Port: s.port, Bedrock: s.bedrock, Players: slices.Clone(s.players), Saving: s.saving != nil,
 		Remote: s.profile.Remote, FarBusy: s.farBusy, FarAddress: s.farAddress(), FarPort: s.profile.FarPort,
+		FarStay: s.profile.FarStay, FarUntil: s.farUntil, FarSoon: s.far != nil && !s.profile.FarStay && left > 0 && left <= farWarn, Fell: fell,
 		Knocks: slices.Clone(s.knocks),
 	}
 }
@@ -287,6 +303,9 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	s.falls = nil
+	s.mu.Unlock()
 	go s.boot(ctx, set)
 	return nil
 }
@@ -487,6 +506,24 @@ func (s *Server) saveProfile(p profile) error {
 	return nil
 }
 
+func (s *Server) javaMajor() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.profile.JavaMajor
+}
+
+// memoryArgs: sin actividad, Java devuelve memoria al equipo; y desde la 25 cada objeto ocupa
+// menos. Esto ultimo no se usa con mods: alguno podria depender del tamaño de antes.
+func memoryArgs(kind string, major int) (args []string) {
+	if major >= 17 {
+		args = append(args, "-XX:G1PeriodicGCInterval=60000")
+	}
+	if major >= 25 && slices.Contains([]string{"vanilla", "paper", "purpur"}, kind) {
+		args = append(args, "-XX:+UseCompactObjectHeaders")
+	}
+	return args
+}
+
 func (s *Server) launch(program string, set Settings) error {
 	pure := s.pure()
 	if pure {
@@ -494,6 +531,7 @@ func (s *Server) launch(program string, set Settings) error {
 			return err
 		}
 	}
+	fresh := !pure && !s.HasWorld()
 	v := s.Snapshot()
 	args := []string{fmt.Sprintf("-Xmx%dM", set.RAMMB),
 		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8"}
@@ -509,6 +547,7 @@ func (s *Server) launch(program string, set Settings) error {
 		}
 	}
 	if !pure {
+		args = append(args, memoryArgs(v.Provider, s.javaMajor())...)
 		more, err := s.launchArgs(v.Provider)
 		if err != nil {
 			return err
@@ -533,8 +572,11 @@ func (s *Server) launch(program string, set Settings) error {
 		s.mu.Unlock()
 		return fmt.Errorf(idioma.T("no se pudo iniciar el servidor: %w"), err)
 	}
-	s.cmd, s.stdin, s.port, s.log, s.crashed, s.noPort, s.accepting, s.java = cmd, stdin, set.Port, nil, false, false, false, program
-	s.bedrock, s.offline, s.lastID = 0, set.NonPremium, playerEntry{}
+	if s.rising == nil { // al volver de dormir o de una caida, lo anterior sirve para saber que paso
+		s.log = nil
+	}
+	s.cmd, s.stdin, s.port, s.crashed, s.noPort, s.accepting, s.java = cmd, stdin, set.Port, false, false, false, program
+	s.bedrock, s.offline, s.lastID, s.fresh = 0, set.NonPremium, playerEntry{}, fresh
 	if set.Bedrock {
 		s.bedrock = set.BedrockPort
 	}
@@ -577,7 +619,14 @@ func (s *Server) launch(program string, set Settings) error {
 		// Minecraft puede salir con codigo 0 aunque se haya caido: tambien cuenta
 		// como error cerrarse sin terminar de iniciar o dejar un informe de fallo.
 		failed := s.state != Stopping && (err != nil || s.state == Starting || s.crashed)
+		again := failed && s.revive()
 		s.mu.Unlock()
+		if again {
+			s.changed()
+			s.rest(set)
+			s.Wake()
+			return
+		}
 		if failed && s.noPort {
 			s.finish("", &PortBusyError{set.Port})
 			return
@@ -632,10 +681,16 @@ func (s *Server) addLine(line string, set Settings) {
 	changed := false
 	if s.state == Starting && doneRE.MatchString(plain) {
 		s.state, s.message, changed = Running, "", true
+		if s.fresh { // Minecraft tarda minutos en guardarlo entero; si se cortara antes, no volveria a abrir
+			io.WriteString(s.stdin, "save-all\n")
+		}
 		if pvpIsGamerule(s.profile.Version) {
 			for _, in := range pvpPlaces(s.profile.Provider) {
 				fmt.Fprintf(s.stdin, "%sgamerule pvp %t\n", in, set.PvP)
 			}
+		}
+		if s.quiet != nil { // al despertar, el anuncio de antes sigue
+			s.quiet()
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		s.quiet = cancel

@@ -22,7 +22,7 @@ import (
 const (
 	brieflyFlag = "--prueba-distancia"
 	brieflyRule = "CraftEnCasa (prueba de conexión)"
-	brieflyMax  = 13 * time.Hour
+	brieflyMax  = 41 * 24 * time.Hour // WaitForMultipleObjects no cuenta mas de 49 dias
 )
 
 func needsPermission() bool { return true }

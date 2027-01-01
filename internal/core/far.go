@@ -35,16 +35,108 @@ const (
 	FarAdded  = "A distancia, la lista de permitidos siempre está activa: sin ella podría entrar cualquiera."
 	FarPhones = "Los de Bedrock tienen su propia invitación. Mándasela y acéptalos cuando salga su nombre."
 
-	farLife = 12 * time.Hour
-	farAsk  = "Se abrirá una sola entrada, la de este servidor, y se quedará cuidada por la app. Se cierra al apagarlo, al cerrar la app o a las 12 horas."
+	FarStays = "Abierta hasta que apagues el servidor o cierres la app."
+	FarStay  = "Dejarla hasta apagar"
+	FarLimit = "Cerrarla a las 12 horas"
+	FarMore  = "12 horas más"
+
+	farMost = 40 * 24 * time.Hour // tope del permiso, aunque se elija hasta apagar
+	farAsk  = "Se abrirá una sola entrada, la de este servidor, y se quedará cuidada por la app. Se cierra al apagarlo o al cerrar la app."
+	farAuto = " También a las 12 horas, si nadie juega; después puedes elegir que se quede abierta."
+	farPC   = " Mientras tanto, la PC no se suspenderá sola."
 )
 
-// FarAskText explica que pasara al abrir.
-func FarAskText() string {
-	if firewall.NeedsPermission() {
-		return idioma.T(farAsk) + idioma.T(" Tu sistema te pedirá permiso.")
+var ( // las pruebas los acortan
+	farLife  = 12 * time.Hour
+	farWarn  = 15 * time.Minute // cuanto antes se avisa
+	farAgain = 5 * time.Minute  // con gente jugando, cada cuanto se vuelve a mirar
+)
+
+// FarUntilText dice cuando se cierra la entrada.
+func FarUntilText(v Snapshot) string {
+	if v.FarStay {
+		return idioma.T(FarStays)
 	}
-	return idioma.T(farAsk)
+	if time.Now().After(v.FarUntil) {
+		return idioma.T("Se cerrará cuando nadie esté jugando.")
+	}
+	return fmt.Sprintf(idioma.T("Se cierra sola a las %s, si nadie juega."), v.FarUntil.Format("15:04"))
+}
+
+// FarSoonText avisa de que ya casi se cierra.
+func FarSoonText(v Snapshot) string {
+	return fmt.Sprintf(idioma.T("La entrada de %s se cierra a las %s. Si quieres que sigan entrando, dale 12 horas más."), v.Name, v.FarUntil.Format("15:04"))
+}
+
+// farCount prepara el aviso y el cierre. Con s.mu tomado.
+func (s *Server) farCount() {
+	if s.farTimer != nil {
+		s.farTimer.Stop()
+		s.farTimer = nil
+	}
+	if s.far == nil || s.profile.FarStay {
+		return
+	}
+	left := time.Until(s.farUntil)
+	wait := left - farWarn
+	if left <= 0 {
+		wait = farAgain
+	} else if wait <= 0 {
+		wait = left
+	}
+	s.farTimer = time.AfterFunc(wait, s.farTick)
+}
+
+func (s *Server) farTick() {
+	s.mu.Lock()
+	if s.far == nil || s.profile.FarStay {
+		s.mu.Unlock()
+		return
+	}
+	quiet := len(s.players) == 0 && (s.state == Running || s.state == Sleeping) // y nadie lo esta despertando
+	if quiet && !time.Now().Before(s.farUntil) {
+		s.mu.Unlock()
+		s.CloseFar()
+		return
+	}
+	s.farCount()
+	s.mu.Unlock()
+	s.changed()
+}
+
+// FarExtend da otras 12 horas desde ahora.
+func (s *Server) FarExtend() {
+	s.mu.Lock()
+	s.farUntil = time.Now().Add(farLife)
+	s.farCount()
+	s.mu.Unlock()
+	s.changed()
+}
+
+// SetFarStay elige si la entrada se queda abierta hasta apagar el servidor. Se recuerda.
+func (s *Server) SetFarStay(on bool) error {
+	s.mu.Lock()
+	p := s.profile
+	s.mu.Unlock()
+	p.FarStay = on
+	if err := s.saveProfile(p); err != nil {
+		return err
+	}
+	s.FarExtend()
+	return nil
+}
+
+// FarAskText explica que pasara al abrir.
+func FarAskText(v Snapshot) string {
+	text := idioma.T(farAsk)
+	if !v.FarStay {
+		text += idioma.T(farAuto)
+	}
+	text += idioma.T(farPC)
+	if firewall.NeedsPermission() {
+		text += idioma.T(" Tu sistema te pedirá permiso.")
+	}
+	return text
 }
 
 type farEntry interface {
@@ -106,9 +198,9 @@ func (s *Server) OpenFar(admin []string) error {
 		d, err = doorman.Open(opts)
 	}
 	if err == nil {
-		e, err = openEntry(ctx, cookieremote.EntryOptions{Port: port, Life: farLife, Changed: s.changed,
+		e, err = openEntry(ctx, cookieremote.EntryOptions{Port: port, Life: farMost, Changed: s.changed,
 			Wall: func(ctx context.Context) (func(), error) {
-				return firewall.OpenBriefly(ctx, port, farLife+time.Minute, "", admin)
+				return firewall.OpenBriefly(ctx, port, farMost+time.Minute, "", admin)
 			}})
 	}
 	s.mu.Lock()
@@ -124,6 +216,9 @@ func (s *Server) OpenFar(admin []string) error {
 	} else {
 		s.far, s.door = e, d
 		d = nil
+		s.farUntil = time.Now().Add(farLife)
+		s.farCount()
+		s.vigil()
 	}
 	s.mu.Unlock()
 	if d != nil {
@@ -157,6 +252,8 @@ func (s *Server) CloseFar() {
 func (s *Server) dropFar() func() {
 	e, d, stop := s.far, s.door, s.farStop
 	s.far, s.door, s.farStop, s.farBusy = nil, nil, nil, false
+	s.farCount()
+	s.vigil()
 	if stop != nil {
 		stop()
 	}

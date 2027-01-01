@@ -28,17 +28,31 @@ func farState(u *ui, v core.Snapshot) string {
 func (s *serverScreen) farRows(v core.Snapshot) []item {
 	shut := func() tea.Cmd { return func() tea.Msg { s.srv.CloseFar(); return farMsg{} } }
 	switch {
-	case !v.Remote || v.State != core.Running:
+	case !v.Remote || v.State != core.Running && (v.State != core.Sleeping || v.FarAddress == ""):
 		return nil
 	case v.FarBusy:
 		return []item{{key: "far", label: idioma.T("Cancelar la entrada"), enter: shut}}
 	case v.FarAddress != "":
+		stay := item{key: "stay", label: idioma.T(core.FarStay), value: core.FarUntilText(v)}
+		if v.FarStay {
+			stay.label = idioma.T(core.FarLimit)
+		}
+		stay.enter = func() tea.Cmd {
+			if err := s.srv.SetFarStay(!v.FarStay); err != nil {
+				return s.u.fail(err)
+			}
+			return nil
+		}
+		clock := []item{stay}
+		if v.FarSoon {
+			clock = append(clock, item{key: "more", label: idioma.T(core.FarMore), value: idioma.T("ya casi se cierra"), enter: func() tea.Cmd { s.srv.FarExtend(); return nil }})
+		}
 		return append([]item{{key: "invite", label: idioma.T("Copiar invitación"), value: idioma.T("para tus amigos de lejos"), enter: func() tea.Cmd {
 			return tea.Batch(tea.SetClipboard(core.FarInvite(v)), s.u.notify(idioma.T("Invitación enviada al portapapeles. ")+idioma.T(core.FarSecret), false))
-		}}}, append(s.phoneRow(v), item{key: "far", label: idioma.T(core.FarClose), enter: shut})...)
+		}}}, append(append(s.phoneRow(v), clock...), item{key: "far", label: idioma.T(core.FarClose), enter: shut})...)
 	}
 	return []item{{key: "far", label: idioma.T("Dejar entrar a los de lejos"), value: idioma.T("abre la entrada desde internet"), enter: func() tea.Cmd {
-		s.u.push(newDialog(s.u, idioma.T(core.FarTitle), core.FarAskText()+" "+idioma.T(core.FarList),
+		s.u.push(newDialog(s.u, idioma.T(core.FarTitle), core.FarAskText(v)+" "+idioma.T(core.FarList),
 			item{label: idioma.T(core.FarOpen), enter: func() tea.Cmd { s.u.pop(); return s.openFar() }},
 			item{label: idioma.T("Volver"), enter: func() tea.Cmd { s.u.pop(); return nil }}))
 		return nil

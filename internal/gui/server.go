@@ -394,6 +394,8 @@ func (t *panelTab) refresh(v core.Snapshot) {
 	switch {
 	case v.State == core.Sleeping:
 		problem, color = v.Message, colSky
+	case v.State == core.Running && core.FellText(v) != "":
+		problem, color = core.FellText(v), colGold
 	case v.State != core.Stopped:
 	case v.Err != nil:
 		problem = capital(v.Err.Error()) + "."
@@ -405,7 +407,7 @@ func (t *panelTab) refresh(v core.Snapshot) {
 		t.problem.Objects = nil
 		if problem != "" {
 			var extra []fyne.CanvasObject
-			if v.Err != nil {
+			if v.Err != nil || v.State == core.Running {
 				extra = append(extra, container.NewHBox(button(idioma.T("Ver la consola"), nil, func() { t.p.open(1) }), button(idioma.T("Reportar"), nil, func() { t.p.u.report(t.p.srv) })))
 			}
 			if v.State == core.Sleeping {

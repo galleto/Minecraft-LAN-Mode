@@ -182,7 +182,9 @@ Un servidor encendido todo el día ocupa memoria aunque esté vacío. Con **Cook
 - **Mirar la lista de servidores no lo despierta**, y desde internet, en Java, solo lo despierta alguien de tu lista.
 - **Deja la app abierta y la PC encendida.** Dormido libera memoria, pero la luz que gasta la PC no cambia mucho. Si la PC se suspende, nadie puede entrar hasta que la enciendas.
 
-Mientras alguien juega, la app evita que la PC se suspenda sola.
+Mientras alguien juega, o mientras la entrada a distancia esté abierta, la app evita que la PC se suspenda sola.
+
+**Si el servidor se cae, la app lo enciende otra vez** y te avisa en el Panel. Si se cae más de tres veces en una hora, lo deja apagado y te dice por qué.
 
 ## Actualizar la app
 
@@ -247,7 +249,7 @@ Pulsa la **galleta mordida**, abajo a la izquierda. La app prepara un texto con 
 ## Seguridad
 
 - **Solo en tu red.** Un servidor local no se publica en internet.
-- **A distancia (en pruebas).** Para Java, para Bedrock o para los dos en el mismo mundo, y todos necesitan IPv6. La entrada se abre cuando tú lo pides y se cierra al apagar el servidor, al cerrar la app o a las 12 horas. Desde internet solo se llega a la app, que deja pasar a quien corresponde: en Java premium y en Bedrock cada jugador entra con su cuenta y tiene que estar en tu lista; en Java no premium, donde cualquiera puede escribir el nombre de otro, la app recuerda desde qué internet aceptaste a cada amigo y te vuelve a avisar si ese nombre llega desde otro, y los admins solo entran desde casa. La dirección se escribe con [sslip.io](https://sslip.io), que solo la traduce: la partida va directa.
+- **A distancia (en pruebas).** Para Java, para Bedrock o para los dos en el mismo mundo, y todos necesitan IPv6. La entrada se abre cuando tú lo pides y se cierra al apagar el servidor, al cerrar la app o a las 12 horas, si nadie está jugando. Antes de cerrarse te avisa, y puedes darle 12 horas más o dejarla abierta hasta que apagues el servidor (40 días como mucho). Desde internet solo se llega a la app, que deja pasar a quien corresponde: en Java premium y en Bedrock cada jugador entra con su cuenta y tiene que estar en tu lista; en Java no premium, donde cualquiera puede escribir el nombre de otro, la app recuerda desde qué internet aceptaste a cada amigo y te vuelve a avisar si ese nombre llega desde otro, y los admins solo entran desde casa. La dirección se escribe con [sslip.io](https://sslip.io), que solo la traduce: la partida va directa.
 - **Tú decides quién entra.** Los servidores nuevos traen la whitelist encendida. Si alguien que no está en tu lista lo intenta, la app te avisa y eliges entre dejarlo entrar o bloquearlo. En Windows, a un servidor solo de Bedrock hay que entrar escribiendo su dirección para que salga el aviso.
 - **Probar mi conexión.** Solo si la usas, abre hasta 10 minutos una página de prueba, sin acceso a tu servidor ni a tus archivos, para saber si alguien de fuera podría entrar. Después cierra la entrada. No usa servicios de terceros.
 - **Descargas oficiales.** El servidor, Java y los plugins de Bedrock vienen de sus sitios oficiales y se verifican antes de usarse. Los plugins y mods del buscador vienen de Modrinth y también se verifican.

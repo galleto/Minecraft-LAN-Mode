@@ -46,15 +46,21 @@ var (
 
 const rouseWait = 50 * time.Second // lo que se hace esperar a los de Bedrock
 
-// tend cuenta el tiempo sin jugadores y, mientras los hay, no deja que la PC se suspenda. Con s.mu tomado.
-func (s *Server) tend() {
-	busy := s.state == Running && len(s.players) > 0
-	if busy && s.release == nil {
+// vigil no deja que la PC se suspenda mientras alguien juega o puede llegar alguien de lejos. Con s.mu tomado.
+func (s *Server) vigil() {
+	need := s.state == Running && len(s.players) > 0 || s.far != nil
+	if need && s.release == nil {
 		s.release = keepAwake()
-	} else if !busy && s.release != nil {
+	} else if !need && s.release != nil {
 		go s.release()
 		s.release = nil
 	}
+}
+
+// tend cuenta el tiempo sin jugadores. Con s.mu tomado.
+func (s *Server) tend() {
+	s.vigil()
+	busy := len(s.players) > 0
 	if s.nap != nil {
 		s.nap.Stop()
 		s.nap = nil
@@ -233,4 +239,35 @@ func (s *Server) rouse() bool {
 		}
 	}
 	return false
+}
+
+// Si el servidor se cae mientras funcionaba, se enciende otra vez: quien lo cuida puede no estar.
+const (
+	reviveMost  = 3 // en una hora; si sigue cayendose, algo esta mal y se queda apagado
+	reviveEvery = time.Hour
+)
+
+// revive apunta la caida y dice si se vuelve a intentar. Con s.mu tomado.
+func (s *Server) revive() bool {
+	s.falls = slices.DeleteFunc(s.falls, func(t time.Time) bool { return time.Since(t) > reviveEvery })
+	if s.state != Running || len(s.falls) >= reviveMost {
+		return false
+	}
+	s.falls = append(s.falls, time.Now())
+	if s.saving != nil {
+		s.saving()
+	}
+	// Igual que al dormirse: el portero cuida la entrada hasta que vuelva.
+	s.look, s.dozing, s.players = nil, true, nil
+	s.state, s.message = Stopping, idioma.T("Se cayó; encendiéndolo otra vez")
+	s.tend()
+	return true
+}
+
+// FellText cuenta la ultima caida; vacio si no hubo.
+func FellText(v Snapshot) string {
+	if v.Fell.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf(idioma.T("El servidor se cayó a las %s y la app lo encendió otra vez. Si se repite, reporta el problema."), v.Fell.Format("15:04"))
 }

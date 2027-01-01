@@ -75,7 +75,7 @@ func TestFarOpensAndCloses(t *testing.T) {
 	stop := func() { s.mu.Lock(); s.hush(); s.state = Stopped; s.mu.Unlock() }
 	e := &fakeEntry{}
 	openEntry = func(_ context.Context, o cookieremote.EntryOptions) (farEntry, error) {
-		if o.Port != s.Snapshot().FarPort || o.Port == 24565 || o.Life != farLife {
+		if o.Port != s.Snapshot().FarPort || o.Port == 24565 || o.Life != farMost {
 			t.Errorf("%+v", o)
 		}
 		e.open.Store(true)
@@ -136,4 +136,71 @@ func TestFarName(t *testing.T) {
 			t.Error(got)
 		}
 	}
+}
+
+func TestFarTime(t *testing.T) {
+	oldEntry, oldLife, oldWarn, oldAgain, oldAwake := openEntry, farLife, farWarn, farAgain, keepAwake
+	t.Cleanup(func() {
+		openEntry, farLife, farWarn, farAgain, keepAwake = oldEntry, oldLife, oldWarn, oldAgain, oldAwake
+	})
+	farLife, farWarn, farAgain = 400*time.Millisecond, 200*time.Millisecond, 50*time.Millisecond
+	var awake atomic.Int32
+	keepAwake = func() func() { awake.Add(1); return func() { awake.Add(-1) } }
+	openEntry = func(context.Context, cookieremote.EntryOptions) (farEntry, error) {
+		e := &fakeEntry{}
+		e.open.Store(true)
+		return e, nil
+	}
+	s := farServer(t)
+	people := func(p ...string) { s.mu.Lock(); s.players = p; s.mu.Unlock() }
+	wait := func(why string, ok func(Snapshot) bool) {
+		t.Helper()
+		for range 200 {
+			if ok(s.Snapshot()) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal(why)
+	}
+	open := func(v Snapshot) bool { return v.FarAddress != "" }
+	shut := func(v Snapshot) bool { return v.FarAddress == "" }
+	s.mu.Lock()
+	s.state, s.port = Running, 24565
+	s.mu.Unlock()
+	if err := s.OpenFar(nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Snapshot(); v.FarSoon || v.FarUntil.IsZero() || awake.Load() != 1 {
+		t.Error("recién abierta", v.FarSoon, v.FarUntil, awake.Load())
+	}
+	people("Ana")
+	wait("no avisó", func(v Snapshot) bool { return v.FarSoon })
+	time.Sleep(400 * time.Millisecond)
+	if !open(s.Snapshot()) {
+		t.Fatal("se cerró con alguien jugando")
+	}
+	people()
+	wait("no se cerró sin nadie", shut)
+	wait("la PC no quedó libre", func(Snapshot) bool { return awake.Load() == 0 })
+
+	s.OpenFar(nil)
+	if err := s.SetFarStay(true); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	if v := s.Snapshot(); !open(v) || !v.FarStay || v.FarSoon {
+		t.Error("debía quedarse abierta")
+	}
+	s.SetFarStay(false)
+	wait("no volvió al límite", shut)
+
+	s.OpenFar(nil)
+	time.Sleep(300 * time.Millisecond)
+	s.FarExtend()
+	time.Sleep(250 * time.Millisecond)
+	if !open(s.Snapshot()) {
+		t.Error("no dio más tiempo")
+	}
+	s.CloseFar()
 }

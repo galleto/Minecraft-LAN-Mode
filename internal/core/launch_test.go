@@ -32,6 +32,9 @@ func TestExitInterpretation(t *testing.T) {
 			if err := os.WriteFile(java, []byte("#!/bin/sh\n"+c.script), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			for range reviveMost { // aqui no interesa que vuelva solo
+				s.falls = append(s.falls, time.Now())
+			}
 			if _, err := s.begin("x"); err != nil {
 				t.Fatal(err)
 			}

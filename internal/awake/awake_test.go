@@ -27,7 +27,7 @@ func TestHold(t *testing.T) {
 	if !on {
 		t.Skip("este sistema no deja pedirlo")
 	}
-	for range 40 { // el sistema tarda un momento en enterarse
+	for range 200 { // el sistema tarda un momento en enterarse
 		if !held() {
 			return
 		}

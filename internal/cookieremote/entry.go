@@ -13,6 +13,8 @@ import (
 // Entry deja abierto el camino hasta un programa que ya escucha en este equipo.
 // Por ahora solo por IPv6: es lo unico que no depende del modem ni de la compañia.
 type Entry struct {
+	hole  func() // quita el permiso del modem; nil si no lo dio
+	asked time.Time
 	mu    sync.Mutex
 	addr  netip.Addr
 	ended bool
@@ -32,9 +34,13 @@ var ErrNoV6 = idioma.Error("esta conexión no tiene IPv6")
 
 var (
 	look       = Look // las pruebas los sustituyen
-	sourceV6   = func() (netip.Addr, bool) { return source("udp6", v6Probe) }
+	sourceV6   = func() (netip.Addr, bool) { a, vpn := source("udp6", v6Probe); return steady(a), vpn }
+	pinhole    = openV6
 	checkEvery = time.Minute
 )
+
+// El modem no acepta guardar un permiso mas de un dia: se renueva a la mitad.
+const modemLife = 24 * time.Hour
 
 // Open abre el camino. ctx solo limita la preparacion; despues manda Life o Close.
 func Open(ctx context.Context, opts EntryOptions) (*Entry, error) {
@@ -58,29 +64,36 @@ func Open(ctx context.Context, opts EntryOptions) (*Entry, error) {
 		}
 		e.undo = append(e.undo, undo)
 	}
-	short, cancel := context.WithTimeout(ctx, 5*time.Second)
-	if undo := openV6(short, r.V6, uint16(opts.Port), opts.Life); undo != nil {
-		e.undo = append(e.undo, undo)
-	}
-	cancel()
+	e.askModem(ctx, opts)
 	if err := ctx.Err(); err != nil {
 		e.cleanup()
 		return nil, err
 	}
 	life, stop := context.WithTimeout(context.Background(), opts.Life)
 	e.stop = stop
-	go e.watch(life, opts.Changed)
+	go e.watch(life, opts)
 	return e, nil
 }
 
+// askModem pide, o renueva, el paso en el modem. Muchos no lo entienden, y no hace falta en todos.
+func (e *Entry) askModem(ctx context.Context, opts EntryOptions) {
+	short, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	old := e.hole
+	e.hole, e.asked = pinhole(short, e.addr, uint16(opts.Port), min(opts.Life, modemLife)), time.Now()
+	if old != nil {
+		old()
+	}
+}
+
 // watch sigue la direccion, que puede cambiar, y cierra al terminar.
-func (e *Entry) watch(ctx context.Context, changed func()) {
+func (e *Entry) watch(ctx context.Context, opts EntryOptions) {
 	defer close(e.done)
 	tick := time.NewTicker(checkEvery)
 	defer tick.Stop()
 	tell := func() {
-		if changed != nil {
-			changed()
+		if opts.Changed != nil {
+			opts.Changed()
 		}
 	}
 	for {
@@ -104,11 +117,18 @@ func (e *Entry) watch(ctx context.Context, changed func()) {
 			if moved {
 				tell()
 			}
+			if moved || e.hole != nil && time.Since(e.asked) > modemLife/2 {
+				e.askModem(ctx, opts)
+			}
 		}
 	}
 }
 
 func (e *Entry) cleanup() {
+	if e.hole != nil {
+		e.hole()
+		e.hole = nil
+	}
 	for i := len(e.undo) - 1; i >= 0; i-- {
 		e.undo[i]()
 	}

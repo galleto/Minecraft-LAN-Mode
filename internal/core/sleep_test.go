@@ -4,6 +4,7 @@ package core
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -52,6 +53,8 @@ func fakeGame(port string) {
 		switch t := in.Text(); {
 		case t == "stop":
 			os.Exit(0)
+		case t == "crash":
+			os.Exit(1)
 		case strings.HasPrefix(t, "say "):
 			fmt.Println("[1:1:1 INFO]: " + t[4:])
 		}
@@ -337,4 +340,94 @@ func TestRealSleep(t *testing.T) {
 	if got := join(t, at(set.Port), "localhost", "Ana", proto); got != "entra" {
 		t.Error("ya despierto: ", got)
 	}
+}
+
+// Si se cae en marcha, vuelve solo; si no para de caerse, se queda apagado con su error.
+func TestRevive(t *testing.T) {
+	old := announce
+	t.Cleanup(func() { announce = old })
+	var live atomic.Int32 // anuncios en la red a la vez
+	announce = func(ctx context.Context, _ string, _ int) { live.Add(1); <-ctx.Done(); live.Add(-1) }
+	s := sleeper(t, func(x *Settings) { x.Sleep = 0 })
+	for i := range reviveMost {
+		s.Command("crash")
+		for range 500 {
+			s.mu.Lock()
+			back := s.state == Running && len(s.falls) == i+1
+			s.mu.Unlock()
+			if back {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if v := s.Snapshot(); v.State != Running || FellText(v) == "" {
+			t.Fatal("no volvió", i, v.State, v.Err)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := live.Load(); n != 1 {
+		t.Error("anuncios a la vez:", n)
+	}
+	s.Command("crash")
+	until(t, s, Stopped)
+	if s.Snapshot().Err == nil {
+		t.Error("debía quedarse apagado y decir por qué")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := live.Load(); n != 0 {
+		t.Error("apagado y se sigue anunciando:", n)
+	}
+}
+
+func TestMemoryArgs(t *testing.T) {
+	for _, c := range []struct {
+		kind  string
+		major int
+		want  int
+	}{{"vanilla", 25, 2}, {"fabric", 25, 1}, {"paper", 21, 1}, {"vanilla", 8, 0}} {
+		if got := memoryArgs(c.kind, c.major); len(got) != c.want {
+			t.Error(c, got)
+		}
+	}
+}
+
+// Como TestRealSleep, pero matando al servidor en marcha: debe volver solo.
+func TestRealRevive(t *testing.T) {
+	data := os.Getenv("LANMODE_REAL_REVIVE")
+	if data == "" {
+		t.Skip("servidor de verdad: LANMODE_REAL_REVIVE=carpeta")
+	}
+	a, _, err := Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Shutdown(time.Minute)
+	set := DefaultSettings()
+	set.RAMMB, set.Port, set.WorldType, set.View, set.Whitelist = 1280, a.FreePort(), "flat", 4, false
+	s, err := a.Create(CreateOptions{Settings: set, Provider: os.Getenv("LANMODE_TYPE"), Version: os.Getenv("LANMODE_VERSION"), AcceptEULA: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := func(fell bool) {
+		t.Helper()
+		began := time.Now()
+		for v := s.Snapshot(); v.State != Running || v.Fell.IsZero() == fell; v = s.Snapshot() {
+			if v.State == Stopped && time.Since(began) > time.Second || time.Since(began) > 90*time.Second {
+				log, _ := s.LogSince(0)
+				t.Fatal(v.State, v.Err, strings.Join(log[max(0, len(log)-15):], "\n"))
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Log("listo en", time.Since(began).Round(100*time.Millisecond))
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	up(false)
+	args, _ := os.ReadFile("/proc/" + strconv.Itoa(s.cmd.Process.Pid) + "/cmdline")
+	t.Log(strings.ReplaceAll(string(args), "\x00", " "))
+	time.Sleep(4 * time.Second)
+	s.cmd.Process.Kill()
+	up(true)
+	t.Log(FellText(s.Snapshot()), "versión en la red:", protocol(t, at(set.Port)))
 }

@@ -3,6 +3,7 @@ package gui
 import (
 	"os"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 
@@ -53,4 +54,18 @@ func TestFarCard(t *testing.T) {
 	v.FarBusy, v.FarAddress = false, "2001-db8-12-34-56-78-9a-bc.sslip.io"
 	show("lejos-3")
 	see(t, u, v.FarAddress, "Puerto: 24600", "Copiar invitación", core.FarClose, core.FarSecret)
+	v.FarUntil = time.Now().Add(10 * time.Minute)
+	show("lejos-4")
+	see(t, u, "Se cierra sola a las", core.FarStay)
+	v.Name, v.FarSoon = "Casa", true
+	show("lejos-5")
+	see(t, u, core.FarMore, "La entrada de Casa se cierra")
+	v.FarSoon, v.FarStay, v.Fell = false, true, time.Now()
+	show("lejos-6")
+	see(t, u, core.FarStays, core.FarLimit, "El servidor se cayó a las")
+
+	u.announce(s, v)
+	v.FarAddress = "2001-db8--7.sslip.io"
+	u.announce(s, v)
+	see(t, u, "Cambió la dirección de Casa")
 }

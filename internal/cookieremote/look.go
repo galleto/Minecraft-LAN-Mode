@@ -45,6 +45,8 @@ func Look(ctx context.Context) Report {
 	r.VPN = vpn4 || vpn6
 	if !public6(r.V6) || vpn6 {
 		r.V6 = netip.Addr{}
+	} else {
+		r.V6 = steady(r.V6)
 	}
 	if !r.V4.IsValid() || vpn4 {
 		return r
