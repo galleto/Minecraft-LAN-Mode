@@ -280,7 +280,8 @@ Gracias de corazón a:
 
 - **Mi familia**, por jugar conmigo y animarme a compartir esto.
 - **Mi grupo de Ingeniería en Sistemas del instituto**, por su apoyo constante.
-- **Foxy y Malboni**, por ayudarme con Minecraft for Windows.
+- **Foxy**, por ayudarme con los modpacks.
+- **Malboni**, por jugar desde Sudamérica, con Minecraft for Windows, en mi servidor de Linux.
 
 ## Licencia
 
