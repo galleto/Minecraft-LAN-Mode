@@ -274,6 +274,14 @@ Servidores, mundos, copias y Java se guardan en la carpeta `CraftEnCasa` de tu u
 
 Hecha en [Go](https://go.dev) con [Fyne](https://fyne.io) para la ventana y [Bubble Tea](https://github.com/charmbracelet/bubbletea) para la terminal; las dos usan la misma lógica. Con Go, un compilador de C y las [librerías que pide Fyne](https://docs.fyne.io/started/), `./start.sh` o `./start.command` compilan y abren la app.
 
+## Agradecimientos
+
+Gracias de corazón a:
+
+- **Mi familia**, por jugar conmigo y animarme a compartir esto.
+- **Mi grupo de Ingeniería en Sistemas del instituto**, por su apoyo constante.
+- **Foxy y Malboni**, por ayudarme con Minecraft for Windows.
+
 ## Licencia
 
 Código con licencia [MIT](LICENSE), por **Galleto** ([GitHub](https://github.com/galleto) · [Instagram](https://www.instagram.com/nosoygael01/)). La fuente Nunito usa la [SIL OFL](internal/gui/fuentes/OFL.txt) y las licencias de las librerías van en cada Release.
